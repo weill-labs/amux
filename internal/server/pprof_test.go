@@ -12,17 +12,15 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/weill-labs/amux/internal/mux"
 )
 
 func TestPprofInfoEndpointReportsRuntimeInfo(t *testing.T) {
 	t.Parallel()
 
 	session := fmt.Sprintf("pprof-info-%d", time.Now().UnixNano())
-	srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	srv, err := NewServer(session)
 	if err != nil {
-		t.Fatalf("newServerWithScrollbackLogger: %v", err)
+		t.Fatalf("NewServer: %v", err)
 	}
 	defer srv.Shutdown()
 	if err := srv.EnablePprof(); err != nil {
@@ -65,9 +63,9 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 	t.Parallel()
 
 	session := fmt.Sprintf("pprof-wedge-%d", time.Now().UnixNano())
-	srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	srv, err := NewServer(session)
 	if err != nil {
-		t.Fatalf("newServerWithScrollbackLogger: %v", err)
+		t.Fatalf("NewServer: %v", err)
 	}
 	defer srv.Shutdown()
 	if err := srv.EnablePprof(); err != nil {

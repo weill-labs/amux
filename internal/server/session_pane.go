@@ -58,14 +58,6 @@ func (s *Session) closePaneAsync(pane *mux.Pane) {
 	<-closeRequested
 }
 
-func cleanupFailedPaneMutation(sess *Session, pane *mux.Pane, err error) commandMutationResult {
-	sess.removePane(pane.ID)
-	return commandMutationResult{
-		err:        err,
-		closePanes: []*mux.Pane{pane},
-	}
-}
-
 func cleanupFailedPaneMutationContext(ctx *MutationContext, pane *mux.Pane, err error) commandMutationResult {
 	ctx.removePane(pane.ID)
 	ctx.ScheduleClose(pane)
@@ -505,11 +497,6 @@ func (s *Session) paneExitCallback() func(uint32, string) {
 	}
 }
 
-// createPane creates a new pane with auto-assigned metadata.
-func (s *Session) createPane(srv *Server, cols, rows int) (*mux.Pane, error) {
-	return s.createPaneWithMetaForColorProfile(srv, mux.PaneMeta{}, cols, rows, "")
-}
-
 func (s *Session) paneLaunchColorProfile(preferred *clientConn) string {
 	if preferred != nil && preferred.colorProfileValue() != "" {
 		return preferred.colorProfileValue()
@@ -520,12 +507,8 @@ func (s *Session) paneLaunchColorProfile(preferred *clientConn) string {
 	return s.launchColorProfile
 }
 
-// createPaneWithMeta creates a new pane with explicit metadata (for spawn).
+// createPaneWithMetaForColorProfile creates a new pane with explicit metadata.
 // Name, Host, and Color are auto-assigned if empty.
-func (s *Session) createPaneWithMeta(srv *Server, meta mux.PaneMeta, cols, rows int) (*mux.Pane, error) {
-	return s.createPaneWithMetaForColorProfile(srv, meta, cols, rows, "")
-}
-
 func (s *Session) createPaneWithMetaForColorProfile(srv *Server, meta mux.PaneMeta, cols, rows int, colorProfile string) (*mux.Pane, error) {
 	id, meta := s.reserveLocalPaneMeta(meta)
 

@@ -24,13 +24,16 @@ func TestSnapshotPaneHistoryScreensPreservesInputOrder(t *testing.T) {
 		3: 10 * time.Millisecond,
 	}
 
-	snapshots := snapshotPaneHistoryScreens(panes, func(p *mux.Pane) ([]string, string, uint64) {
+	snapshots, err := snapshotPaneHistoryScreensContext(context.Background(), panes, func(p *mux.Pane) ([]string, string, uint64) {
 		time.Sleep(delays[p.ID])
 		return []string{fmt.Sprintf("history-%d", p.ID)}, fmt.Sprintf("screen-%d", p.ID), uint64(p.ID)
 	})
+	if err != nil {
+		t.Fatalf("snapshotPaneHistoryScreensContext: %v", err)
+	}
 
 	if len(snapshots) != len(panes) {
-		t.Fatalf("len(snapshotPaneHistoryScreens(...)) = %d, want %d", len(snapshots), len(panes))
+		t.Fatalf("len(snapshotPaneHistoryScreensContext(...)) = %d, want %d", len(snapshots), len(panes))
 	}
 
 	for i, p := range panes {

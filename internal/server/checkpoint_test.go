@@ -191,9 +191,9 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 		t.Fatalf("PaneStates = %d, want 2", len(cp.PaneStates))
 	}
 
-	restored, err := NewServerFromCrashCheckpointWithScrollback(sess.Name, cp, crashPath, mux.DefaultScrollbackLines)
+	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 	if err != nil {
-		t.Fatalf("NewServerFromCrashCheckpointWithScrollback: %v", err)
+		t.Fatalf("NewServerFromCrashCheckpointWithScrollbackConfigLogger: %v", err)
 	}
 	defer restored.Shutdown()
 
@@ -274,9 +274,9 @@ func TestCrashRestoreTracksMirrorRemoteRef(t *testing.T) {
 		Timestamp: time.Now(),
 	}
 
-	restored, err := NewServerFromCrashCheckpointWithScrollback(sessionName, cp, "", mux.DefaultScrollbackLines)
+	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName, cp, "", NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 	if err != nil {
-		t.Fatalf("NewServerFromCrashCheckpointWithScrollback: %v", err)
+		t.Fatalf("NewServerFromCrashCheckpointWithScrollbackConfigLogger: %v", err)
 	}
 	defer restored.Shutdown()
 

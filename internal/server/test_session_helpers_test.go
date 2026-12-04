@@ -7,11 +7,11 @@ import (
 )
 
 func newSession(name string) *Session {
-	return newSessionWithScrollback(name, mux.DefaultScrollbackLines)
+	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 }
 
 func NewServer(sessionName string) (*Server, error) {
-	return NewServerWithScrollback(sessionName, mux.DefaultScrollbackLines)
+	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 }
 
 func newProxyPane(id uint32, meta mux.PaneMeta, cols, rows int,
@@ -87,7 +87,7 @@ func mustCreatePane(t *testing.T, sess *Session, srv *Server, cols, rows int) *m
 	t.Helper()
 
 	pane, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*mux.Pane, error) {
-		return sess.createPane(srv, cols, rows)
+		return sess.createPaneWithMetaForColorProfile(srv, mux.PaneMeta{}, cols, rows, "")
 	})
 	if err != nil {
 		t.Fatalf("enqueueSessionQuery(createPane): %v", err)

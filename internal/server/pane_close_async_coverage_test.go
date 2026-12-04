@@ -1,7 +1,6 @@
 package server
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -42,32 +41,6 @@ func TestOwnPaneNilReturnsNil(t *testing.T) {
 
 	if got := sess.ownPane(nil); got != nil {
 		t.Fatalf("ownPane(nil) = %#v, want nil", got)
-	}
-}
-
-func TestCleanupFailedPaneMutationRemovesPane(t *testing.T) {
-	t.Parallel()
-
-	sess := newSession("test-cleanup-failed-pane-mutation")
-	stopCrashCheckpointLoop(t, sess)
-	t.Cleanup(func() {
-		stopSessionBackgroundLoops(t, sess)
-	})
-
-	pane := newTestPane(sess, 1, "pane-1")
-	sess.Panes = []*mux.Pane{pane}
-
-	wantErr := errors.New("boom")
-	res := cleanupFailedPaneMutation(sess, pane, wantErr)
-
-	if !errors.Is(res.err, wantErr) {
-		t.Fatalf("cleanup err = %v, want %v", res.err, wantErr)
-	}
-	if len(res.closePanes) != 1 || res.closePanes[0] != pane {
-		t.Fatalf("closePanes = %#v, want [%p]", res.closePanes, pane)
-	}
-	if sess.hasPane(pane.ID) {
-		t.Fatal("pane should be removed from the session")
 	}
 }
 

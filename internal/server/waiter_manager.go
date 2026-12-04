@@ -3,8 +3,6 @@ package server
 import (
 	"sync/atomic"
 	"time"
-
-	"github.com/weill-labs/amux/internal/mux"
 )
 
 type layoutWaiter struct {
@@ -357,65 +355,4 @@ func (m *waiterManager) waitCrashCheckpointAfterCurrent(sess *Session, timeout t
 		return crashCheckpointRecord{}, false
 	}
 	return m.waitCrashCheckpoint(sess, afterGen, timeout)
-}
-
-func (m *waiterManager) outputSubscriberCount(paneID uint32) int {
-	if m == nil {
-		return 0
-	}
-	return len(m.paneOutputSubs[paneID])
-}
-
-func (m *waiterManager) paneOutputWaiterRegistered(paneID uint32) bool {
-	if m == nil {
-		return false
-	}
-	return len(m.paneOutputSubs[paneID]) > 0
-}
-
-func (m *waiterManager) layoutWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.layoutWaiters {
-		if waiter.afterGen == afterGen {
-			return true
-		}
-	}
-	return false
-}
-
-func (m *waiterManager) clipboardWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.clipboardWaiters {
-		if waiter.afterGen == afterGen {
-			return true
-		}
-	}
-	return false
-}
-
-func (m *waiterManager) checkpointWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.checkpointWaiters {
-		if waiter.afterGen == afterGen {
-			return true
-		}
-	}
-	return false
-}
-
-func (m *waiterManager) setClipboardStateForTest(gen uint64, payload string) {
-	m.clipboardGen.Store(gen)
-	m.lastClipboardB64 = payload
-}
-
-func (m *waiterManager) setCrashCheckpointStateForTest(gen uint64, path string) {
-	m.crashCheckpointGen = gen
-	m.lastCrashCheckpoint = path
-}
-
-func (m *waiterManager) paneExistsAndMatches(pane *mux.Pane, substr string) paneOutputWaitStart {
-	if pane == nil {
-		return paneOutputWaitStart{}
-	}
-	return paneOutputWaitStart{
-		matched: pane.ScreenContains(substr),
-		exists:  true,
-	}
 }

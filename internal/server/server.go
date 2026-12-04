@@ -492,10 +492,6 @@ func listenForSession(sessionName string) (net.Listener, string, *os.File, error
 	return listener, sockPath, sessionLock, nil
 }
 
-func newSessionWithLogger(name string, scrollbackLines int, logger *charmlog.Logger) *Session {
-	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(scrollbackLines, nil), logger)
-}
-
 func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConfig, logger *charmlog.Logger) *Session {
 	if logger == nil {
 		logger = auditlog.Discard()
@@ -547,17 +543,9 @@ func (s *Session) scrollbackLinesForHost(host string) int {
 	return s.scrollback.LinesForHost(host)
 }
 
-func newSessionWithScrollback(name string, scrollbackLines int) *Session {
-	return newSessionWithLogger(name, scrollbackLines, nil)
-}
-
-// NewServerWithScrollback creates a new server with an explicit retained
-// scrollback limit for all panes in the session.
-func newServerWithScrollbackLogger(sessionName string, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return newServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(scrollbackLines, nil), logger)
-}
-
-func newServerWithScrollbackConfigLogger(sessionName string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
+// NewServerWithScrollbackConfigLogger creates a new server with explicit
+// retained scrollback limits for the panes in the session.
+func NewServerWithScrollbackConfigLogger(sessionName string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
 	if logger == nil {
 		logger = auditlog.Discard()
 	}
@@ -580,18 +568,6 @@ func newServerWithScrollbackConfigLogger(sessionName string, scrollback Scrollba
 	sess.exitServer = s
 
 	return s, nil
-}
-
-func NewServerWithScrollback(sessionName string, scrollbackLines int) (*Server, error) {
-	return NewServerWithScrollbackLogger(sessionName, scrollbackLines, nil)
-}
-
-func NewServerWithScrollbackLogger(sessionName string, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return newServerWithScrollbackLogger(sessionName, scrollbackLines, logger)
-}
-
-func NewServerWithScrollbackConfigLogger(sessionName string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
-	return newServerWithScrollbackConfigLogger(sessionName, scrollback, logger)
 }
 
 func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName string, listener net.Listener, sockPath string, sessionLock *os.File, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
@@ -718,16 +694,8 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 	return s, nil
 }
 
-// NewServerFromCrashCheckpointWithScrollback restores a server from a crash
-// checkpoint with an explicit retained scrollback limit.
-func NewServerFromCrashCheckpointWithScrollback(sessionName string, cp *checkpoint.CrashCheckpoint, crashPath string, scrollbackLines int) (*Server, error) {
-	return NewServerFromCrashCheckpointWithScrollbackLogger(sessionName, cp, crashPath, scrollbackLines, nil)
-}
-
-func NewServerFromCrashCheckpointWithScrollbackLogger(sessionName string, cp *checkpoint.CrashCheckpoint, crashPath string, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName, cp, crashPath, NewScrollbackConfig(scrollbackLines, nil), logger)
-}
-
+// NewServerFromCrashCheckpointWithScrollbackConfigLogger restores a server
+// from a crash checkpoint with explicit retained scrollback limits.
 func NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName string, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
 	listener, sockPath, sessionLock, err := listenForSession(sessionName)
 	if err != nil {
@@ -735,14 +703,6 @@ func NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName string, 
 	}
 
 	return newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName, listener, sockPath, sessionLock, cp, crashPath, scrollback, logger)
-}
-
-func NewServerFromCrashCheckpointWithListenerFdLogger(sessionName string, listenerFd int, cp *checkpoint.CrashCheckpoint, crashPath string, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return NewServerFromCrashCheckpointWithListenerAndLockFdLogger(sessionName, listenerFd, 0, cp, crashPath, scrollbackLines, logger)
-}
-
-func NewServerFromCrashCheckpointWithListenerAndLockFdLogger(sessionName string, listenerFd, sessionLockFd int, cp *checkpoint.CrashCheckpoint, crashPath string, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(sessionName, listenerFd, sessionLockFd, cp, crashPath, NewScrollbackConfig(scrollbackLines, nil), logger)
 }
 
 func NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(sessionName string, listenerFd, sessionLockFd int, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {

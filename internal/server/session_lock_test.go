@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/testenv"
 )
@@ -32,7 +31,7 @@ func TestSessionLockSubprocessHelper(t *testing.T) {
 	}
 
 	session := os.Getenv(sessionLockHelperSessionEnv)
-	srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	srv, err := NewServer(session)
 	if err != nil {
 		fmt.Fprint(os.Stderr, err.Error())
 		os.Exit(2)
@@ -102,9 +101,9 @@ func TestNewServerWithScrollbackRejectsDuplicateSessionLockWithoutTouchingLockFi
 	t.Parallel()
 
 	session := fmt.Sprintf("session-lock-duplicate-%d", time.Now().UnixNano())
-	srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	srv, err := NewServer(session)
 	if err != nil {
-		t.Fatalf("first newServerWithScrollbackLogger() error = %v", err)
+		t.Fatalf("first NewServer() error = %v", err)
 	}
 	t.Cleanup(srv.Shutdown)
 
@@ -118,13 +117,13 @@ func TestNewServerWithScrollbackRejectsDuplicateSessionLockWithoutTouchingLockFi
 		t.Fatalf("WriteFile(%q): %v", lockPath, err)
 	}
 
-	_, err = newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	_, err = NewServer(session)
 	if err == nil {
-		t.Fatal("second newServerWithScrollbackLogger() error = nil, want already running")
+		t.Fatal("second NewServer() error = nil, want already running")
 	}
 	wantErr := fmt.Sprintf("server already running for session %q", session)
 	if err.Error() != wantErr {
-		t.Fatalf("second newServerWithScrollbackLogger() error = %q, want %q", err.Error(), wantErr)
+		t.Fatalf("second NewServer() error = %q, want %q", err.Error(), wantErr)
 	}
 
 	got, err := os.ReadFile(lockPath)
@@ -164,9 +163,9 @@ func TestNewServerWithScrollbackRecoversAfterCrashReleasesLock(t *testing.T) {
 		t.Fatalf("helper wait error = %v, want *exec.ExitError", err)
 	}
 
-	srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+	srv, err := NewServer(session)
 	if err != nil {
-		t.Fatalf("newServerWithScrollbackLogger() after SIGKILL error = %v\nhelper stderr:\n%s", err, stderr.String())
+		t.Fatalf("NewServer() after SIGKILL error = %v\nhelper stderr:\n%s", err, stderr.String())
 	}
 	srv.Shutdown()
 }
@@ -187,7 +186,7 @@ func TestNewServerWithScrollbackConcurrentStartsYieldSingleWinner(t *testing.T) 
 	for range attempts {
 		go func() {
 			<-start
-			srv, err := newServerWithScrollbackLogger(session, mux.DefaultScrollbackLines, nil)
+			srv, err := NewServer(session)
 			results <- result{srv: srv, err: err}
 		}()
 	}
@@ -202,7 +201,7 @@ func TestNewServerWithScrollbackConcurrentStartsYieldSingleWinner(t *testing.T) 
 		}
 		wantErr := fmt.Sprintf("server already running for session %q", session)
 		if res.err.Error() != wantErr {
-			t.Fatalf("concurrent newServerWithScrollbackLogger() error = %q, want %q", res.err.Error(), wantErr)
+			t.Fatalf("concurrent NewServer() error = %q, want %q", res.err.Error(), wantErr)
 		}
 	}
 	for _, srv := range winners {

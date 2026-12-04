@@ -21,15 +21,11 @@ type captureClientSnapshot struct {
 	statusPanes []*mux.Pane
 }
 
-// forwardCapture sends a capture request to the first attached interactive
-// client and waits for its response. The client renders from its own
-// emulators — the rendering source of truth. For JSON captures, the server
+// forwardCaptureForActor sends a capture request to the first attached
+// interactive client and waits for its response. The client renders from its
+// own emulators — the rendering source of truth. For JSON captures, the server
 // gathers agent status (one pgrep call per pane) and includes it in the
 // request. The session actor serializes capture dispatch.
-func (s *Session) forwardCapture(args []string) *Message {
-	return s.forwardCaptureForActor(0, args)
-}
-
 func (s *Session) forwardCaptureForActor(actorPaneID uint32, args []string) *Message {
 	captureReq := caputil.ParseArgs(args)
 	jsonErrorResult := func(code, message string) *Message {
@@ -221,7 +217,7 @@ func ensureTrailingNewline(s string) string {
 }
 
 // routeCaptureResponse delivers a capture response from the interactive client
-// to the waiting forwardCapture caller. Thread-safe.
+// to the waiting forwardCaptureForActor caller. Thread-safe.
 func (s *Session) routeCaptureResponse(msg *Message) {
 	_, _ = enqueueSessionQueryOnState(s.context(), s, func(s *Session) (struct{}, error) {
 		s.ensureCaptureForwarder().routeResponse(msg, s.sendCaptureRequestAsync)
@@ -244,10 +240,6 @@ func (s *Session) sendCaptureRequestAsync(req *captureRequest) {
 	if err := req.client.Send(s.captureRequestMessage(req)); err != nil && req.client.logger != nil {
 		req.client.logger.Warn("sending capture request failed", "event", "capture_request", "error", err)
 	}
-}
-
-func (s *Session) startNextCaptureRequest() {
-	s.ensureCaptureForwarder().startNext(s.sendCaptureRequestAsync)
 }
 
 func (s *Session) enqueueCaptureRequest(req *captureRequest) error {

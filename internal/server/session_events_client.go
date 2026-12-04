@@ -299,10 +299,6 @@ func (s *Session) enqueueLiveInputWithEpoch(cc *clientConn, data []byte, epoch u
 	return s.enqueueEvent(ctx, liveInputEvent{cc: cc, data: append([]byte(nil), data...), epoch: epoch})
 }
 
-func (s *Session) enqueueLiveInputPane(paneID uint32, data []byte) bool {
-	return s.enqueueLiveInputPaneFromClient(nil, paneID, data, 0)
-}
-
 func (s *Session) enqueueLiveInputPaneFromClient(cc *clientConn, paneID uint32, data []byte, epoch uint32) bool {
 	if len(data) == 0 {
 		return true

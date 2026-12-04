@@ -11,17 +11,12 @@ type paneHistoryScreenSnapshot struct {
 	screen  string
 }
 
-// snapshotPaneHistoryScreens fans out per-pane snapshot work and writes the
+// snapshotPaneHistoryScreensContext fans out per-pane snapshot work and writes the
 // results back into a pre-sized slice by pane index so callers keep sess.Panes
 // ordering even when snapshots complete out of order. Production callers pass
 // mux.Pane.HistoryScreenSnapshot, which is safe to run concurrently across
 // distinct panes because each pane serializes emulator access through its own
 // actor goroutine.
-func snapshotPaneHistoryScreens(panes []*mux.Pane, snapshot func(*mux.Pane) ([]string, string, uint64)) []paneHistoryScreenSnapshot {
-	snapshots, _ := snapshotPaneHistoryScreensContext(context.Background(), panes, snapshot)
-	return snapshots
-}
-
 func snapshotPaneHistoryScreensContext(ctx context.Context, panes []*mux.Pane, snapshot func(*mux.Pane) ([]string, string, uint64)) ([]paneHistoryScreenSnapshot, error) {
 	if ctx == nil {
 		ctx = context.Background()

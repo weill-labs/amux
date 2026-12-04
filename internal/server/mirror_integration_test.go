@@ -259,9 +259,9 @@ func TestMirrorManagerCheckpointRestoreRehydrates(t *testing.T) {
 		}},
 	}
 
-	restored, err := NewServerFromCheckpointWithScrollback(cp, mux.DefaultScrollbackLines)
+	restored, err := NewServerFromCheckpointWithScrollbackConfigLogger(cp, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 	if err != nil {
-		t.Fatalf("NewServerFromCheckpointWithScrollback: %v", err)
+		t.Fatalf("NewServerFromCheckpointWithScrollbackConfigLogger: %v", err)
 	}
 	defer restored.Shutdown()
 	restored.ConfigureMirrors(h.hosts(), h.dialer)

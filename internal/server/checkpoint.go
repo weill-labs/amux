@@ -217,16 +217,8 @@ func restoreListenerFromFD(listenerFD int) (net.Listener, error) {
 	return listener, nil
 }
 
-// NewServerFromCheckpointWithScrollback restores a server from a checkpoint
-// using an explicit retained scrollback limit for restored panes.
-func NewServerFromCheckpointWithScrollback(cp *checkpoint.ServerCheckpoint, scrollbackLines int) (*Server, error) {
-	return NewServerFromCheckpointWithScrollbackLogger(cp, scrollbackLines, nil)
-}
-
-func NewServerFromCheckpointWithScrollbackLogger(cp *checkpoint.ServerCheckpoint, scrollbackLines int, logger *charmlog.Logger) (*Server, error) {
-	return NewServerFromCheckpointWithScrollbackConfigLogger(cp, NewScrollbackConfig(scrollbackLines, nil), logger)
-}
-
+// NewServerFromCheckpointWithScrollbackConfigLogger restores a server from a
+// checkpoint using explicit retained scrollback limits for restored panes.
 func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerCheckpoint, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
 	if logger == nil {
 		logger = auditlog.Discard()

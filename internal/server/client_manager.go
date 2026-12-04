@@ -101,11 +101,3 @@ func (m *clientManager) firstClient() *clientConn {
 	}
 	return m.clients[0]
 }
-
-func (m *clientManager) setClientsForTest(clients ...*clientConn) {
-	m.clients = append([]*clientConn(nil), clients...)
-}
-
-func (m *clientManager) setSizeOwnerForTest(cc *clientConn) {
-	m.sizeClient.Store(cc)
-}

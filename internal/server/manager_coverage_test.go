@@ -47,24 +47,6 @@ func TestWaiterManagerCoverageHelpersAndDelegates(t *testing.T) {
 
 		mgr := newWaiterManager()
 
-		if got := mgr.paneExistsAndMatches(nil, "needle"); got.exists || got.matched || got.ch != nil {
-			t.Fatalf("paneExistsAndMatches(nil) = %+v, want zero value", got)
-		}
-
-		pane := newProxyPane(1, mux.PaneMeta{
-			Name:  "pane-1",
-			Host:  mux.DefaultHost,
-			Color: "f5e0dc",
-		}, 80, 23, nil, nil, func(data []byte) (int, error) {
-			return len(data), nil
-		})
-		pane.FeedOutput([]byte("hello waiter\r\n"))
-
-		got := mgr.paneExistsAndMatches(pane, "waiter")
-		if !got.exists || !got.matched {
-			t.Fatalf("paneExistsAndMatches(pane) = %+v, want existing match", got)
-		}
-
 		mgr.addPaneOutputSubscriber(1)
 		if !mgr.paneOutputWaiterRegistered(1) {
 			t.Fatal("paneOutputWaiterRegistered() = false, want true")
@@ -292,7 +274,7 @@ func TestSessionStartNextCaptureRequestWrapper(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		sess.startNextCaptureRequest()
+		sess.ensureCaptureForwarder().startNext(sess.sendCaptureRequestAsync)
 		close(done)
 	}()
 	msg := readCaptureRequestForTest(t, peerConn)
@@ -305,7 +287,7 @@ func TestSessionStartNextCaptureRequestWrapper(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(time.Second):
-		t.Fatal("startNextCaptureRequest() did not return")
+		t.Fatal("startNext() did not return")
 	}
 }
 
