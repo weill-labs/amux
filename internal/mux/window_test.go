@@ -2423,3 +2423,53 @@ func TestMovePaneToColumnFailsWithoutMutatingWhenColumnIsFull(t *testing.T) {
 		})
 	}
 }
+
+func TestResizeBorderClampsToSubtreeMinimum(t *testing.T) {
+	t.Parallel()
+
+	// newNestedWindow builds [pane-1 | pane-2 / (pane-3 | pane-4)], or its
+	// mirror image, so one side of the root border needs 2*PaneMinSize+1
+	// columns rather than PaneMinSize.
+	newNestedWindow := func(t *testing.T, nestedOnLeft bool) *Window {
+		t.Helper()
+		w := NewWindow(fakePaneID(1), 21, 10)
+		mustSplitRootPane(t, w, SplitVertical, fakePaneID(2))
+		nested := uint32(2)
+		if nestedOnLeft {
+			nested = 1
+		}
+		mustSplitPane(t, w, nested, SplitHorizontal, fakePaneID(3))
+		mustSplitPane(t, w, 3, SplitVertical, fakePaneID(4))
+		return w
+	}
+
+	tests := []struct {
+		name         string
+		nestedOnLeft bool
+		delta        int
+		wantLeftW    int
+		wantRightW   int
+	}{
+		{name: "shrink nested right side", delta: 1000, wantLeftW: 15, wantRightW: 5},
+		{name: "shrink nested left side", nestedOnLeft: true, delta: -1000, wantLeftW: 5, wantRightW: 15},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			w := newNestedWindow(t, tt.nestedOnLeft)
+			if !w.ResizeBorder(w.Root.Children[0].W, 0, tt.delta) {
+				t.Fatal("ResizeBorder() = false, want resize")
+			}
+
+			if got := w.Root.Children[0].W; got != tt.wantLeftW {
+				t.Errorf("left width = %d, want %d", got, tt.wantLeftW)
+			}
+			if got := w.Root.Children[1].W; got != tt.wantRightW {
+				t.Errorf("right width = %d, want %d", got, tt.wantRightW)
+			}
+			assertGeometryInvariant(t, w, nil)
+		})
+	}
+}

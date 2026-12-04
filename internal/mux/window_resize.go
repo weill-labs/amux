@@ -40,12 +40,14 @@ func (w *Window) ResizeBorder(x, y, delta int) bool {
 		rightSize = &hit.Right.H
 	}
 
-	// Clamp delta so neither side goes below PaneMinSize
-	if delta > 0 && *rightSize-delta < PaneMinSize {
-		delta = *rightSize - PaneMinSize
+	// Clamp delta so neither side goes below its subtree minimum. A side that
+	// holds nested splits needs more than PaneMinSize; ResizeSubtree would
+	// otherwise raise it back up and push the layout past the window edge.
+	if minRight := hit.Right.minSubtreeSize(hit.Dir); delta > 0 && *rightSize-delta < minRight {
+		delta = max(*rightSize-minRight, 0)
 	}
-	if delta < 0 && *leftSize+delta < PaneMinSize {
-		delta = -(*leftSize - PaneMinSize)
+	if minLeft := hit.Left.minSubtreeSize(hit.Dir); delta < 0 && *leftSize+delta < minLeft {
+		delta = min(-(*leftSize - minLeft), 0)
 	}
 	if delta == 0 {
 		return false
