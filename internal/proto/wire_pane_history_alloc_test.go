@@ -19,9 +19,9 @@ func truncatedPaneHistoryFrame(payloadPrefix ...[]byte) []byte {
 	return frame
 }
 
-// Not parallel: the assertion reads process-wide runtime.MemStats, so it must
-// run in the serial phase before parallel tests start allocating.
 func TestReadMsgPaneHistoryTruncatedFrameDoesNotAllocateDeclaredCounts(t *testing.T) {
+	// Not parallel: the assertion reads process-wide runtime.MemStats, so it
+	// must run in the serial phase before parallel tests start allocating.
 	huge := binary.AppendUvarint(nil, maxMessageSize)
 	zero := []byte{0}
 	one := []byte{1}
@@ -55,6 +55,7 @@ func TestReadMsgPaneHistoryTruncatedFrameDoesNotAllocateDeclaredCounts(t *testin
 	const maxAllocBytes = 8 << 20
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Not parallel: see the note at the top of this test.
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			_, err := ReadMsg(bytes.NewReader(tt.frame))
