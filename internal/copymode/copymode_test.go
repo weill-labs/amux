@@ -1986,3 +1986,35 @@ func TestViewportOverlayMarksCurrentAndNonCurrentSearchMatches(t *testing.T) {
 		t.Fatalf("overlay.HighlightedLines = %#v, want %#v", overlay.HighlightedLines, wantLines)
 	}
 }
+
+func TestSelectedTextMultiLineSelectionUsesRuneColumns(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name                       string
+		startX, startY, endX, endY int
+		want                       string
+	}{
+		{name: "start and end inside multi-byte text", startX: 1, startY: 0, endX: 1, endY: 2, want: "éllo\nwörld\nñá"},
+		{name: "start on multi-byte rune", startX: 2, startY: 1, endX: 0, endY: 2, want: "rld\nñ"},
+		{name: "start past end of line", startX: 9, startY: 0, endX: 2, endY: 1, want: "\nwör"},
+		{name: "end past end of line", startX: 3, startY: 1, endX: 9, endY: 2, want: "ld\nñándú"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			emu := newFakeEmulator(20, 3)
+			emu.screen = []string{"héllo", "wörld", "ñándú"}
+			cm := New(emu, 20, 3, 0)
+			cm.selecting = true
+			cm.selStartX, cm.selStartY = tt.startX, tt.startY
+			cm.selEndX, cm.selEndY = tt.endX, tt.endY
+
+			if got := cm.SelectedText(); got != tt.want {
+				t.Errorf("SelectedText() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

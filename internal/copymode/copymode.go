@@ -532,20 +532,22 @@ func (cm *CopyMode) SelectedText() string {
 
 	var buf strings.Builder
 	for y := startY; y <= endY; y++ {
-		line := cm.lineText(y)
+		// Selection columns count runes, so slice runes rather than bytes;
+		// byte offsets would cut multi-byte characters in half.
+		line := []rune(cm.lineText(y))
 		switch {
 		case y == startY:
 			if startX < len(line) {
-				buf.WriteString(line[startX:])
+				buf.WriteString(string(line[startX:]))
 			}
 			buf.WriteByte('\n')
 		case y == endY:
 			end := min(endX+1, len(line))
 			if end > 0 {
-				buf.WriteString(line[:end])
+				buf.WriteString(string(line[:end]))
 			}
 		default:
-			buf.WriteString(line)
+			buf.WriteString(string(line))
 			buf.WriteByte('\n')
 		}
 	}
