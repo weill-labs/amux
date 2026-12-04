@@ -84,22 +84,18 @@ func TestChooserHelpersAndInputBranches(t *testing.T) {
 
 	tests := []struct {
 		mode       chooserMode
-		wantTitle  string
 		wantShown  string
 		wantHidden string
 	}{
-		{mode: chooserModeTree, wantTitle: "choose-tree", wantShown: proto.UIEventChooseTreeShown, wantHidden: proto.UIEventChooseTreeHidden},
-		{mode: chooserModeWindow, wantTitle: "choose-window", wantShown: proto.UIEventChooseWindowShown, wantHidden: proto.UIEventChooseWindowHidden},
-		{mode: chooserMode("custom"), wantTitle: "chooser"},
+		{mode: chooserModeTree, wantShown: proto.UIEventChooseTreeShown, wantHidden: proto.UIEventChooseTreeHidden},
+		{mode: chooserModeWindow, wantShown: proto.UIEventChooseWindowShown, wantHidden: proto.UIEventChooseWindowHidden},
+		{mode: chooserMode("custom")},
 	}
 
 	for _, tt := range tests {
 		tt := tt
 		t.Run(string(tt.mode), func(t *testing.T) {
 			t.Parallel()
-			if got := tt.mode.title(); got != tt.wantTitle {
-				t.Fatalf("title() = %q, want %q", got, tt.wantTitle)
-			}
 			if got := tt.mode.shownEvent(); got != tt.wantShown {
 				t.Fatalf("shownEvent() = %q, want %q", got, tt.wantShown)
 			}

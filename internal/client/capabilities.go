@@ -30,14 +30,6 @@ func advertisedAttachCapabilities() *proto.ClientCapabilities {
 	return &caps
 }
 
-func detectAttachCapabilitiesFromEnv(lookup envLookup) proto.ClientCapabilities {
-	caps := detectedAttachCapabilities(detectTerminalFlavor(lookup))
-	if raw, ok := lookup("AMUX_CLIENT_CAPABILITIES"); ok {
-		caps = applyCapabilityOverride(caps, raw)
-	}
-	return caps
-}
-
 func detectedAttachCapabilities(flavor int) proto.ClientCapabilities {
 	switch flavor {
 	case terminalKitty:

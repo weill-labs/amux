@@ -85,17 +85,6 @@ func (cr *ClientRenderer) HandleWindowRenamePromptInput(raw []byte) promptComman
 	return result
 }
 
-func (cr *ClientRenderer) editWindowRenamePrompt(backspace int, ch byte) {
-	switch {
-	case backspace < 0:
-		cr.applyWindowRenamePromptKey(tea.KeyMsg{Type: tea.KeyBackspace})
-	case ch != 0:
-		cr.applyWindowRenamePromptKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(ch)}})
-	default:
-		return
-	}
-}
-
 func (cr *ClientRenderer) applyWindowRenamePromptKey(msg tea.KeyMsg) {
 	cr.updateState(func(next *clientSnapshot) clientUIResult {
 		if next.ui.windowRenamePrompt == nil {
@@ -124,10 +113,6 @@ func (cr *ClientRenderer) submitWindowRenamePrompt() promptCommand {
 	})
 	cr.emitUIEvents(result.uiEvents)
 	return command
-}
-
-func (cr *ClientRenderer) windowRenamePromptOverlay() *render.TextInputOverlay {
-	return cr.windowRenamePromptOverlayFromSnapshot(cr.loadState())
 }
 
 func (cr *ClientRenderer) windowRenamePromptOverlayFromSnapshot(state *clientSnapshot) *render.TextInputOverlay {

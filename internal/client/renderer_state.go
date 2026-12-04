@@ -336,10 +336,6 @@ func (r *Renderer) loadSnapshot() *rendererSnapshot {
 	return r.state.Load()
 }
 
-func (r *Renderer) snapshot() *rendererSnapshot {
-	return r.loadSnapshot()
-}
-
 func (r *Renderer) publishSnapshot(snap *rendererSnapshot) {
 	r.state.Store(snap)
 }

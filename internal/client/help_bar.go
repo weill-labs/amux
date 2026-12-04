@@ -27,10 +27,6 @@ type helpBarState struct {
 	items []helpBarItem
 }
 
-func (st *helpBarState) view(width int) string {
-	return strings.Join(st.rows(width), "\n")
-}
-
 func (st *helpBarState) renderOverlay(width int) *render.HelpBarOverlay {
 	if st == nil {
 		return nil

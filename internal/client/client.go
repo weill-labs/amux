@@ -289,10 +289,6 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 	}
 }
 
-func (cr *ClientRenderer) overlayState() render.OverlayState {
-	return cr.overlayStateFromSnapshot(cr.loadState())
-}
-
 func (cr *ClientRenderer) overlayStateFromSnapshot(state *clientSnapshot) render.OverlayState {
 	return render.OverlayState{
 		PaneLabels:          cr.overlayLabelsFromSnapshot(state),
@@ -1094,10 +1090,6 @@ func (cr *ClientRenderer) copyModeCopy(cm *copymode.CopyMode) {
 	} else {
 		copyToClipboardLocal(defaultClipboardDeps(), text)
 	}
-}
-
-func (cr *ClientRenderer) CopyBuffer() string {
-	return cr.copyBufferValue()
 }
 
 func (cr *ClientRenderer) ConfigureLocalEcho(mode, style string) {

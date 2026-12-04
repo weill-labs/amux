@@ -1830,6 +1830,8 @@ func TestExecSelfMissingBinaryReturnsWithoutDetaching(t *testing.T) {
 	sender := newMessageSender(clientConn)
 	t.Cleanup(sender.Close)
 
-	ExecSelf(filepath.Join(t.TempDir(), "missing-amux"), sender, 0, nil, proto.ClientCapabilities{})
+	if err := execSelf(filepath.Join(t.TempDir(), "missing-amux"), sender, func() {}); err == nil {
+		t.Fatal("execSelf() error = nil, want missing binary error")
+	}
 	assertNoMessage(t, serverConn)
 }

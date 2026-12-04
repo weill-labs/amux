@@ -155,7 +155,3 @@ func (cr *ClientRenderer) markPaneDirty(paneID uint32) {
 		return clientUIResult{}
 	})
 }
-
-func (cr *ClientRenderer) copyBufferValue() string {
-	return cr.loadState().copyBuffer
-}

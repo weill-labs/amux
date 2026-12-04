@@ -75,10 +75,6 @@ func (cr *ClientRenderer) ResolveDisplayPaneKey(b byte) (uint32, bool) {
 	return paneID, ok
 }
 
-func (cr *ClientRenderer) overlayLabels() []render.PaneOverlayLabel {
-	return cr.overlayLabelsFromSnapshot(cr.loadState())
-}
-
 func (cr *ClientRenderer) overlayLabelsFromSnapshot(state *clientSnapshot) []render.PaneOverlayLabel {
 	var labels []render.PaneOverlayLabel
 	if state.ui.displayPanes != nil {

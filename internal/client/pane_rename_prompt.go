@@ -126,10 +126,6 @@ func validPaneRenamePromptName(name string) bool {
 		strings.IndexFunc(name, unicode.IsSpace) < 0
 }
 
-func (cr *ClientRenderer) paneRenamePromptOverlay() *render.TextInputOverlay {
-	return cr.paneRenamePromptOverlayFromSnapshot(cr.loadState())
-}
-
 func (cr *ClientRenderer) paneRenamePromptOverlayFromSnapshot(state *clientSnapshot) *render.TextInputOverlay {
 	if state.ui.paneRenamePrompt == nil {
 		return nil

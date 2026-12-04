@@ -19,7 +19,7 @@ func TestBuildHelpBarUsesBindingMap(t *testing.T) {
 		t.Fatal("buildHelpBar returned nil")
 	}
 
-	view := bar.view(80)
+	view := strings.Join(bar.rows(80), "\n")
 	if !strings.Contains(view, "g panes") {
 		t.Fatalf("help bar view = %q, want remapped display-panes binding with a direct description", view)
 	}

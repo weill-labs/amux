@@ -1070,23 +1070,8 @@ func TestRendererZoomedStructuralLayoutDoesNotResizeVisiblePane(t *testing.T) {
 	const wideLine = "zoomed structural layout should not reflow this visible pane line"
 	r.HandlePaneOutput(1, []byte("\033[2J\033[H"+wideLine))
 
-	type resizeCall struct {
-		paneID uint32
-		w      int
-		h      int
-	}
-	var calls []resizeCall
-	r.OnPaneResize = func(paneID uint32, w, h int) {
-		calls = append(calls, resizeCall{paneID: paneID, w: w, h: h})
-	}
-
 	r.HandleLayout(zoomedPane1AfterSplit80x23())
 
-	for _, call := range calls {
-		if call.paneID == 1 {
-			t.Fatalf("zoomed pane resize calls after background split = %+v, want no pane-1 resize", calls)
-		}
-	}
 	w, h, ok := r.PaneSize(1)
 	if !ok {
 		t.Fatal("pane-1 emulator missing")
@@ -1169,34 +1154,22 @@ func TestClientRendererZoomedPaneSurvivesMetadataOnlyLayoutMultiWindow(t *testin
 	}
 }
 
-func TestRendererHandleLayoutCallsOnPaneResizeForZoomedPane(t *testing.T) {
+func TestRendererHandleLayoutResizesZoomedPane(t *testing.T) {
 	t.Parallel()
 
 	r := NewWithScrollback(80, 24, mux.DefaultScrollbackLines)
 
-	type resizeCall struct {
-		paneID uint32
-		w      int
-		h      int
-	}
-	var calls []resizeCall
-	r.OnPaneResize = func(paneID uint32, w, h int) {
-		calls = append(calls, resizeCall{paneID: paneID, w: w, h: h})
-	}
-
 	r.HandleLayout(twoPane80x23Zoomed(2))
 
-	if len(calls) != 2 {
-		t.Fatalf("OnPaneResize calls = %d, want 2", len(calls))
+	w, h, ok := r.PaneSize(1)
+	if !ok {
+		t.Fatal("pane-1 emulator missing")
 	}
-	if got := calls[0]; got != (resizeCall{paneID: 1, w: 39, h: 22}) {
-		t.Fatalf("first OnPaneResize call = %+v, want pane-1 at 39x22", got)
-	}
-	if got := calls[1]; got != (resizeCall{paneID: 2, w: 80, h: 22}) {
-		t.Fatalf("second OnPaneResize call = %+v, want zoomed pane-2 at 80x22", got)
+	if w != 39 || h != 22 {
+		t.Fatalf("pane-1 size after HandleLayout = %dx%d, want 39x22", w, h)
 	}
 
-	w, h, ok := r.PaneSize(2)
+	w, h, ok = r.PaneSize(2)
 	if !ok {
 		t.Fatal("zoomed pane-2 emulator missing")
 	}

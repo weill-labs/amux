@@ -388,7 +388,7 @@ func BenchmarkPublishPaneCaptureFullScrollback(b *testing.B) {
 
 	paneContentHeight := mux.PaneContentHeight(layoutHeight)
 	r.HandlePaneOutputInfo(paneID, benchWideScrollbackPayload(paneID, width, scrollbackLines+paneContentHeight), true)
-	if got := len(r.snapshot().paneCaptures[paneID].scrollback); got != scrollbackLines {
+	if got := len(r.loadSnapshot().paneCaptures[paneID].scrollback); got != scrollbackLines {
 		b.Fatalf("preloaded scrollback lines = %d, want %d", got, scrollbackLines)
 	}
 

@@ -2426,7 +2426,7 @@ func TestCopyModeCopySelectionAppendsCopyBuffer(t *testing.T) {
 	if copied[1] != "hell" {
 		t.Fatalf("second clipboard write = %q, want %q", copied[1], "hell")
 	}
-	if got := cr.CopyBuffer(); got != "hell" {
+	if got := cr.copyBufferValue(); got != "hell" {
 		t.Fatalf("copyBuffer = %q, want %q", got, "hell")
 	}
 }

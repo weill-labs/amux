@@ -84,19 +84,6 @@ func (chooserListDelegate) Height() int                                  { retur
 func (chooserListDelegate) Spacing() int                                 { return 0 }
 func (chooserListDelegate) Update(tea.Msg, *list.Model) tea.Cmd          { return nil }
 
-func (m chooserMode) title() string {
-	switch m {
-	case chooserModeTree:
-		return "choose-tree"
-	case chooserModeWindow:
-		return "choose-window"
-	case chooserModeRemote:
-		return "remote-attach"
-	default:
-		return "chooser"
-	}
-}
-
 func (m chooserMode) shownEvent() string {
 	switch m {
 	case chooserModeTree:

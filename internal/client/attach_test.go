@@ -82,7 +82,7 @@ func TestSyncTerminalSizeSendsResizeWhenSizeChanges(t *testing.T) {
 		t.Fatalf("syncTerminalSize returned %dx%d, want 40x12", result.cols, result.rows)
 	}
 
-	snap := cr.renderer.snapshot()
+	snap := cr.renderer.loadSnapshot()
 	if snap.width != 40 || snap.height != 12 {
 		t.Fatalf("renderer size = %dx%d, want 40x12", snap.width, snap.height)
 	}
@@ -138,7 +138,7 @@ func TestSyncTerminalSizeSkipsUnchangedOrInvalidSizes(t *testing.T) {
 
 			assertNoMessage(t, serverConn)
 
-			snap := cr.renderer.snapshot()
+			snap := cr.renderer.loadSnapshot()
 			if snap.width != 80 || snap.height != 24 {
 				t.Fatalf("renderer size = %dx%d, want 80x24", snap.width, snap.height)
 			}

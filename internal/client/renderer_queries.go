@@ -102,10 +102,6 @@ func copyModeCellFromScreen(cell render.ScreenCell) proto.Cell {
 	}
 }
 
-func capturePaneBufferSnapshot(emu mux.TerminalEmulator, baseHistory []string, scrollbackLines int) paneBufferSnapshot {
-	return capturePaneBufferSnapshotStyled(emu, plainStyledHistory(baseHistory), scrollbackLines)
-}
-
 func capturePaneBufferSnapshotStyled(emu mux.TerminalEmulator, baseHistory []proto.StyledLine, scrollbackLines int) paneBufferSnapshot {
 	width, height := emu.Size()
 	cursorCol, cursorRow := emu.CursorPosition()
@@ -267,10 +263,6 @@ func (r *Renderer) EncodeMouse(paneID uint32, ev mouse.Event, x, y int) []byte {
 		}
 		return append([]byte(nil), data...)
 	})
-}
-
-func (r *Renderer) PaneBufferSnapshot(paneID uint32, baseHistory []string) (paneBufferSnapshot, bool) {
-	return r.PaneBufferSnapshotStyled(paneID, plainStyledHistory(baseHistory))
 }
 
 func (r *Renderer) PaneBufferSnapshotStyled(paneID uint32, baseHistory []proto.StyledLine) (paneBufferSnapshot, bool) {

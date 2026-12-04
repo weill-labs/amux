@@ -25,10 +25,6 @@ type Renderer struct {
 	compositor      *render.Compositor
 	scrollbackLines int
 	closeOnce       sync.Once
-
-	// OnPaneResize is called during HandleLayout after an emulator is resized.
-	// The main package uses this to resize copy mode instances. May be nil.
-	OnPaneResize func(paneID uint32, w, h int)
 }
 
 // NewWithScrollback creates a Renderer with an explicit retained scrollback limit.
@@ -150,13 +146,6 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 			st.compositor.SetWindows(windowInfoFromSnapshot(snap.Windows, snap.ActiveWindowID))
 		} else {
 			st.compositor.SetWindows(nil)
-		}
-
-		if next.zoomedPaneID != 0 {
-			if emu := nextEmulators[next.zoomedPaneID]; emu != nil {
-				layoutH := st.compositor.LayoutHeight()
-				resizeEmulatorIfNeeded(emu, next.width, mux.PaneContentHeight(layoutH))
-			}
 		}
 
 		st.snapshot = next
@@ -782,18 +771,12 @@ func (r *Renderer) resizeSnapshotEmulators(next *rendererSnapshot, emulators map
 			}
 			contentH := mux.PaneContentHeight(cell.H)
 			emu.Resize(cell.W, contentH)
-			if r.OnPaneResize != nil {
-				r.OnPaneResize(cell.PaneID, cell.W, contentH)
-			}
 		})
 	}
 	if next.zoomedPaneID != 0 {
 		if emu := emulators[next.zoomedPaneID]; emu != nil {
 			layoutH := next.height - render.GlobalBarHeight
-			contentH := mux.PaneContentHeight(layoutH)
-			if resizeEmulatorIfNeeded(emu, next.width, contentH) && r.OnPaneResize != nil {
-				r.OnPaneResize(next.zoomedPaneID, next.width, contentH)
-			}
+			resizeEmulatorIfNeeded(emu, next.width, mux.PaneContentHeight(layoutH))
 		}
 	}
 }

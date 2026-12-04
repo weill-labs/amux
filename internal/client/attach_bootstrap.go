@@ -235,10 +235,6 @@ func applyAttachBootstrapMessage(cr *ClientRenderer, msg attachBootstrapMessage)
 	}
 }
 
-func readAttachBootstrapPaneReplays(reader *proto.Reader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
-	return readAttachBootstrapPaneReplaysFromSource(newAttachMessageSource(reader), cr, remainingOutputs, timeout)
-}
-
 func readAttachBootstrapPaneReplaysFromSource(reader attachTimedReader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
 	if remainingOutputs <= 0 {
 		return 0, nil
@@ -267,10 +263,6 @@ func readAttachBootstrapPaneReplaysFromSource(reader attachTimedReader, cr *Clie
 		remainingOutputs -= applyAttachBootstrapReplayMessage(cr, bufferedMsg)
 	}
 	return 0, nil
-}
-
-func readAttachBootstrap(reader *proto.Reader, cr *ClientRenderer) error {
-	return readAttachBootstrapFromSource(newAttachMessageSource(reader), cr)
 }
 
 func readAttachBootstrapFromSource(reader attachTimedReader, cr *ClientRenderer) error {
