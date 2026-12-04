@@ -176,6 +176,23 @@ func (w *Window) MovePaneToColumn(paneID, targetPaneID uint32) error {
 		}
 	}
 
+	// appendPaneToColumn cannot report that the destination column is out of
+	// room, so rehearse the close and append on a detached copy first. Failing
+	// here keeps the source pane in the layout instead of leaving it as a 0x0
+	// leaf.
+	sim, simCells := w.layoutRehearsal()
+	if _, err := sim.closePaneLayout(paneID); err != nil {
+		return err
+	}
+	simDestColumn, err := sim.destColumnAfterClose(simCells[destColumn], sameColumn, destWasRoot, anchorPaneID)
+	if err != nil {
+		return err
+	}
+	sim.appendPaneToColumn(simDestColumn, sourcePane)
+	if moved := sim.Root.FindPane(paneID); moved == nil || !moved.Parent.subtreeFits() {
+		return fmt.Errorf("not enough space to move pane into destination column")
+	}
+
 	if w.ZoomedPaneID != 0 {
 		if err := w.Unzoom(); err != nil {
 			return err
@@ -187,16 +204,9 @@ func (w *Window) MovePaneToColumn(paneID, targetPaneID uint32) error {
 		return err
 	}
 
-	postDestColumn := destColumn
-	if sameColumn {
-		if destWasRoot {
-			postDestColumn = w.Root
-		} else {
-			postDestColumn, err = w.columnContainerForPaneID(anchorPaneID)
-			if err != nil {
-				return err
-			}
-		}
+	postDestColumn, err := w.destColumnAfterClose(destColumn, sameColumn, destWasRoot, anchorPaneID)
+	if err != nil {
+		return err
 	}
 
 	w.appendPaneToColumn(postDestColumn, sourcePane)
@@ -205,6 +215,20 @@ func (w *Window) MovePaneToColumn(paneID, targetPaneID uint32) error {
 		w.setActive(sourcePane)
 	}
 	return nil
+}
+
+// destColumnAfterClose resolves the destination column once the moved pane has
+// been closed. Closing a pane in the destination column can collapse or
+// replace that column, so the same-column case re-resolves it from an anchor
+// pane that stays behind.
+func (w *Window) destColumnAfterClose(destColumn *LayoutCell, sameColumn, destWasRoot bool, anchorPaneID uint32) (*LayoutCell, error) {
+	if !sameColumn {
+		return destColumn, nil
+	}
+	if destWasRoot {
+		return w.Root, nil
+	}
+	return w.columnContainerForPaneID(anchorPaneID)
 }
 
 func (w *Window) splitSubtreeRootWithOptions(root *LayoutCell, dir SplitDir, newPane *Pane, insertFirst bool, opts SplitOptions) (*Pane, error) {

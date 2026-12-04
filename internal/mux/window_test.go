@@ -2380,3 +2380,46 @@ func TestMovePaneIntoSplitStillSucceedsWhenCloseGrowsTarget(t *testing.T) {
 	}
 	assertGeometryInvariant(t, w, nil)
 }
+
+func TestMovePaneToColumnFailsWithoutMutatingWhenColumnIsFull(t *testing.T) {
+	t.Parallel()
+
+	// newFullColumnWindow builds [pane-1 | pane-2/pane-3/pane-4 | pane-5] and
+	// shrinks it so the middle column's rows sit at PaneMinSize.
+	newFullColumnWindow := func(t *testing.T) *Window {
+		t.Helper()
+		w := NewWindow(fakePaneID(1), 40, 24)
+		mustSplitRootPane(t, w, SplitVertical, fakePaneID(2))
+		mustSplitRootPane(t, w, SplitVertical, fakePaneID(5))
+		mustSplitPane(t, w, 2, SplitHorizontal, fakePaneID(3))
+		mustSplitPane(t, w, 3, SplitHorizontal, fakePaneID(4))
+		w.Resize(40, 3*PaneMinSize+2)
+		return w
+	}
+
+	tests := []struct {
+		name   string
+		source uint32
+		target uint32
+	}{
+		{name: "append from left column", source: 1, target: 2},
+		{name: "append from right column", source: 5, target: 4},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			w := newFullColumnWindow(t)
+			before := layoutSignature(w)
+
+			if err := w.MovePaneToColumn(tt.source, tt.target); err == nil {
+				t.Fatal("MovePaneToColumn() error = nil, want not-enough-space error")
+			}
+			if got := layoutSignature(w); got != before {
+				t.Fatalf("layout changed after failed move:\n got: %s\nwant: %s", got, before)
+			}
+			assertGeometryInvariant(t, w, nil)
+		})
+	}
+}
