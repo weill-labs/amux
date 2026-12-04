@@ -100,10 +100,14 @@ func TestResizePaneSinglePane(t *testing.T) {
 	h := newServerHarness(t)
 	h.unsetLead()
 
-	// Single pane — resize is a no-op, should not error
+	// Single pane — there is no border to move, so the command must fail
+	// loudly instead of reporting a resize that did not happen.
 	out := h.runCmd("resize-pane", "pane-1", "right")
-	if !strings.Contains(out, "Resized") {
-		t.Fatalf("expected Resized confirmation even for no-op, got: %s", out)
+	if !strings.Contains(out, "resize-pane: pane-1 cannot be resized right") {
+		t.Fatalf("expected no-op resize error, got: %s", out)
+	}
+	if strings.Contains(out, "Resized") {
+		t.Fatalf("no-op resize should not report success, got: %s", out)
 	}
 }
 

@@ -1222,7 +1222,18 @@ func runResizePane(ctx *CommandContext, actorPaneID uint32, paneRef, direction s
 		if w.IsLeadPane(p.ID) {
 			return commandMutationResult{err: fmt.Errorf("cannot operate on lead pane")}
 		}
-		w.ResizePane(p.ID, direction, delta)
+		wasZoomed := w.ZoomedPaneID != 0
+		if !w.ResizePane(p.ID, direction, delta) {
+			if wasZoomed && w.ZoomedPaneID == 0 {
+				// ResizePane unzooms before it looks for a border, so the
+				// layout changed even though no border moved.
+				return commandMutationResult{
+					output:          fmt.Sprintf("Unzoomed window; %s was not resized %s (no adjustable border)\n", p.Meta.Name, direction),
+					broadcastLayout: true,
+				}
+			}
+			return commandMutationResult{err: fmt.Errorf("resize-pane: %s cannot be resized %s (no adjustable border in that direction, or already at minimum size)", p.Meta.Name, direction)}
+		}
 		return commandMutationResult{
 			output:          fmt.Sprintf("Resized %s %s by %d\n", p.Meta.Name, direction, delta),
 			broadcastLayout: true,
