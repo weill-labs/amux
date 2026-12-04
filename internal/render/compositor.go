@@ -214,7 +214,6 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 	}
 
 	// Render each pane's status line and content
-	var paneTints map[uint32]string
 	root.Walk(func(cell *mux.LayoutCell) {
 		pid := cell.CellPaneID()
 		if pid == 0 {
@@ -225,12 +224,6 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 			return
 		}
 		paneCount++
-		if tint := paneBorderTintColorHex(pd); tint != "" {
-			if paneTints == nil {
-				paneTints = make(map[uint32]string)
-			}
-			paneTints[pid] = tint
-		}
 
 		isActive := pid == activePaneID
 		pressed := overlay.IsPanePressed(pid)
@@ -251,7 +244,7 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 		c.cachedBorderRoot = root
 		c.cachedBorderH = layoutHeight
 	}
-	renderBordersWithProfileAndTints(&buf, c.cachedBorderMap, root, activePaneID, activeColor, paneTints, c.colorProfile)
+	renderBorders(&buf, c.cachedBorderMap, activePaneID, activeColor, c.colorProfile)
 
 	if overlay.DropIndicator != nil {
 		renderDropIndicator(&buf, overlay.DropIndicator)
@@ -288,29 +281,11 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 	}
 }
 
-// RenderDiffWithOverlay composes all panes into a cell grid, diffs against the
-// previous frame, and returns minimal ANSI output for the changed cells plus
-// optional client-local overlays. On the first call (or after Resize), prevGrid
-// is nil and every cell is emitted.
-func (c *Compositor) RenderDiffWithOverlay(root *mux.LayoutCell, activePaneID uint32, lookup func(uint32) PaneData, overlay OverlayState) string {
-	return c.RenderDiffWithOverlayDirty(root, activePaneID, lookup, overlay, nil, true)
-}
-
-// RenderDiffWithOverlayDirty composes all panes into a cell grid, reusing
+// RenderDiffWithOverlayDirtyStats composes all panes into a cell grid, reusing
 // cached cells for clean panes when possible, diffs against the previous
-// frame, and returns minimal ANSI output for the changed cells.
-func (c *Compositor) RenderDiffWithOverlayDirty(
-	root *mux.LayoutCell,
-	activePaneID uint32,
-	lookup func(uint32) PaneData,
-	overlay OverlayState,
-	dirtyPanes map[uint32]struct{},
-	fullRedraw bool,
-) string {
-	out, _ := c.RenderDiffWithOverlayDirtyStats(root, activePaneID, lookup, overlay, dirtyPanes, fullRedraw)
-	return out
-}
-
+// frame, and returns minimal ANSI output for the changed cells plus optional
+// client-local overlays. On the first call (or after Resize), prevGrid is nil
+// and every cell is emitted.
 func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	root *mux.LayoutCell,
 	activePaneID uint32,
@@ -520,16 +495,6 @@ func gridRectToText(g *ScreenGrid, x, y, width, height int) string {
 	return buf.String()
 }
 
-// renderCursorDiff positions the cursor for the diff path — same logic as
-// renderCursor but writes to a builder that already has HideCursor.
-func (c *Compositor) renderCursorDiff(buf *strings.Builder, root *mux.LayoutCell, activePaneID uint32, lookup func(uint32) PaneData) {
-	c.renderCursorDiffWithLayoutHeight(buf, root, activePaneID, lookup, c.LayoutHeight())
-}
-
-func (c *Compositor) renderCursorDiffWithLayoutHeight(buf *strings.Builder, root *mux.LayoutCell, activePaneID uint32, lookup func(uint32) PaneData, layoutHeight int) {
-	c.renderCursorTransition(buf, c.cursorRenderStateForLayoutHeight(root, activePaneID, lookup, layoutHeight), false)
-}
-
 func (c *Compositor) renderCursorWithLayoutHeight(buf *strings.Builder, root *mux.LayoutCell, activePaneID uint32, lookup func(uint32) PaneData, layoutHeight int) {
 	state := c.cursorRenderStateForLayoutHeight(root, activePaneID, lookup, layoutHeight)
 	if !state.visible {
@@ -584,10 +549,6 @@ func (c *Compositor) renderCursorTransition(buf *strings.Builder, state cursorRe
 	buf.WriteString(Reset)
 	writeCursorTo(buf, state.row, state.col)
 	buf.WriteString(ShowCursor)
-}
-
-func (c *Compositor) renderPaneContent(buf *strings.Builder, cell *mux.LayoutCell, active bool, pd PaneData) {
-	c.renderPaneContentWithLayoutHeight(buf, cell, active, pd, c.LayoutHeight())
 }
 
 func (c *Compositor) renderPaneContentWithLayoutHeight(buf *strings.Builder, cell *mux.LayoutCell, active bool, pd PaneData, layoutHeight int) {
@@ -715,10 +676,6 @@ func lastPaneContentColumn(row []ScreenCell) int {
 	return -1
 }
 
-func (c *Compositor) visibleContentHeight(cell *mux.LayoutCell) int {
-	return c.visibleContentHeightForLayoutHeight(cell, c.LayoutHeight())
-}
-
 func (c *Compositor) visibleContentHeightForLayoutHeight(cell *mux.LayoutCell, layoutHeight int) int {
 	// Match the content rows the PTY was sized to in mux.Window. The status
 	// line is rendered separately above the pane content.
@@ -800,10 +757,6 @@ func buildLipGlossColorCache() map[string]lipgloss.Color {
 // computeANSI converts a 6-digit hex color to an ANSI truecolor escape.
 func computeANSI(hex string) string {
 	return ansi.NewStyle().ForegroundColor(hexToColor(hex)).String()
-}
-
-func computeANSIBg(hex string) string {
-	return ansi.NewStyle().BackgroundColor(hexToColor(hex)).String()
 }
 
 // hexToANSI converts a 6-digit hex color to an ANSI truecolor escape.

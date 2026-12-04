@@ -60,7 +60,7 @@ func TestAvailableMetadataWidthReturnsZeroWithoutMetadata(t *testing.T) {
 	t.Parallel()
 
 	pd := &statusPaneData{name: "pane-1"}
-	if got := availableMetadataWidth(40, pd); got != 0 {
-		t.Fatalf("availableMetadataWidth() = %d, want 0", got)
+	if got := availableMetadataWidthWithIcons(40, true, pd, DefaultIconSet()); got != 0 {
+		t.Fatalf("availableMetadataWidthWithIcons() = %d, want 0", got)
 	}
 }

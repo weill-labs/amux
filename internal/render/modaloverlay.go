@@ -122,10 +122,6 @@ func buildChooserOverlayCells(g *ScreenGrid, overlay *ChooserOverlay) {
 	chooserChrome(g.Height, overlay).place(g, defaultDialogStyles())
 }
 
-func renderChooserOverlay(buf *strings.Builder, width, height int, overlay *ChooserOverlay) {
-	renderChooserOverlayWithProfile(buf, width, height, overlay, defaultColorProfile)
-}
-
 func renderChooserOverlayWithProfile(buf *strings.Builder, width, height int, overlay *ChooserOverlay, profile termenv.Profile) {
 	if overlay == nil {
 		return

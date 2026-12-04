@@ -171,7 +171,7 @@ func TestBorderColor_ThreePaneDiagonalJunction(t *testing.T) {
 	// pane-1 (top) / pane-2 (bot-L) | pane-3 (bot-R, active)
 	root := buildThreePaneT(80, 23)
 	cm := colorMapString(root, 80, 23, 3)
-	topH := (23 - 1) / 2 // 11
+	topH := (23 - 1) / 2     // 11
 	botLeftW := (80 - 1) / 2 // 39
 	junctionX := botLeftW
 	junctionY := topH
@@ -243,14 +243,14 @@ func TestBorderColor_ThreeColSplitMiddle(t *testing.T) {
 	cm := colorMapString(root, 80, 23, 4)
 	lines := splitLines(cm)
 
-	colW := (80 - 2) / 3       // 26
-	midW := 80 - 2 - 2*colW    // 26
-	leftBorderX := colW        // 26
+	colW := (80 - 2) / 3            // 26
+	midW := 80 - 2 - 2*colW         // 26
+	leftBorderX := colW             // 26
 	rightBorderX := colW + 1 + midW // 53
-	topH := (23 - 2) / 3       // 7
-	midH := topH                // 7
+	topH := (23 - 2) / 3            // 7
+	midH := topH                    // 7
 	// pane-4 spans rows topH+1 to topH+midH (exclusive of borders)
-	pane4StartY := topH + 1 // 8
+	pane4StartY := topH + 1             // 8
 	pane4EndY := pane4StartY + midH - 1 // 14
 
 	// Both vertical borders should be colored in pane-4's row range

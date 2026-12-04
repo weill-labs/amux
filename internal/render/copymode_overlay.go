@@ -14,24 +14,6 @@ var (
 	copyCurrentBg   = ansi.BasicColor(11) // bright yellow
 )
 
-func ScreenCellFromCopyMode(cell proto.Cell) ScreenCell {
-	sc := ScreenCell{
-		Char:  cell.Char,
-		Style: cell.Style,
-		Width: cell.Width,
-	}
-	normalizeScreenCellInPlace(&sc)
-	return sc
-}
-
-func ScreenCellFromCopyModeInto(dst *ScreenCell, cell proto.Cell) {
-	dst.Char = cell.Char
-	dst.Link = uv.Link{}
-	dst.Style = cell.Style
-	dst.Width = cell.Width
-	normalizeScreenCellInPlace(dst)
-}
-
 func ScreenCellFieldsFromCopyMode(cell proto.Cell) (string, uv.Link, uv.Style, int) {
 	char := cell.Char
 	if char == "" {

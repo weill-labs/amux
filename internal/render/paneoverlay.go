@@ -44,10 +44,6 @@ func buildPaneOverlayCells(g *ScreenGrid, root *mux.LayoutCell, lookup func(uint
 	}
 }
 
-func renderPaneOverlay(buf *strings.Builder, root *mux.LayoutCell, lookup func(uint32) PaneData, labels []PaneOverlayLabel) {
-	renderPaneOverlayWithProfile(buf, root, lookup, labels, defaultColorProfile)
-}
-
 func renderPaneOverlayWithProfile(buf *strings.Builder, root *mux.LayoutCell, lookup func(uint32) PaneData, labels []PaneOverlayLabel, profile termenv.Profile) {
 	surface0Bg := bgHexSequence(config.Surface0Hex, profile)
 	for _, label := range labels {

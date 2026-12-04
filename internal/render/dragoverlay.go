@@ -15,8 +15,8 @@ func buildDropIndicatorCells(g *ScreenGrid, overlay *DropIndicatorOverlay) {
 	}
 
 	style := uv.Style{
-		Fg:    hexToColor(config.DimColorHex),
-		Bg:    hexToColor(config.Surface0Hex),
+		Fg: hexToColor(config.DimColorHex),
+		Bg: hexToColor(config.Surface0Hex),
 	}
 
 	for dy := 0; dy < overlay.H; dy++ {

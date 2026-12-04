@@ -134,10 +134,10 @@ func markBorders(bm *borderMap, cell *mux.LayoutCell) {
 	}
 }
 
-// renderBordersWithProfileAndTints draws all border cells with junction
-// characters and per-cell coloring, optionally tinting specific panes' borders.
+// renderBorders draws all border cells with junction characters and per-cell
+// coloring.
 // Iterates the sparse position list instead of scanning the full w*h grid.
-func renderBordersWithProfileAndTints(buf *strings.Builder, bm *borderMap, root *mux.LayoutCell, activePaneID uint32, activeColor string, paneTints map[uint32]string, profile termenv.Profile) {
+func renderBorders(buf *strings.Builder, bm *borderMap, activePaneID uint32, activeColor string, profile termenv.Profile) {
 	lastColor := ""
 	dimColor := fgHexSequence(config.DimColorHex, profile)
 	for _, pos := range bm.positions {
@@ -154,9 +154,6 @@ func renderBordersWithProfileAndTints(buf *strings.Builder, bm *borderMap, root 
 		bc := bm.get(x, y)
 		isJunction := (up || down) && (left || right)
 		color := borderColor(bc.left, bc.right, x, y, isJunction, activePaneID, activeColor)
-		if tint := borderAdjacentTintColorHex(bc.left, bc.right, x, y, isJunction, paneTints); tint != "" {
-			color = fgHexSequence(tint, profile)
-		}
 		if color == DimFg {
 			color = dimColor
 		}
@@ -194,30 +191,7 @@ var (
 // For straight segments, it probes the two positions perpendicular to the
 // border direction (x+-1 for vertical borders, y+-1 for horizontal).
 func borderAdjacentToActive(a, b *mux.LayoutCell, x, y int, junction bool, activePaneID uint32) bool {
-	if activePaneID == 0 {
-		return false
-	}
-
-	return borderAdjacentPane(a, b, x, y, junction, func(paneID uint32) bool {
-		return paneID == activePaneID
-	})
-}
-
-func borderAdjacentTintColorHex(a, b *mux.LayoutCell, x, y int, junction bool, paneTints map[uint32]string) string {
-	if len(paneTints) == 0 {
-		return ""
-	}
-
-	var tint string
-	borderAdjacentPane(a, b, x, y, junction, func(paneID uint32) bool {
-		tint = paneTints[paneID]
-		return tint != ""
-	})
-	return tint
-}
-
-func borderAdjacentPane(a, b *mux.LayoutCell, x, y int, junction bool, match func(uint32) bool) bool {
-	if a == nil || b == nil || match == nil {
+	if activePaneID == 0 || a == nil || b == nil {
 		return false
 	}
 
@@ -236,7 +210,7 @@ func borderAdjacentPane(a, b *mux.LayoutCell, x, y int, junction bool, match fun
 		if leaf == nil {
 			leaf = findLeafByAxis(b, nx, ny)
 		}
-		if leaf != nil && match(leaf.CellPaneID()) {
+		if leaf != nil && leaf.CellPaneID() == activePaneID {
 			return true
 		}
 	}

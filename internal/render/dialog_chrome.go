@@ -19,14 +19,12 @@ import (
 //
 //	╭ title ──────────── toggle ╮   top border (title embedded)
 //	│ > query                   │   query line   (showQuery)
-//	│ subtitle                  │   subtitle     (subtitle != "")
 //	│ rows...                   │   content rows
 //	│ footer                    │   footer       (footer != "")
 //	╰───────────────────────────╯   bottom border
 type dialogChrome struct {
 	title     string
 	toggle    *dialogToggle // optional ◉/○ selector, right-aligned in title bar
-	subtitle  string        // optional contextual line under the title
 	showQuery bool          // render a "> query" filter line
 	query     string
 	rows      []dialogRow
@@ -65,7 +63,6 @@ const (
 	dialogRowNormal dialogRowKind = iota
 	dialogRowSelected
 	dialogRowDim
-	dialogRowSection
 	dialogRowHeader
 )
 
@@ -122,7 +119,6 @@ type dialogStyles struct {
 	text      uv.Style
 	dim       uv.Style
 	selected  uv.Style
-	section   uv.Style
 	header    uv.Style // bold grouping rows (window names in the tree)
 	footer    uv.Style // dim label text and the • separator
 	footerKey uv.Style // bold, bright key names (enter, esc, ↑/↓)
@@ -139,7 +135,6 @@ func defaultDialogStyles() dialogStyles {
 		text:      uv.Style{Fg: text, Bg: surface},
 		dim:       uv.Style{Fg: dim, Bg: surface},
 		selected:  uv.Style{Fg: surface, Bg: mauve, Attrs: uv.AttrBold},
-		section:   uv.Style{Fg: hexToColor(config.BlueHex), Bg: surface, Attrs: uv.AttrBold},
 		header:    uv.Style{Fg: text, Bg: surface, Attrs: uv.AttrBold},
 		footer:    uv.Style{Fg: dim, Bg: surface},
 		footerKey: uv.Style{Fg: hexToColor(config.FooterKeyHex), Bg: surface, Attrs: uv.AttrBold},
@@ -199,16 +194,12 @@ func (d dialogChrome) computeLayout(screenW, screenH int) (dialogRect, int, bool
 
 	// Blank separator rows around the list give it breathing room. They only
 	// appear when there is a list, so the text-input prompt stays compact.
-	hasHeader := d.showQuery || d.subtitle != ""
-	spaceBeforeList := len(d.rows) > 0 && hasHeader
+	spaceBeforeList := len(d.rows) > 0 && d.showQuery
 	spaceAfterList := len(d.rows) > 0 && len(d.footer) > 0
 
 	w := contentW + 4 // border + pad on each side
 	h := 2            // top + bottom borders
 	if d.showQuery {
-		h++
-	}
-	if d.subtitle != "" {
 		h++
 	}
 	if spaceBeforeList {
@@ -231,9 +222,6 @@ func (d dialogChrome) computeLayout(screenW, screenH int) (dialogRect, int, bool
 	if d.showQuery {
 		bodyTop++
 	}
-	if d.subtitle != "" {
-		bodyTop++
-	}
 	if spaceBeforeList {
 		bodyTop++
 	}
@@ -251,17 +239,13 @@ func (d dialogChrome) place(g *ScreenGrid, st dialogStyles) dialogRect {
 		return dialogRect{}
 	}
 
-	spaceBeforeList := len(d.rows) > 0 && (d.showQuery || d.subtitle != "")
+	spaceBeforeList := len(d.rows) > 0 && d.showQuery
 	spaceAfterList := len(d.rows) > 0 && len(d.footer) > 0
 
 	d.drawTopBorder(g, rect, st)
 	cy := rect.Y + 1
 	if d.showQuery {
 		d.drawContentRow(g, rect, cy, dialogRow{text: "> " + d.query}, st.text, st)
-		cy++
-	}
-	if d.subtitle != "" {
-		d.drawContentRow(g, rect, cy, dialogRow{text: d.subtitle}, st.dim, st)
 		cy++
 	}
 	if spaceBeforeList {
@@ -276,8 +260,6 @@ func (d dialogChrome) place(g *ScreenGrid, st dialogStyles) dialogRect {
 			rowStyle = st.selected
 		case dialogRowDim:
 			rowStyle = st.dim
-		case dialogRowSection:
-			rowStyle = st.section
 		case dialogRowHeader:
 			rowStyle = st.header
 		}
@@ -330,7 +312,6 @@ func (d dialogChrome) contentWidth() int {
 	if d.showQuery {
 		consider("> " + d.query)
 	}
-	consider(d.subtitle)
 	for _, row := range d.rows {
 		consider(rowDisplay(row))
 	}

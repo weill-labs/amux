@@ -24,10 +24,6 @@ func buildTextInputOverlayCells(g *ScreenGrid, overlay *TextInputOverlay) {
 	textInputChrome(overlay).place(g, defaultDialogStyles())
 }
 
-func renderTextInputOverlay(buf *strings.Builder, width, height int, overlay *TextInputOverlay) {
-	renderTextInputOverlayWithProfile(buf, width, height, overlay, defaultColorProfile)
-}
-
 func renderTextInputOverlayWithProfile(buf *strings.Builder, width, height int, overlay *TextInputOverlay, profile termenv.Profile) {
 	if overlay == nil {
 		return

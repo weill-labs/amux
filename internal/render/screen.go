@@ -297,14 +297,10 @@ func rowHasPaneStatusHeader(g *ScreenGrid, y int) bool {
 	return hasStatusBackground && hasOpenBracket && hasCloseBracket
 }
 
-// EmitDiff produces minimal ANSI output for the given cell changes.
+// emitDiffWithProfile produces minimal ANSI output for the given cell changes.
 // Changes must be in row-major order (as returned by DiffGrid).
 // Consecutive cells on the same row share a single CUP escape.
 // Does not emit HideCursor/ShowCursor — the compositor handles those.
-func EmitDiff(changes []CellChange) string {
-	return emitDiffWithProfile(changes, defaultColorProfile)
-}
-
 func emitDiffWithProfile(changes []CellChange, profile termenv.Profile) string {
 	var state emittedCellState
 	return emitDiffWithProfileState(changes, profile, &state, true)
@@ -447,7 +443,7 @@ func (c *Compositor) buildGridWithOverlay(root *mux.LayoutCell, activePaneID uin
 		c.cachedBorderRoot = root
 		c.cachedBorderH = layoutHeight
 	}
-	buildBorderCellsWithTints(g, c.cachedBorderMap, activePaneID, activeColorHex, paneBorderTintMap(panes))
+	buildBorderCells(g, c.cachedBorderMap, activePaneID, activeColorHex)
 
 	if overlay.DropIndicator != nil {
 		buildDropIndicatorCells(g, overlay.DropIndicator)
@@ -480,24 +476,6 @@ type paneComposite struct {
 	isActive    bool
 	pressed     bool
 	copyOverlay *proto.ViewportOverlay
-}
-
-func paneBorderTintMap(panes []paneComposite) map[uint32]string {
-	var tints map[uint32]string
-	for _, pane := range panes {
-		if pane.pd == nil {
-			continue
-		}
-		tint := paneBorderTintColorHex(pane.pd)
-		if tint == "" {
-			continue
-		}
-		if tints == nil {
-			tints = make(map[uint32]string)
-		}
-		tints[pane.pd.ID()] = tint
-	}
-	return tints
 }
 
 func (c *Compositor) composePane(g *ScreenGrid, layoutHeight int, pane paneComposite) {
@@ -1018,9 +996,7 @@ type paneStatusGridPalette struct {
 	dim           uv.Style
 	text          uv.Style
 	yellow        uv.Style
-	peach         uv.Style
 	green         uv.Style
-	red           uv.Style
 	completedMeta uv.Style
 }
 
@@ -1039,9 +1015,7 @@ func newPaneStatusGridPalette(colorHex string, bg color.Color) paneStatusGridPal
 		dim:           dimStyle,
 		text:          uv.Style{Fg: hexToColor(config.TextColorHex), Bg: bg},
 		yellow:        uv.Style{Fg: hexToColor(config.YellowHex), Bg: bg},
-		peach:         uv.Style{Fg: hexToColor(config.PeachHex), Bg: bg},
 		green:         uv.Style{Fg: hexToColor(config.GreenHex), Bg: bg},
-		red:           uv.Style{Fg: hexToColor(config.RedHex), Bg: bg},
 		completedMeta: completedMetaStyle,
 	}
 }
@@ -1058,12 +1032,8 @@ func (p paneStatusGridPalette) style(role paneStatusSegmentRole) uv.Style {
 		return p.text
 	case paneStatusSegmentYellow:
 		return p.yellow
-	case paneStatusSegmentPeach:
-		return p.peach
 	case paneStatusSegmentGreen:
 		return p.green
-	case paneStatusSegmentRed:
-		return p.red
 	case paneStatusSegmentCompletedMeta:
 		return p.completedMeta
 	default:
@@ -1089,19 +1059,6 @@ func appendStyledCells(cells []ScreenCell, s string, style uv.Style) []ScreenCel
 		s = s[len(cluster):]
 	}
 	return cells
-}
-
-// buildStatusCells writes the per-pane status line into the grid cell-by-cell.
-func buildStatusCells(g *ScreenGrid, cell *mux.LayoutCell, isActive bool, pd PaneData) {
-	buildStatusCellsPressed(g, cell, isActive, false, pd)
-}
-
-func buildStatusCellsPressed(g *ScreenGrid, cell *mux.LayoutCell, isActive, pressed bool, pd PaneData) {
-	buildStatusCellsPressedWithIcons(g, cell, isActive, pressed, pd, DefaultIconSet())
-}
-
-func buildStatusCellsPressedWithIcons(g *ScreenGrid, cell *mux.LayoutCell, isActive, pressed bool, pd PaneData, icons IconSet) {
-	buildStatusCellsPressedWithIconsAndStyle(g, cell, isActive, pressed, pd, icons, config.StatusStyleCompact)
 }
 
 func buildStatusCellsPressedWithIconsAndStyle(g *ScreenGrid, cell *mux.LayoutCell, isActive, pressed bool, pd PaneData, icons IconSet, statusStyle string) {
@@ -1151,9 +1108,8 @@ func screenCellFromStyledStatusCell(cell styledStatusCell) ScreenCell {
 	return ScreenCell{Char: cell.char, Width: cell.width, Style: style}
 }
 
-// buildBorderCellsWithTints writes border characters into the grid with proper
-// colors, optionally tinting specific panes' borders.
-func buildBorderCellsWithTints(g *ScreenGrid, bm *borderMap, activePaneID uint32, activeColorHex string, paneTints map[uint32]string) {
+// buildBorderCells writes border characters into the grid with proper colors.
+func buildBorderCells(g *ScreenGrid, bm *borderMap, activePaneID uint32, activeColorHex string) {
 	activeColorFg := hexToColor(activeColorHex)
 	dimFgColor := hexToColor(config.DimColorHex)
 
@@ -1172,17 +1128,9 @@ func buildBorderCellsWithTints(g *ScreenGrid, bm *borderMap, activePaneID uint32
 		if borderAdjacentToActive(bc.left, bc.right, x, y, isJunction, activePaneID) {
 			fg = activeColorFg
 		}
-		if tint := borderAdjacentTintColorHex(bc.left, bc.right, x, y, isJunction, paneTints); tint != "" {
-			fg = hexToColor(tint)
-		}
 
 		g.Set(x, y, ScreenCell{Char: ch, Width: 1, Style: uv.Style{Fg: fg}})
 	}
-}
-
-// buildGlobalBarCells writes the global status bar into the grid.
-func buildGlobalBarCells(g *ScreenGrid, sessionName string, paneCount int, width, yPos int, windows []WindowInfo, message string, now time.Time) {
-	buildGlobalBarCellsWithStyle(g, sessionName, paneCount, width, yPos, windows, message, now, config.StatusStyleCompact)
 }
 
 func buildGlobalBarCellsWithStyle(g *ScreenGrid, sessionName string, paneCount int, width, yPos int, windows []WindowInfo, message string, now time.Time, statusStyle string) {
@@ -1200,8 +1148,6 @@ func buildGlobalBarCellsWithStyle(g *ScreenGrid, sessionName string, paneCount i
 	baseStyle := uv.Style{Fg: textFg, Bg: bg}
 	boldStyle := baseStyle
 	boldStyle.Attrs |= uv.AttrBold
-	focusedStyle := boldStyle
-	focusedStyle.Fg = hexToColor(config.BlueHex)
 	errorStyle := uv.Style{Fg: redFg, Bg: bg}
 
 	var cells []ScreenCell

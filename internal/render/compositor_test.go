@@ -1418,8 +1418,8 @@ func TestVisibleContentHeightMatchesPaneContentHeightWhenCellFullyVisible(t *tes
 	comp := NewCompositor(20, 8, "test")
 	cell := mux.NewLeafByID(1, 0, 0, 20, 4)
 
-	if got, want := comp.visibleContentHeight(cell), mux.PaneContentHeight(cell.H); got != want {
-		t.Fatalf("visibleContentHeight() = %d, want %d", got, want)
+	if got, want := comp.visibleContentHeightForLayoutHeight(cell, comp.LayoutHeight()), mux.PaneContentHeight(cell.H); got != want {
+		t.Fatalf("visibleContentHeightForLayoutHeight() = %d, want %d", got, want)
 	}
 }
 
@@ -1579,30 +1579,6 @@ func TestHexToANSI(t *testing.T) {
 			// Verify caching: second call returns same result
 			if got2 := hexToANSI(tt.hex); got2 != got {
 				t.Errorf("cached result differs: %q vs %q", got, got2)
-			}
-		})
-	}
-}
-
-func TestComputeANSIBg(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		hex  string
-		want string
-	}{
-		{name: "orange", hex: "ff8800", want: "\033[48;2;255;136;0m"},
-		{name: "catppuccin rosewater", hex: "f5e0dc", want: "\033[48;2;245;224;220m"},
-		{name: "black", hex: "000000", want: "\033[48;2;0;0;0m"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := computeANSIBg(tt.hex); got != tt.want {
-				t.Fatalf("computeANSIBg(%q) = %q, want %q", tt.hex, got, tt.want)
 			}
 		})
 	}
