@@ -1065,35 +1065,3 @@ func (s *Server) handleOneShot(cc *clientConn, msg *Message) {
 
 	cc.handleCommand(s, sess, msg)
 }
-
-// EnsureInitialWindow creates the first window and pane for the first session
-// if the session is currently empty. This is used by takeover-managed startup,
-// where a remote server must be ready before any interactive client attaches.
-func (s *Server) EnsureInitialWindow(cols, rows int) error {
-	sess := s.firstSession()
-	if sess == nil {
-		return fmt.Errorf("no session")
-	}
-
-	buildDone := (chan error)(nil)
-	res := sess.enqueueCommandMutation(func(ctx *MutationContext) commandMutationResult {
-		initRes, err := ctx.ensureInitialWindowLocked(s, cols, rows, nil)
-		if err != nil {
-			return commandMutationResult{err: err}
-		}
-		buildDone = initRes.buildDone
-		if !initRes.layoutChanged {
-			return commandMutationResult{}
-		}
-		return commandMutationResult{broadcastLayout: true}
-	})
-	if res.err != nil {
-		return res.err
-	}
-	if buildDone != nil {
-		if err := <-buildDone; err != nil {
-			return err
-		}
-	}
-	return nil
-}

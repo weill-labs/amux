@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
@@ -161,4 +162,36 @@ func (s *Session) findPaneByRef(ref string) (*mux.Pane, error) {
 		return nil, err
 	}
 	return byID[paneID], nil
+}
+
+// EnsureInitialWindow creates the first window and pane for the first session
+// if the session is currently empty, without an attaching client. Tests use it
+// to exercise the initial-window logic that attach runs in production.
+func (s *Server) EnsureInitialWindow(cols, rows int) error {
+	sess := s.firstSession()
+	if sess == nil {
+		return fmt.Errorf("no session")
+	}
+
+	buildDone := (chan error)(nil)
+	res := sess.enqueueCommandMutation(func(ctx *MutationContext) commandMutationResult {
+		initRes, err := ctx.ensureInitialWindowLocked(s, cols, rows, nil)
+		if err != nil {
+			return commandMutationResult{err: err}
+		}
+		buildDone = initRes.buildDone
+		if !initRes.layoutChanged {
+			return commandMutationResult{}
+		}
+		return commandMutationResult{broadcastLayout: true}
+	})
+	if res.err != nil {
+		return res.err
+	}
+	if buildDone != nil {
+		if err := <-buildDone; err != nil {
+			return err
+		}
+	}
+	return nil
 }
