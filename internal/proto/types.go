@@ -276,20 +276,3 @@ func FindCellInSnapshot(cs CellSnapshot, paneID uint32) *CellSnapshot {
 	}
 	return nil
 }
-
-// FindPaneDimensions returns the width and content height for a pane,
-// searching activeRoot first, then all windows in the snapshot.
-// contentHeight is a caller-provided function that converts a cell height
-// to the pane's content height (subtracting status bar, etc.).
-// Falls back to the full snapshot dimensions if the pane is not found.
-func FindPaneDimensions(snap *LayoutSnapshot, activeRoot CellSnapshot, paneID uint32, contentHeight func(int) int) (int, int) {
-	if cell := FindCellInSnapshot(activeRoot, paneID); cell != nil {
-		return cell.W, contentHeight(cell.H)
-	}
-	for _, ws := range snap.Windows {
-		if cell := FindCellInSnapshot(ws.Root, paneID); cell != nil {
-			return cell.W, contentHeight(cell.H)
-		}
-	}
-	return snap.Width, contentHeight(snap.Height)
-}

@@ -53,11 +53,6 @@ const (
 	paneHistoryColorRGBA64
 )
 
-type paneHistoryCellRun struct {
-	count int
-	cell  Cell
-}
-
 type paneHistoryColorKey struct {
 	kind byte
 	data [8]byte
@@ -563,27 +558,6 @@ func paneHistoryComparableColor(c color.Color) paneHistoryColorKey {
 		r, g, b, a := v.RGBA()
 		return paneHistoryComparableRGBA64(uint16(r), uint16(g), uint16(b), uint16(a))
 	}
-}
-
-func paneHistoryCellRuns(cells []Cell) []paneHistoryCellRun {
-	if len(cells) == 0 {
-		return nil
-	}
-	runs := make([]paneHistoryCellRun, 0, len(cells))
-	current := paneHistoryCellRun{count: 1, cell: cells[0]}
-	currentStyleKey := paneHistoryComparableStyle(cells[0].Style)
-	for _, cell := range cells[1:] {
-		cellStyleKey := paneHistoryComparableStyle(cell.Style)
-		if cell.Char == current.cell.Char && cell.Width == current.cell.Width && cellStyleKey == currentStyleKey {
-			current.count++
-			continue
-		}
-		runs = append(runs, current)
-		current = paneHistoryCellRun{count: 1, cell: cell}
-		currentStyleKey = cellStyleKey
-	}
-	runs = append(runs, current)
-	return runs
 }
 
 func writePaneHistoryCellRuns(dst *bytes.Buffer, cells []Cell, styleIndex map[paneHistoryStyleKey]int) error {

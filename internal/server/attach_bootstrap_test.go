@@ -504,7 +504,7 @@ func (r *attachReplayState) HandleLayout(layout *proto.LayoutSnapshot) {
 	paneIDs := make(map[uint32]struct{}, len(allPanes))
 	for _, pane := range allPanes {
 		paneIDs[pane.ID] = struct{}{}
-		w, h := proto.FindPaneDimensions(layout, activeRoot, pane.ID, mux.PaneContentHeight)
+		w, h := findPaneDimensions(layout, activeRoot, pane.ID)
 		if emu, ok := r.emulators[pane.ID]; ok {
 			emu.Resize(w, h)
 			continue
@@ -540,4 +540,19 @@ func (r *attachReplayState) lines(paneID uint32) []string {
 	lines = append(lines, mux.EmulatorScrollbackLines(r.emulators[paneID])...)
 	lines = append(lines, mux.EmulatorContentLines(r.emulators[paneID])...)
 	return lines
+}
+
+// findPaneDimensions returns the width and content height for a pane,
+// searching activeRoot first, then all windows in the snapshot. Falls back to
+// the full snapshot dimensions if the pane is not found.
+func findPaneDimensions(snap *proto.LayoutSnapshot, activeRoot proto.CellSnapshot, paneID uint32) (int, int) {
+	if cell := proto.FindCellInSnapshot(activeRoot, paneID); cell != nil {
+		return cell.W, mux.PaneContentHeight(cell.H)
+	}
+	for _, ws := range snap.Windows {
+		if cell := proto.FindCellInSnapshot(ws.Root, paneID); cell != nil {
+			return cell.W, mux.PaneContentHeight(cell.H)
+		}
+	}
+	return snap.Width, mux.PaneContentHeight(snap.Height)
 }

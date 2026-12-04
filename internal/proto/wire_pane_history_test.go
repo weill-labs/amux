@@ -273,18 +273,8 @@ func TestPaneHistoryCodecHelpers(t *testing.T) {
 			t.Fatal("equivalent styles should share one style index")
 		}
 
-		runs := paneHistoryCellRuns(line.Cells)
-		if len(runs) != 2 {
-			t.Fatalf("run count = %d, want 2", len(runs))
-		}
 		if got := paneHistoryCellRunCount(line.Cells); got != 2 {
 			t.Fatalf("paneHistoryCellRunCount() = %d, want 2", got)
-		}
-		if runs[0].count != 2 || runs[0].cell.Char != "x" {
-			t.Fatalf("first run = %+v, want x repeated twice", runs[0])
-		}
-		if runs[1].count != 1 || runs[1].cell.Char != "y" {
-			t.Fatalf("second run = %+v, want single y", runs[1])
 		}
 	})
 
@@ -306,9 +296,6 @@ func TestPaneHistoryCodecHelpers(t *testing.T) {
 		}
 		if paneHistoryCellsTextEqual("axc", cells) {
 			t.Fatal("paneHistoryCellsTextEqual(prefix mismatch) = true, want false")
-		}
-		if got := paneHistoryCellRuns(nil); got != nil {
-			t.Fatalf("paneHistoryCellRuns(nil) = %#v, want nil", got)
 		}
 		if got := paneHistoryCellRunCount(nil); got != 0 {
 			t.Fatalf("paneHistoryCellRunCount(nil) = %d, want 0", got)

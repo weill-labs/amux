@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"image/color"
 	"io"
 	"reflect"
@@ -478,45 +477,6 @@ func TestFindCellInSnapshot(t *testing.T) {
 	}
 }
 
-func TestFindPaneDimensions(t *testing.T) {
-	t.Parallel()
-
-	snap := sampleLayoutSnapshot()
-	activeRoot := CellSnapshot{
-		X:      0,
-		Y:      0,
-		W:      60,
-		H:      20,
-		IsLeaf: true,
-		Dir:    -1,
-		PaneID: 2,
-	}
-	contentHeight := func(h int) int { return h - 1 }
-
-	tests := []struct {
-		name   string
-		active CellSnapshot
-		paneID uint32
-		wantW  int
-		wantH  int
-	}{
-		{name: "active root match", active: activeRoot, paneID: 2, wantW: 60, wantH: 19},
-		{name: "finds pane in other window", active: CellSnapshot{}, paneID: 2, wantW: 80, wantH: 23},
-		{name: "falls back to snapshot size", active: CellSnapshot{}, paneID: 99, wantW: 80, wantH: 23},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			gotW, gotH := FindPaneDimensions(snap, tt.active, tt.paneID, contentHeight)
-			if gotW != tt.wantW || gotH != tt.wantH {
-				t.Fatalf("FindPaneDimensions(%d) = (%d, %d), want (%d, %d)", tt.paneID, gotW, gotH, tt.wantW, tt.wantH)
-			}
-		})
-	}
-}
-
 func TestIsKnownUIEvent(t *testing.T) {
 	t.Parallel()
 
@@ -630,14 +590,6 @@ func BenchmarkWriteReadMsgPaneOutput(b *testing.B) {
 			b.Fatalf("ReadMsg: %v", err)
 		}
 	}
-}
-
-func ExampleFindPaneDimensions() {
-	snap := sampleLayoutSnapshot()
-	w, h := FindPaneDimensions(snap, CellSnapshot{}, 2, func(height int) int { return height - 1 })
-	fmt.Printf("%d x %d\n", w, h)
-	// Output:
-	// 80 x 23
 }
 
 func TestPaneHistoryWithStyledCellsRoundTrips(t *testing.T) {
