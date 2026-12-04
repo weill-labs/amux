@@ -401,35 +401,52 @@ func (s *Session) softClosePane(paneID uint32) paneRemovalResult {
 }
 
 // undoClosePane pops the most recently soft-closed pane and re-inserts it
-// into the active window's layout.
+// into the active window's layout. If the pane cannot be re-inserted it goes
+// back on the closed-pane stack with a fresh grace period, so the undo can be
+// retried instead of orphaning a live pane outside every window.
 func (s *Session) undoClosePane() (pane *mux.Pane, err error) {
-	pane, err = s.ensureUndoManager().popClosedPane()
+	undo := s.ensureUndoManager()
+	pane, err = undo.popClosedPane()
 	if err != nil {
 		return nil, err
 	}
+	if err := s.reinsertClosedPane(pane); err != nil {
+		undo.trackSoftClosedPane(pane, s.enqueueUndoExpiry)
+		return nil, err
+	}
+	return pane, nil
+}
 
-	// Re-add to Session.Panes so it's visible again.
-	s.Panes = append(s.Panes, pane)
+// reinsertClosedPane puts a soft-closed pane back into the active window and
+// Session.Panes. On error the session is left as it was before the call.
+func (s *Session) reinsertClosedPane(pane *mux.Pane) error {
+	w := s.activeWindow()
+	if w == nil {
+		return fmt.Errorf("no active window")
+	}
+
+	retracked := false
 	if s.mirror != nil && pane.IsProxy() {
 		if ref, ok := s.mirror.RemoteRef(pane.ID); ok && ref != nil {
 			if err := s.trackMirrorPane(pane, *ref); err != nil {
-				return nil, err
+				return err
 			}
+			retracked = true
 		}
-	}
-
-	// Re-insert into the active window.
-	w := s.activeWindow()
-	if w == nil {
-		return nil, fmt.Errorf("no active window")
 	}
 
 	if _, err := w.SplitWithOptions(mux.SplitVertical, pane, mux.SplitOptions{
 		KeepFocus: w.ZoomedPaneID != 0,
 	}); err != nil {
-		return nil, err
+		if retracked {
+			s.mirror.Detach(pane.ID)
+		}
+		return err
 	}
-	return pane, nil
+
+	// Re-add to Session.Panes so it's visible again.
+	s.Panes = append(s.Panes, pane)
+	return nil
 }
 
 func clonePaneMetaForReplacement(meta mux.PaneMeta) mux.PaneMeta {
