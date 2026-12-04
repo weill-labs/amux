@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
+	treecmd "github.com/weill-labs/amux/internal/server/commands/layout/tree"
 )
 
 func TestParseMoveArgs(t *testing.T) {
@@ -35,17 +36,17 @@ func TestParseMoveArgs(t *testing.T) {
 		{
 			name:    "too short",
 			args:    []string{"pane-1", "--before"},
-			wantErr: moveUsage,
+			wantErr: treecmd.MoveUsage,
 		},
 		{
 			name:    "too many args",
 			args:    []string{"pane-1", "--before", "pane-2", "--after", "pane-3"},
-			wantErr: moveUsage,
+			wantErr: treecmd.MoveUsage,
 		},
 		{
 			name:    "invalid flag",
 			args:    []string{"pane-1", "--around", "pane-2"},
-			wantErr: moveUsage,
+			wantErr: treecmd.MoveUsage,
 		},
 	}
 
@@ -54,18 +55,18 @@ func TestParseMoveArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			paneRef, targetRef, before, err := parseMoveArgs(tt.args)
+			paneRef, targetRef, before, err := treecmd.ParseMoveArgs(tt.args)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseMoveArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
+					t.Fatalf("ParseMoveArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseMoveArgs(%v): %v", tt.args, err)
+				t.Fatalf("ParseMoveArgs(%v): %v", tt.args, err)
 			}
 			if paneRef != tt.wantPane || targetRef != tt.wantTarget || before != tt.wantBefore {
-				t.Fatalf("parseMoveArgs(%v) = (%q, %q, %v), want (%q, %q, %v)", tt.args, paneRef, targetRef, before, tt.wantPane, tt.wantTarget, tt.wantBefore)
+				t.Fatalf("ParseMoveArgs(%v) = (%q, %q, %v), want (%q, %q, %v)", tt.args, paneRef, targetRef, before, tt.wantPane, tt.wantTarget, tt.wantBefore)
 			}
 		})
 	}
@@ -90,12 +91,12 @@ func TestParseMoveToArgs(t *testing.T) {
 		{
 			name:    "too short",
 			args:    []string{"pane-1"},
-			wantErr: moveToUsage,
+			wantErr: treecmd.MoveToUsage,
 		},
 		{
 			name:    "too many args",
 			args:    []string{"pane-1", "pane-2", "pane-3"},
-			wantErr: moveToUsage,
+			wantErr: treecmd.MoveToUsage,
 		},
 	}
 
@@ -104,18 +105,18 @@ func TestParseMoveToArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			paneRef, targetRef, err := parseMoveToArgs(tt.args)
+			paneRef, targetRef, err := treecmd.ParseMoveToArgs(tt.args)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseMoveToArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
+					t.Fatalf("ParseMoveToArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseMoveToArgs(%v): %v", tt.args, err)
+				t.Fatalf("ParseMoveToArgs(%v): %v", tt.args, err)
 			}
 			if paneRef != tt.wantPane || targetRef != tt.wantTarget {
-				t.Fatalf("parseMoveToArgs(%v) = (%q, %q), want (%q, %q)", tt.args, paneRef, targetRef, tt.wantPane, tt.wantTarget)
+				t.Fatalf("ParseMoveToArgs(%v) = (%q, %q), want (%q, %q)", tt.args, paneRef, targetRef, tt.wantPane, tt.wantTarget)
 			}
 		})
 	}
@@ -134,20 +135,20 @@ func TestParseMoveSiblingArgs(t *testing.T) {
 		{
 			name:     "valid",
 			args:     []string{"pane-1"},
-			usage:    moveUpUsage,
+			usage:    treecmd.MoveUpUsage,
 			wantPane: "pane-1",
 		},
 		{
 			name:    "missing pane",
 			args:    nil,
-			usage:   moveUpUsage,
-			wantErr: moveUpUsage,
+			usage:   treecmd.MoveUpUsage,
+			wantErr: treecmd.MoveUpUsage,
 		},
 		{
 			name:    "too many args",
 			args:    []string{"pane-1", "extra"},
-			usage:   moveDownUsage,
-			wantErr: moveDownUsage,
+			usage:   treecmd.MoveDownUsage,
+			wantErr: treecmd.MoveDownUsage,
 		},
 	}
 
@@ -156,18 +157,18 @@ func TestParseMoveSiblingArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			paneRef, err := parseMoveSiblingArgs(tt.args, tt.usage)
+			paneRef, err := treecmd.ParseMoveSiblingArgs(tt.args, tt.usage)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseMoveSiblingArgs(%v, %q) error = %v, want %q", tt.args, tt.usage, err, tt.wantErr)
+					t.Fatalf("ParseMoveSiblingArgs(%v, %q) error = %v, want %q", tt.args, tt.usage, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseMoveSiblingArgs(%v, %q): %v", tt.args, tt.usage, err)
+				t.Fatalf("ParseMoveSiblingArgs(%v, %q): %v", tt.args, tt.usage, err)
 			}
 			if paneRef != tt.wantPane {
-				t.Fatalf("parseMoveSiblingArgs(%v, %q) = %q, want %q", tt.args, tt.usage, paneRef, tt.wantPane)
+				t.Fatalf("ParseMoveSiblingArgs(%v, %q) = %q, want %q", tt.args, tt.usage, paneRef, tt.wantPane)
 			}
 		})
 	}
@@ -347,7 +348,7 @@ func TestQueuedCommandMoveErrorPaths(t *testing.T) {
 	defer cleanup()
 
 	usageRes := runTestCommand(t, srv, sess, "move", "pane-1", "--before")
-	if usageRes.cmdErr != moveUsage {
+	if usageRes.cmdErr != treecmd.MoveUsage {
 		t.Fatalf("move usage error = %q", usageRes.cmdErr)
 	}
 
@@ -484,7 +485,7 @@ func TestQueuedCommandMoveToErrorPaths(t *testing.T) {
 	defer cleanup()
 
 	usageRes := runTestCommand(t, srv, sess, "move-to", "pane-1")
-	if usageRes.cmdErr != moveToUsage {
+	if usageRes.cmdErr != treecmd.MoveToUsage {
 		t.Fatalf("move-to usage error = %q", usageRes.cmdErr)
 	}
 
@@ -566,7 +567,7 @@ func TestQueuedCommandMoveUpDownErrorPaths(t *testing.T) {
 	defer cleanup()
 
 	moveUpUsageRes := runTestCommand(t, srv, sess, "move-up")
-	if moveUpUsageRes.cmdErr != moveUpUsage {
+	if moveUpUsageRes.cmdErr != treecmd.MoveUpUsage {
 		t.Fatalf("move-up usage error = %q", moveUpUsageRes.cmdErr)
 	}
 

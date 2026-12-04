@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
 )
 
 func TestFormatListCwd(t *testing.T) {
@@ -83,8 +84,8 @@ func TestFormatListCwd(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := formatListCwd(tt.cwd, tt.home, tt.max); got != tt.want {
-				t.Fatalf("formatListCwd(%q, %q, %d) = %q, want %q", tt.cwd, tt.home, tt.max, got, tt.want)
+			if got := listingcmd.FormatListCwd(tt.cwd, tt.home, tt.max); got != tt.want {
+				t.Fatalf("FormatListCwd(%q, %q, %d) = %q, want %q", tt.cwd, tt.home, tt.max, got, tt.want)
 			}
 		})
 	}
@@ -105,16 +106,16 @@ func TestFormatListCwdCollapsesResolvedHome(t *testing.T) {
 		t.Fatalf("Symlink(%q, %q): %v", realHome, linkHome, err)
 	}
 
-	if got := formatListCwd(cwd, linkHome, 36); got != "~/src/amux54" {
-		t.Fatalf("formatListCwd(%q, %q, 36) = %q, want %q", cwd, linkHome, got, "~/src/amux54")
+	if got := listingcmd.FormatListCwd(cwd, linkHome, 36); got != "~/src/amux54" {
+		t.Fatalf("FormatListCwd(%q, %q, 36) = %q, want %q", cwd, linkHome, got, "~/src/amux54")
 	}
 }
 
 func TestFormatPaneListEmpty(t *testing.T) {
 	t.Parallel()
 
-	if got := formatPaneList(nil, "/Users/alice", true); got != "No panes.\n" {
-		t.Fatalf("formatPaneList(nil) = %q, want %q", got, "No panes.\n")
+	if got := listingcmd.FormatPaneList(nil, "/Users/alice", true); got != "No panes.\n" {
+		t.Fatalf("FormatPaneList(nil) = %q, want %q", got, "No panes.\n")
 	}
 }
 
@@ -122,8 +123,8 @@ func TestFormatPaneListBranchIncludesPR(t *testing.T) {
 	t.Parallel()
 
 	entry := paneListEntry{gitBranch: "main", pr: "42"}
-	if got := formatPaneListBranch(entry); got != "main #42" {
-		t.Fatalf("formatPaneListBranch(%+v) = %q, want %q", entry, got, "main #42")
+	if got := listingcmd.FormatPaneListBranch(toListingPaneEntry(entry)); got != "main #42" {
+		t.Fatalf("FormatPaneListBranch(%+v) = %q, want %q", entry, got, "main #42")
 	}
 }
 
@@ -277,18 +278,18 @@ func TestPaneIdleStatusListDisplayClampsFutureBase(t *testing.T) {
 func TestFormatPaneListDefaultsEmptyIdleWithoutCwd(t *testing.T) {
 	t.Parallel()
 
-	out := formatPaneList([]paneListEntry{{
+	out := listingcmd.FormatPaneList(toListingPaneEntries([]paneListEntry{{
 		paneID:     1,
 		name:       "pane-1",
 		host:       "local",
 		windowName: "main",
 		active:     true,
-	}}, "/Users/alice", false)
+	}}), "/Users/alice", false)
 
 	if !strings.Contains(out, "IDLE") {
-		t.Fatalf("formatPaneList should include IDLE header:\n%s", out)
+		t.Fatalf("FormatPaneList should include IDLE header:\n%s", out)
 	}
 	if lines := strings.Split(strings.TrimSpace(out), "\n"); len(lines) < 2 || !strings.Contains(lines[1], "--") {
-		t.Fatalf("formatPaneList should default IDLE to --:\n%s", out)
+		t.Fatalf("FormatPaneList should default IDLE to --:\n%s", out)
 	}
 }

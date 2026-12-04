@@ -738,8 +738,8 @@ func TestRemoteGeometryForPane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("remoteGeometryForPane(worker): %v", err)
 	}
-	if geo.id != 2 || geo.window != "two" || geo.cell.W != 80 || geo.cell.H != 24 {
-		t.Fatalf("geometry = %+v, want pane 2 in window two at 80x24", geo)
+	if geo.id != 2 || geo.cell.W != 80 || geo.cell.H != 24 {
+		t.Fatalf("geometry = %+v, want pane 2 at 80x24", geo)
 	}
 
 	ambiguous := *layout
@@ -761,8 +761,8 @@ func TestRemoteGeometryForPane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("legacy remoteGeometryForPane: %v", err)
 	}
-	if geo.id != 7 || !geo.active || !geo.lead || geo.cell.W != 100 || geo.cell.H != 30 {
-		t.Fatalf("legacy geometry = %+v, want active lead pane 7 at 100x30", geo)
+	if geo.id != 7 || geo.cell.W != 100 || geo.cell.H != 30 {
+		t.Fatalf("legacy geometry = %+v, want pane 7 at 100x30", geo)
 	}
 	if _, err := remoteGeometryForPane(legacy, "missing"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("missing remoteGeometryForPane error = %v, want not found", err)

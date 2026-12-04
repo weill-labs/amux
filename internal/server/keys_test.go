@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"testing"
+
+	keyscmd "github.com/weill-labs/amux/internal/server/commands/input/keys"
 )
 
 func TestParseKey(t *testing.T) {
@@ -67,9 +69,9 @@ func TestParseKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
 			t.Parallel()
-			got := parseKey(tt.input)
+			got := keyscmd.ParseKey(tt.input)
 			if !bytes.Equal(got, tt.want) {
-				t.Fatalf("parseKey(%q) = %v, want %v", tt.input, got, tt.want)
+				t.Fatalf("ParseKey(%q) = %v, want %v", tt.input, got, tt.want)
 			}
 		})
 	}
@@ -97,8 +99,8 @@ func TestPacedKeyToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := pacedKeyToken(tt.key); got != tt.want {
-				t.Fatalf("pacedKeyToken(%q) = %v, want %v", tt.key, got, tt.want)
+			if got := keyscmd.PacedKeyToken(tt.key); got != tt.want {
+				t.Fatalf("PacedKeyToken(%q) = %v, want %v", tt.key, got, tt.want)
 			}
 		})
 	}

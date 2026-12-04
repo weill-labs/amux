@@ -9,23 +9,7 @@ import (
 	treecmd "github.com/weill-labs/amux/internal/server/commands/layout/tree"
 )
 
-const moveUsage = treecmd.MoveUsage
-const moveToUsage = treecmd.MoveToUsage
-const moveUpUsage = treecmd.MoveUpUsage
-const moveDownUsage = treecmd.MoveDownUsage
 const dropPaneUsage = "usage: drop-pane <pane> <target|root> <left|right|top|bottom>"
-
-func parseMoveArgs(args []string) (paneRef, targetRef string, before bool, err error) {
-	return treecmd.ParseMoveArgs(args)
-}
-
-func parseMoveToArgs(args []string) (paneRef, targetRef string, err error) {
-	return treecmd.ParseMoveToArgs(args)
-}
-
-func parseMoveSiblingArgs(args []string, usage string) (paneRef string, err error) {
-	return treecmd.ParseMoveSiblingArgs(args, usage)
-}
 
 func parseDropPaneArgs(args []string) (paneRef, targetRef, edge string, err error) {
 	if len(args) != 3 {

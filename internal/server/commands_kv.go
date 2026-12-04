@@ -9,10 +9,6 @@ func setPaneKVValue(pane *mux.Pane, key, value string) error {
 	return metacmd.SetPaneKVValue(pane, key, value)
 }
 
-func removePaneKVValue(pane *mux.Pane, key string) error {
-	return metacmd.RemovePaneKVValue(pane, key)
-}
-
 func cmdSetKV(ctx *CommandContext) {
 	ctx.applyCommandResult(metacmd.SetKV(metaCommandContext{CommandContext: ctx}, ctx.Args))
 }

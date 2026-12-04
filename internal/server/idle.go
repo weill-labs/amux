@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/weill-labs/amux/internal/config"
 	cmdflags "github.com/weill-labs/amux/internal/server/commands/flags"
-	waitcmd "github.com/weill-labs/amux/internal/server/commands/wait"
 )
 
 type paneIdleStatus struct {
@@ -70,10 +68,6 @@ const waitIdleUsage = "usage: wait idle <pane> [--settle <duration>] [--timeout 
 type waitIdleOptions struct {
 	settle  time.Duration
 	timeout time.Duration
-}
-
-func parseWaitIdleArgs(args []string) (string, waitIdleOptions, error) {
-	return parseWaitIdleArgsWithDefaults(args, config.VTIdleSettle, config.VTIdleTimeout)
 }
 
 func parseWaitIdleArgsWithDefaults(args []string, settleDefault, timeoutDefault time.Duration) (string, waitIdleOptions, error) {
@@ -168,8 +162,4 @@ func waitForPaneIdle(ctx context.Context, sess *Session, paneRef string, paneID 
 			return ctx.Err()
 		}
 	}
-}
-
-func cmdWaitIdle(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.WaitIdle(waitCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
 }

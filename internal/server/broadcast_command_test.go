@@ -167,15 +167,15 @@ func TestResolveBroadcastTargets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			targets, err := resolveBroadcastTargets(sess, tt.args)
+			targets, err := resolveBroadcastTargetsForActor(sess, 0, tt.args)
 			if tt.wantError != "" {
 				if err == nil || err.Error() != tt.wantError {
-					t.Fatalf("resolveBroadcastTargets() error = %v, want %q", err, tt.wantError)
+					t.Fatalf("resolveBroadcastTargetsForActor() error = %v, want %q", err, tt.wantError)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("resolveBroadcastTargets() error = %v", err)
+				t.Fatalf("resolveBroadcastTargetsForActor() error = %v", err)
 			}
 
 			names := make([]string, 0, len(targets))
@@ -183,7 +183,7 @@ func TestResolveBroadcastTargets(t *testing.T) {
 				names = append(names, target.paneName)
 			}
 			if !reflect.DeepEqual(names, tt.wantNames) {
-				t.Fatalf("resolveBroadcastTargets() names = %v, want %v", names, tt.wantNames)
+				t.Fatalf("resolveBroadcastTargetsForActor() names = %v, want %v", names, tt.wantNames)
 			}
 		})
 	}

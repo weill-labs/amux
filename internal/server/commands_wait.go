@@ -11,11 +11,6 @@ import (
 	waitcmd "github.com/weill-labs/amux/internal/server/commands/wait"
 )
 
-const (
-	waitCommandUsage   = "usage: wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ..."
-	cursorCommandUsage = "usage: cursor <layout|clipboard|ui> [--client <id>]"
-)
-
 type waitCommandContext struct {
 	*CommandContext
 }
@@ -227,14 +222,6 @@ func cmdLayoutJSON(ctx *CommandContext) {
 	ctx.applyCommandResult(waitcmd.LayoutJSON(waitCommandContext{ctx}, ctx.Args))
 }
 
-func cmdWaitFor(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.WaitFor(waitCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func cmdWaitBusy(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.WaitBusy(waitCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
 func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef string, timeout time.Duration) error {
 	checkBusy := func() (bool, error) {
 		pane, err := enqueueSessionQueryOnState(ctx, sess, func(sess *Session) (*mux.Pane, error) {
@@ -347,17 +334,4 @@ func waitForUIEvent(ctx context.Context, sess *Session, requestedClientID, event
 func waitForNextUIEventContext(ctx context.Context, sess *Session, client uiClientSnapshot, eventName string, timeout time.Duration) error {
 	_, err := waitForUIEvent(ctx, sess, client.clientID, eventName, client.currentGen, true, timeout)
 	return err
-}
-
-func cmdWaitUI(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.WaitUI(waitCommandContext{ctx}, ctx.Args))
-}
-
-func hasAfterFlag(args []string) bool {
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--after" {
-			return true
-		}
-	}
-	return false
 }

@@ -8,29 +8,6 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
-func TestHasAfterFlag(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		args []string
-		want bool
-	}{
-		{name: "missing", args: []string{"--timeout", "5s"}, want: false},
-		{name: "present", args: []string{"--pane", "pane-1", "--after", "7"}, want: true},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := hasAfterFlag(tt.args); got != tt.want {
-				t.Fatalf("hasAfterFlag(%v) = %t, want %t", tt.args, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCmdCursorAndWaitUsageAndUnknownKind(t *testing.T) {
 	t.Parallel()
 
@@ -38,7 +15,7 @@ func TestCmdCursorAndWaitUsageAndUnknownKind(t *testing.T) {
 	defer cleanup()
 
 	cursorUsage := runTestCommand(t, srv, sess, "cursor")
-	if got := cursorUsage.cmdErr; got != cursorCommandUsage {
+	if got := cursorUsage.cmdErr; got != "usage: cursor <layout|clipboard|ui> [--client <id>]" {
 		t.Fatalf("cursor usage error = %q", got)
 	}
 
@@ -52,7 +29,7 @@ func TestCmdCursorAndWaitUsageAndUnknownKind(t *testing.T) {
 	}
 
 	waitUsage := runTestCommand(t, srv, sess, "wait")
-	if got := waitUsage.cmdErr; got != waitCommandUsage {
+	if got := waitUsage.cmdErr; got != "usage: wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ..." {
 		t.Fatalf("wait usage error = %q", got)
 	}
 
@@ -84,27 +61,26 @@ func TestCmdWaitSubcommandsUsageAndParseErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
-		fn      func(*CommandContext)
 		wantErr string
 	}{
 		{
 			name:    "content usage",
-			fn:      cmdWaitFor,
+			args:    []string{"content"},
 			wantErr: "usage: wait content <pane> <substring> [--timeout <duration>]",
 		},
 		{
 			name:    "idle usage",
-			fn:      cmdWaitIdle,
+			args:    []string{"idle"},
 			wantErr: "usage: wait idle <pane> [--settle <duration>] [--timeout <duration>]",
 		},
 		{
 			name:    "busy usage",
-			fn:      cmdWaitBusy,
+			args:    []string{"busy"},
 			wantErr: "usage: wait busy <pane> [--timeout <duration>]",
 		},
 		{
 			name:    "ui parse error",
-			fn:      cmdWaitUI,
+			args:    []string{"ui"},
 			wantErr: "usage: wait ui <event> [--client <id>] [--after N] [--timeout <duration>]",
 		},
 	}
@@ -118,7 +94,7 @@ func TestCmdWaitSubcommandsUsageAndParseErrors(t *testing.T) {
 			stopCrashCheckpointLoop(t, sess)
 			defer stopSessionBackgroundLoops(t, sess)
 
-			msg := runOneShotCommand(t, sess, tt.args, tt.fn)
+			msg := runOneShotCommand(t, sess, tt.args, cmdWait)
 			if got := msg.CmdErr; got != tt.wantErr {
 				t.Fatalf("command error = %q, want %q", got, tt.wantErr)
 			}

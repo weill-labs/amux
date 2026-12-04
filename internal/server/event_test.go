@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
 )
 
 func eventHexColor(c color.Color) string {
@@ -521,23 +522,23 @@ func TestParseEventsArgs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := parseEventsArgs(tt.args)
-			if len(got.filter.Types) != len(tt.wantFilter.Types) {
-				t.Errorf("Types: got %v, want %v", got.filter.Types, tt.wantFilter.Types)
+			got := eventscmd.ParseArgs(tt.args, DefaultEventThrottle)
+			if len(got.Filter.Types) != len(tt.wantFilter.Types) {
+				t.Errorf("Types: got %v, want %v", got.Filter.Types, tt.wantFilter.Types)
 			}
-			for i := range got.filter.Types {
-				if got.filter.Types[i] != tt.wantFilter.Types[i] {
-					t.Errorf("Types[%d]: got %q, want %q", i, got.filter.Types[i], tt.wantFilter.Types[i])
+			for i := range got.Filter.Types {
+				if got.Filter.Types[i] != tt.wantFilter.Types[i] {
+					t.Errorf("Types[%d]: got %q, want %q", i, got.Filter.Types[i], tt.wantFilter.Types[i])
 				}
 			}
-			if got.filter.PaneName != tt.wantFilter.PaneName {
-				t.Errorf("PaneName: got %q, want %q", got.filter.PaneName, tt.wantFilter.PaneName)
+			if got.Filter.PaneName != tt.wantFilter.PaneName {
+				t.Errorf("PaneName: got %q, want %q", got.Filter.PaneName, tt.wantFilter.PaneName)
 			}
-			if got.filter.ClientID != tt.wantFilter.ClientID {
-				t.Errorf("ClientID: got %q, want %q", got.filter.ClientID, tt.wantFilter.ClientID)
+			if got.Filter.ClientID != tt.wantFilter.ClientID {
+				t.Errorf("ClientID: got %q, want %q", got.Filter.ClientID, tt.wantFilter.ClientID)
 			}
-			if got.throttle != tt.wantThrottle {
-				t.Errorf("throttle: got %v, want %v", got.throttle, tt.wantThrottle)
+			if got.Throttle != tt.wantThrottle {
+				t.Errorf("throttle: got %v, want %v", got.Throttle, tt.wantThrottle)
 			}
 		})
 	}
@@ -585,7 +586,7 @@ func TestPeekOutputPaneID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			id, ok := peekOutputPaneID(tt.data)
+			id, ok := eventscmd.PeekOutputPaneID(tt.data)
 			if ok != tt.wantOK {
 				t.Errorf("ok: got %v, want %v", ok, tt.wantOK)
 			}

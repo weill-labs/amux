@@ -16,6 +16,7 @@ import (
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
 )
 
 type lockedBuffer struct {
@@ -1265,8 +1266,8 @@ func TestFlushPendingOutputEventsAndHelpers(t *testing.T) {
 		readCh <- flushRead{msgs: []*Message{msg1, msg2}, err: err}
 	}()
 
-	if err := flushPendingOutputEvents(ctx, pending); err != nil {
-		t.Fatalf("flushPendingOutputEvents: %v", err)
+	if err := eventscmd.FlushPendingOutputEvents(commandStreamSender{cc: ctx.CC}, pending); err != nil {
+		t.Fatalf("FlushPendingOutputEvents: %v", err)
 	}
 	if len(pending) != 0 {
 		t.Fatalf("pending after flush = %d, want 0", len(pending))

@@ -10,6 +10,7 @@ import (
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
 
 func runOneShotCommand(t *testing.T, sess *Session, args []string, fn func(*CommandContext)) *Message {
@@ -144,22 +145,22 @@ func TestParseCopyModeArgs(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
-		want    copyModeOptions
+		want    layoutcmd.CopyModeOptions
 		wantErr string
 	}{
 		{
 			name: "pane wait and timeout",
 			args: []string{"pane-2", "--wait", "ui=copy-mode-shown", "--timeout", "40ms"},
-			want: copyModeOptions{
-				paneRef:           "pane-2",
-				waitCopyModeShown: true,
-				waitTimeout:       40 * time.Millisecond,
+			want: layoutcmd.CopyModeOptions{
+				PaneRef:           "pane-2",
+				WaitCopyModeShown: true,
+				WaitTimeout:       40 * time.Millisecond,
 			},
 		},
 		{
 			name: "active pane defaults",
 			args: nil,
-			want: copyModeOptions{waitTimeout: defaultCommandUIWaitTimeout},
+			want: layoutcmd.CopyModeOptions{WaitTimeout: defaultCommandUIWaitTimeout},
 		},
 		{
 			name:    "missing wait value",
@@ -189,7 +190,7 @@ func TestParseCopyModeArgs(t *testing.T) {
 		{
 			name:    "multiple pane refs",
 			args:    []string{"pane-1", "pane-2"},
-			wantErr: copyModeUsage,
+			wantErr: "usage: copy-mode [pane] [--wait ui=copy-mode-shown] [--timeout <duration>]",
 		},
 		{
 			name:    "timeout requires wait",
@@ -203,15 +204,15 @@ func TestParseCopyModeArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := parseCopyModeArgs(tt.args)
+			got, err := layoutcmd.ParseCopyModeArgs(tt.args, defaultCommandUIWaitTimeout)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseCopyModeArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
+					t.Fatalf("ParseCopyModeArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseCopyModeArgs(%v): %v", tt.args, err)
+				t.Fatalf("ParseCopyModeArgs(%v): %v", tt.args, err)
 			}
 			if got != tt.want {
 				t.Fatalf("parsed = %#v, want %#v", got, tt.want)
@@ -736,9 +737,9 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		msg := runOneShotCommand(t, sess, []string{"not-a-ui-event"}, cmdWaitUI)
+		msg := runOneShotCommand(t, sess, []string{"ui", "not-a-ui-event"}, cmdWait)
 		if !strings.Contains(msg.CmdErr, "unknown ui event") {
-			t.Fatalf("cmdWaitUI error = %q, want unknown ui event", msg.CmdErr)
+			t.Fatalf("cmdWait ui error = %q, want unknown ui event", msg.CmdErr)
 		}
 	})
 
@@ -762,18 +763,18 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdWaitUI(&CommandContext{CC: cc, Sess: sess, Args: []string{"copy-mode-shown", "--after", "2"}})
+			cmdWait(&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "copy-mode-shown", "--after", "2"}})
 		}()
 
 		msg := readMsgWithTimeout(t, peerConn)
 		if got := msg.CmdOutput; got != "copy-mode-shown\n" {
-			t.Fatalf("cmdWaitUI immediate output = %q", got)
+			t.Fatalf("cmdWait ui immediate output = %q", got)
 		}
 
 		select {
 		case <-done:
 		case <-time.After(time.Second):
-			t.Fatal("cmdWaitUI immediate case did not return")
+			t.Fatal("cmdWait ui immediate case did not return")
 		}
 
 		cc.Close()
@@ -800,18 +801,18 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdWaitUI(&CommandContext{CC: cc, Sess: sess, Args: []string{"input-busy", "--timeout", "20ms"}})
+			cmdWait(&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "input-busy", "--timeout", "20ms"}})
 		}()
 
 		msg := readMsgWithTimeout(t, peerConn)
 		if got := msg.CmdErr; got != "timeout waiting for input-busy on client-2" {
-			t.Fatalf("cmdWaitUI timeout error = %q", got)
+			t.Fatalf("cmdWait ui timeout error = %q", got)
 		}
 
 		select {
 		case <-done:
 		case <-time.After(time.Second):
-			t.Fatal("cmdWaitUI timeout case did not return")
+			t.Fatal("cmdWait ui timeout case did not return")
 		}
 
 		cc.Close()

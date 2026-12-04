@@ -17,6 +17,7 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	metacmd "github.com/weill-labs/amux/internal/server/commands/meta"
 )
 
 func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
@@ -1846,8 +1847,8 @@ func TestRemovePaneKVValueBranchResumesAutoDetect(t *testing.T) {
 		t.Fatalf("git_branch = %q, want empty explicit override before remove", pane.Meta.GitBranch)
 	}
 
-	if err := removePaneKVValue(pane, mux.PaneMetaKeyBranch); err != nil {
-		t.Fatalf("removePaneKVValue(branch): %v", err)
+	if err := metacmd.RemovePaneKVValue(pane, mux.PaneMetaKeyBranch); err != nil {
+		t.Fatalf("RemovePaneKVValue(branch): %v", err)
 	}
 	if pane.MetaManualBranch() {
 		t.Fatal("MetaManualBranch() = true, want remove to resume auto-detect")

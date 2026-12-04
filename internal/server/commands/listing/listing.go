@@ -133,7 +133,7 @@ func FormatPaneListJSON(entries []PaneEntry) (string, error) {
 			Branch:        FormatPaneListBranch(entry),
 			Idle:          idle,
 			Cwd:           entry.Cwd,
-			Window:        FormatWindowName(entry.WindowName, entry.WindowZoomed),
+			Window:        entry.WindowName,
 			WindowZoomed:  entry.WindowZoomed,
 			Task:          entry.Task,
 			Meta:          formatPaneListMeta(entry),
@@ -159,10 +159,6 @@ func FormatPaneListBranch(entry PaneEntry) string {
 	return branch
 }
 
-func FormatWindowName(name string, _ bool) string {
-	return name
-}
-
 func FormatWindowZoom(zoomed bool) string {
 	if zoomed {
 		return "Z"
@@ -182,7 +178,7 @@ func formatPaneListRow(entry PaneEntry, home string, showCwd bool) string {
 	if idle == "" {
 		idle = "--"
 	}
-	windowName := FormatWindowName(entry.WindowName, entry.WindowZoomed)
+	windowName := entry.WindowName
 	windowZoom := FormatWindowZoom(entry.WindowZoomed)
 	if showCwd {
 		return fmt.Sprintf("%-6s %-20s %-15s %-30s %-9s %-36s %-10s %-4s %-12s %s\n",
@@ -363,7 +359,7 @@ func FormatWindowList(entries []WindowEntry) string {
 			active = "*"
 		}
 		output.WriteString(fmt.Sprintf("%-6s %-20s %-4s %-8d\n",
-			fmt.Sprintf("%s%d:", active, entry.Index), FormatWindowName(entry.Name, entry.Zoomed), FormatWindowZoom(entry.Zoomed), entry.PaneCount))
+			fmt.Sprintf("%s%d:", active, entry.Index), entry.Name, FormatWindowZoom(entry.Zoomed), entry.PaneCount))
 	}
 	return output.String()
 }

@@ -103,18 +103,6 @@ func toListingPaneLogEntries(entries []PaneLogEntry) []listingcmd.PaneLogEntry {
 	return out
 }
 
-func formatPaneList(entries []paneListEntry, home string, showCwd bool) string {
-	return listingcmd.FormatPaneList(toListingPaneEntries(entries), home, showCwd)
-}
-
-func formatPaneListBranch(entry paneListEntry) string {
-	return listingcmd.FormatPaneListBranch(toListingPaneEntry(entry))
-}
-
-func formatListCwd(cwd, home string, max int) string {
-	return listingcmd.FormatListCwd(cwd, home, max)
-}
-
 type listingCommandContext struct {
 	*CommandContext
 }

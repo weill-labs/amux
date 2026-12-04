@@ -12,23 +12,6 @@ func cmdEvents(ctx *CommandContext) {
 	ctx.applyCommandResult(eventscmd.Events(eventsCommandContext{ctx}, ctx.Args))
 }
 
-type eventsArgs struct {
-	filter   eventFilter
-	throttle time.Duration
-}
-
-func parseEventsArgs(args []string) eventsArgs {
-	parsed := eventscmd.ParseArgs(args, DefaultEventThrottle)
-	return eventsArgs{
-		filter: eventFilter{
-			Types:    append([]string(nil), parsed.Filter.Types...),
-			PaneName: parsed.Filter.PaneName,
-			ClientID: parsed.Filter.ClientID,
-		},
-		throttle: parsed.Throttle,
-	}
-}
-
 type eventsCommandContext struct {
 	*CommandContext
 }
@@ -82,12 +65,4 @@ func (ctx eventsCommandContext) Subscribe(filter eventscmd.Filter) (eventscmd.Su
 		Events:       events,
 		Close:        closeSub,
 	}, nil
-}
-
-func flushPendingOutputEvents(ctx *CommandContext, pending map[uint32][]byte) error {
-	return eventscmd.FlushPendingOutputEvents(commandStreamSender{cc: ctx.CC}, pending)
-}
-
-func peekOutputPaneID(data []byte) (uint32, bool) {
-	return eventscmd.PeekOutputPaneID(data)
 }

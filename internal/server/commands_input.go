@@ -36,10 +36,6 @@ type encodedKeyChunk struct {
 	delayBefore time.Duration
 }
 
-func parseKey(key string) []byte {
-	return keyscmd.ParseKey(key)
-}
-
 func parseKeyArgs(args []string) (hexMode bool, keys []string) {
 	return keyscmd.ParseKeyArgs(args)
 }
@@ -64,10 +60,6 @@ func encodeSendKeysChunks(opts sendKeysOptions) ([]encodedKeyChunk, error) {
 		return encodeSubmitChunks(opts.hexMode, opts.keys)
 	}
 	return encodeKeyChunks(opts.hexMode, opts.keys)
-}
-
-func pacedKeyToken(key string) bool {
-	return keyscmd.PacedKeyToken(key)
 }
 
 func totalEncodedKeyBytes(chunks []encodedKeyChunk) int {
@@ -429,10 +421,6 @@ func splitBroadcastPaneRefs(raw string) []string {
 		}
 	}
 	return refs
-}
-
-func resolveBroadcastTargets(sess *Session, args broadcastCommandArgs) ([]resolvedPaneRef, error) {
-	return resolveBroadcastTargetsForActor(sess, 0, args)
 }
 
 func resolveBroadcastTargetsForActor(sess *Session, actorPaneID uint32, args broadcastCommandArgs) ([]resolvedPaneRef, error) {

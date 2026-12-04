@@ -87,41 +87,6 @@ func TestFormatPaneListPreservesPaneNameColumnWhenLeadPresent(t *testing.T) {
 	}
 }
 
-func TestFormatWindowNameLeavesZoomMarkerOutOfName(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		window string
-		zoomed bool
-		want   string
-	}{
-		{
-			name:   "normal window",
-			window: "main",
-			zoomed: false,
-			want:   "main",
-		},
-		{
-			name:   "zoomed window",
-			window: "main",
-			zoomed: true,
-			want:   "main",
-		},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := FormatWindowName(tt.window, tt.zoomed); got != tt.want {
-				t.Fatalf("FormatWindowName(%q, %v) = %q, want %q", tt.window, tt.zoomed, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestFormatPaneListMarksZoomedWindow(t *testing.T) {
 	t.Parallel()
 

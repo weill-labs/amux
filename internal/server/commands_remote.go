@@ -51,16 +51,10 @@ type remoteMirrorTarget struct {
 }
 
 type remotePaneGeometry struct {
-	id        uint32
-	name      string
-	cell      proto.CellSnapshot
-	path      []layoutPathStep
-	window    string
-	zoomed    bool
-	active    bool
-	lead      bool
-	snapshot  proto.PaneSnapshot
-	leafFound bool
+	id   uint32
+	name string
+	cell proto.CellSnapshot
+	path []layoutPathStep
 }
 
 type layoutPathStep struct {
@@ -1209,22 +1203,11 @@ func remoteGeometryForPane(layout *proto.LayoutSnapshot, paneName string) (remot
 	if len(layout.Windows) > 0 {
 		for _, win := range layout.Windows {
 			panes := paneSnapshotsByID(win.Panes)
-			for _, geo := range geometriesForRoot(win.Root, panes, paneName) {
-				geo.window = win.Name
-				geo.zoomed = win.Zoomed
-				geo.active = geo.id == win.ActivePaneID
-				geo.lead = geo.id == win.LeadPaneID
-				matches = append(matches, geo)
-			}
+			matches = append(matches, geometriesForRoot(win.Root, panes, paneName)...)
 		}
 	} else {
 		panes := paneSnapshotsByID(layout.Panes)
-		for _, geo := range geometriesForRoot(layout.Root, panes, paneName) {
-			geo.zoomed = layout.ZoomedPaneID != 0
-			geo.active = geo.id == layout.ActivePaneID
-			geo.lead = geo.id == layout.LeadPaneID
-			matches = append(matches, geo)
-		}
+		matches = append(matches, geometriesForRoot(layout.Root, panes, paneName)...)
 	}
 	switch len(matches) {
 	case 1:
@@ -1244,12 +1227,10 @@ func geometriesForRoot(root proto.CellSnapshot, panes map[uint32]proto.PaneSnaps
 			pane, ok := panes[cell.PaneID]
 			if ok && pane.Name == paneName {
 				matches = append(matches, remotePaneGeometry{
-					id:        pane.ID,
-					name:      pane.Name,
-					cell:      cell,
-					path:      append([]layoutPathStep(nil), path...),
-					snapshot:  pane,
-					leafFound: true,
+					id:   pane.ID,
+					name: pane.Name,
+					cell: cell,
+					path: append([]layoutPathStep(nil), path...),
 				})
 			}
 			return

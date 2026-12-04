@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
+	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
 
 func TestParseEqualizeCommandArgs(t *testing.T) {
@@ -58,18 +59,18 @@ func TestParseEqualizeCommandArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			gotWidths, gotHeights, err := parseEqualizeCommandArgs(tt.args)
+			gotWidths, gotHeights, err := layoutcmd.ParseEqualizeCommandArgs(tt.args)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseEqualizeCommandArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
+					t.Fatalf("ParseEqualizeCommandArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseEqualizeCommandArgs(%v): %v", tt.args, err)
+				t.Fatalf("ParseEqualizeCommandArgs(%v): %v", tt.args, err)
 			}
 			if gotWidths != tt.wantWidths || gotHeights != tt.wantHeights {
-				t.Fatalf("parseEqualizeCommandArgs(%v) = (%t, %t), want (%t, %t)", tt.args, gotWidths, gotHeights, tt.wantWidths, tt.wantHeights)
+				t.Fatalf("ParseEqualizeCommandArgs(%v) = (%t, %t), want (%t, %t)", tt.args, gotWidths, gotHeights, tt.wantWidths, tt.wantHeights)
 			}
 		})
 	}

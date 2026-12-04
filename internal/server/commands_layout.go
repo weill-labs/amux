@@ -13,10 +13,6 @@ import (
 	mirrorpkg "github.com/weill-labs/amux/internal/server/mirror"
 )
 
-const (
-	copyModeUsage = "usage: copy-mode [pane] [--wait ui=copy-mode-shown] [--timeout <duration>]"
-)
-
 type killCommandArgs struct {
 	paneRef string
 	cleanup bool
@@ -120,7 +116,7 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 		return commandpkg.Result{Err: err}
 	}
 	if req.attach != nil {
-		return runCreateMirrorPane(ctx, actorPaneID, command, placement, req, keepFocus, snapshot)
+		return runCreateMirrorPane(ctx, command, placement, req, keepFocus, snapshot)
 	}
 	if snapshot.mirrorTarget != nil {
 		return runCreatePaneInRemoteMirror(ctx, command, placement, req, keepFocus, snapshot)
@@ -133,7 +129,7 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 		Dir:   resolveInheritedPaneDir(ctx.Sess, snapshot.inheritPane),
 	}
 	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
-		w, err := resolveCreatePaneWindow(mctx, actorPaneID, placement, snapshot)
+		w, err := resolveCreatePaneWindow(mctx, snapshot)
 		if err != nil {
 			return commandMutationResult{err: err}
 		}
@@ -231,7 +227,7 @@ func appendCreatePaneMetaArgs(args []string, req createPaneRequest) []string {
 	return args
 }
 
-func runCreateMirrorPane(ctx *CommandContext, actorPaneID uint32, command string, placement createPanePlacement, req createPaneRequest, keepFocus bool, snapshot createPaneSnapshot) commandpkg.Result {
+func runCreateMirrorPane(ctx *CommandContext, command string, placement createPanePlacement, req createPaneRequest, keepFocus bool, snapshot createPaneSnapshot) commandpkg.Result {
 	// Resolve the canonical selector up-front, mirroring `remote attach`.
 	// Without this, an unknown host or missing pane would create a mirror pane
 	// that can never connect while the command reports success.
@@ -247,7 +243,7 @@ func runCreateMirrorPane(ctx *CommandContext, actorPaneID uint32, command string
 		Dir:   resolveInheritedPaneDir(ctx.Sess, snapshot.inheritPane),
 	}
 	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
-		w, err := resolveCreatePaneWindow(mctx, actorPaneID, placement, snapshot)
+		w, err := resolveCreatePaneWindow(mctx, snapshot)
 		if err != nil {
 			return commandMutationResult{err: err}
 		}
@@ -413,7 +409,7 @@ func queryColumnFillCreatePaneSnapshot(sess *Session, w *mux.Window) (createPane
 	})
 }
 
-func resolveCreatePaneWindow(ctx *MutationContext, actorPaneID uint32, placement createPanePlacement, snapshot createPaneSnapshot) (*mux.Window, error) {
+func resolveCreatePaneWindow(ctx *MutationContext, snapshot createPaneSnapshot) (*mux.Window, error) {
 	w := ctx.findWindowByPaneID(snapshot.targetPaneID)
 	if w == nil {
 		return nil, fmt.Errorf("pane not in any window")
@@ -946,18 +942,6 @@ type copyModeOptions struct {
 	waitTimeout       time.Duration
 }
 
-func parseCopyModeArgs(args []string) (copyModeOptions, error) {
-	parsed, err := layoutcmd.ParseCopyModeArgs(args, defaultCommandUIWaitTimeout)
-	if err != nil {
-		return copyModeOptions{}, err
-	}
-	return copyModeOptions{
-		paneRef:           parsed.PaneRef,
-		waitCopyModeShown: parsed.WaitCopyModeShown,
-		waitTimeout:       parsed.WaitTimeout,
-	}, nil
-}
-
 func runCopyMode(ctx *CommandContext, actorPaneID uint32, opts copyModeOptions) commandpkg.Result {
 	var err error
 	var pane resolvedPaneRef
@@ -1230,10 +1214,6 @@ func runResizePane(ctx *CommandContext, actorPaneID uint32, paneRef, direction s
 			broadcastLayout: true,
 		}
 	}))
-}
-
-func parseEqualizeCommandArgs(args []string) (widths, heights bool, err error) {
-	return layoutcmd.ParseEqualizeCommandArgs(args)
 }
 
 func runEqualize(ctx *CommandContext, widths, heights bool) commandpkg.Result {

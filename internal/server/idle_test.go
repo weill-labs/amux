@@ -123,15 +123,15 @@ func TestParseWaitIdleArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			gotPane, gotOpts, err := parseWaitIdleArgs(tt.args)
+			gotPane, gotOpts, err := parseWaitIdleArgsWithDefaults(tt.args, config.VTIdleSettle, config.VTIdleTimeout)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("parseWaitIdleArgs(%v) error = %v, want %q", tt.args, err, tt.wantErr)
+					t.Fatalf("parseWaitIdleArgsWithDefaults(%v) error = %v, want %q", tt.args, err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseWaitIdleArgs(%v) error = %v", tt.args, err)
+				t.Fatalf("parseWaitIdleArgsWithDefaults(%v) error = %v", tt.args, err)
 			}
 			if gotPane != tt.wantPane {
 				t.Fatalf("pane = %q, want %q", gotPane, tt.wantPane)
@@ -168,7 +168,7 @@ func TestCmdWaitIdleTimeout(t *testing.T) {
 
 	clientConn, _, done := startAsyncCommand(t, srv, sess, "wait", "idle", "pane-1", "--settle", "200ms", "--timeout", "40ms")
 
-	// Wait for cmdWaitIdle to create its two timers (settle + timeout).
+	// Wait for wait idle to create its two timers (settle + timeout).
 	// Because fakeTimer.ch is buffered, Advance can fire a timer even if the
 	// goroutine hasn't entered its select yet.
 	clk.AwaitTimers(2)
