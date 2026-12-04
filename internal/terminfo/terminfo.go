@@ -16,20 +16,42 @@ const Name = "amux"
 //go:embed amux.terminfo
 var source string
 
-var (
-	userHomeDir     = os.UserHomeDir
-	flockFile       = func(f *os.File, how int) error { return syscall.Flock(int(f.Fd()), how) }
-	writeTempSource = func(f *os.File, content string) error {
-		_, err := f.WriteString(content)
-		return err
+// installDeps holds the OS seams Install depends on so tests can inject
+// failures without mutating shared state.
+type installDeps struct {
+	userHomeDir     func() (string, error)
+	lookPath        func(file string) (string, error)
+	tempDir         string // directory for the temp source file; "" means os.TempDir()
+	flockFile       func(f *os.File, how int) error
+	writeTempSource func(f *os.File, content string) error
+	closeTempSource func(f *os.File) error
+	compile         func(tic, installDir, sourcePath string) ([]byte, error)
+}
+
+func defaultInstallDeps() installDeps {
+	return installDeps{
+		userHomeDir: os.UserHomeDir,
+		lookPath:    exec.LookPath,
+		flockFile:   func(f *os.File, how int) error { return syscall.Flock(int(f.Fd()), how) },
+		writeTempSource: func(f *os.File, content string) error {
+			_, err := f.WriteString(content)
+			return err
+		},
+		closeTempSource: func(f *os.File) error { return f.Close() },
+		compile: func(tic, installDir, sourcePath string) ([]byte, error) {
+			return exec.Command(tic, "-x", "-o", installDir, sourcePath).CombinedOutput()
+		},
 	}
-	closeTempSource = func(f *os.File) error { return f.Close() }
-)
+}
 
 // Install compiles the embedded amux terminfo entry into ~/.terminfo.
 // It is safe to run repeatedly.
-func Install() (err error) {
-	home, err := userHomeDir()
+func Install() error {
+	return install(defaultInstallDeps())
+}
+
+func install(deps installDeps) (err error) {
+	home, err := deps.userHomeDir()
 	if err != nil {
 		return fmt.Errorf("finding home directory for %s terminfo install: %w", Name, err)
 	}
@@ -46,41 +68,40 @@ func Install() (err error) {
 		return fmt.Errorf("opening %s terminfo lock: %w", Name, err)
 	}
 	defer lockFile.Close()
-	if err := flockFile(lockFile, syscall.LOCK_EX); err != nil {
+	if err := deps.flockFile(lockFile, syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("locking %s terminfo install: %w", Name, err)
 	}
 	defer func() {
-		unlockErr := flockFile(lockFile, syscall.LOCK_UN)
+		unlockErr := deps.flockFile(lockFile, syscall.LOCK_UN)
 		if err == nil && unlockErr != nil {
 			err = fmt.Errorf("unlocking %s terminfo install: %w", Name, unlockErr)
 		}
 	}()
 
-	tic, err := exec.LookPath("tic")
+	tic, err := deps.lookPath("tic")
 	if err != nil {
 		return fmt.Errorf("installing %s terminfo requires `tic` in PATH", Name)
 	}
 
-	tmp, err := os.CreateTemp("", "amux-terminfo-*.src")
+	tmp, err := os.CreateTemp(deps.tempDir, "amux-terminfo-*.src")
 	if err != nil {
 		return fmt.Errorf("creating temp terminfo source: %w", err)
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
-	if err := writeTempSource(tmp, source); err != nil {
-		closeErr := closeTempSource(tmp)
+	if err := deps.writeTempSource(tmp, source); err != nil {
+		closeErr := deps.closeTempSource(tmp)
 		if closeErr != nil {
 			return fmt.Errorf("writing temp terminfo source: %w", errors.Join(err, fmt.Errorf("closing temp terminfo source: %w", closeErr)))
 		}
 		return fmt.Errorf("writing temp terminfo source: %w", err)
 	}
-	if err := closeTempSource(tmp); err != nil {
+	if err := deps.closeTempSource(tmp); err != nil {
 		return fmt.Errorf("closing temp terminfo source: %w", err)
 	}
 
-	cmd := exec.Command(tic, "-x", "-o", installDir, tmpPath)
-	out, err := cmd.CombinedOutput()
+	out, err := deps.compile(tic, installDir, tmpPath)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

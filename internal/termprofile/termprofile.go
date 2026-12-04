@@ -59,8 +59,7 @@ func Detect(output io.Writer, environ termenv.Environ, outputOpts ...termenv.Out
 
 	opts := []termenv.OutputOption{termenv.WithEnvironment(environ)}
 	opts = append(opts, outputOpts...)
-	profile := termenv.NewOutput(output, opts...).EnvColorProfile()
-	return fallbackProfile(profile, environ)
+	return termenv.NewOutput(output, opts...).EnvColorProfile()
 }
 
 func DetectFromEnvironment(environ termenv.Environ) termenv.Profile {
@@ -69,16 +68,6 @@ func DetectFromEnvironment(environ termenv.Environ) termenv.Profile {
 
 func EnvEntry(environ termenv.Environ) string {
 	return fmt.Sprintf("%s=%s", EnvKey, Format(DetectFromEnvironment(environ)))
-}
-
-func fallbackProfile(profile termenv.Profile, environ termenv.Environ) termenv.Profile {
-	if profile != termenv.Ascii {
-		return profile
-	}
-	if inherited, ok := inheritedProfile(environ); ok {
-		return inherited
-	}
-	return profile
 }
 
 func inheritedProfile(environ termenv.Environ) (termenv.Profile, bool) {
