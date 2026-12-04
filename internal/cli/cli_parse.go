@@ -89,17 +89,30 @@ func ValidateSessionName(name string) error {
 	return nil
 }
 
+// isKeyPayloadCommand reports whether a subcommand takes free-form key tokens
+// as trailing arguments. Global flags must not be recognized after such a
+// subcommand: a literal `-s` or `-h` there is payload destined for a pane.
+func isKeyPayloadCommand(name string) bool {
+	return name == "send-keys" || name == "broadcast"
+}
+
+// ResolveInvocationSession extracts the global `-s <session>` flag. The flag
+// is accepted before the subcommand and, for commands with structured
+// arguments, anywhere after it (`amux list -s other`). It is never taken from
+// the arguments of a key-payload command.
 func ResolveInvocationSession(args []string) (string, []string) {
-	explicit := DefaultSessionName
-	explicitSet := false
-	for i := 0; i < len(args); i++ {
-		if args[i] == "-s" && i+1 < len(args) {
-			explicit = args[i+1]
-			explicitSet = true
-			return ResolveSessionName(explicit, explicitSet), append(args[:i], args[i+2:]...)
+	if len(args) > 0 && isKeyPayloadCommand(args[0]) {
+		return ResolveSessionName("", false), args
+	}
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-s" {
+			rest := make([]string, 0, len(args)-2)
+			rest = append(rest, args[:i]...)
+			rest = append(rest, args[i+2:]...)
+			return ResolveSessionName(args[i+1], true), rest
 		}
 	}
-	return ResolveSessionName(explicit, explicitSet), args
+	return ResolveSessionName("", false), args
 }
 
 func ResolveCanonicalSessionCommand(args []string) (cmdName string, cmdArgs []string, handled bool, err error) {

@@ -205,6 +205,10 @@ func TestResolveInvocationSession(t *testing.T) {
 		{name: "uses AMUX_SESSION when flag omitted", args: []string{"status"}, envSession: "current-session", wantName: "current-session", wantArgs: []string{"status"}},
 		{name: "strips explicit session flag", args: []string{"-s", "other-session", "status"}, envSession: "current-session", wantName: "other-session", wantArgs: []string{"status"}},
 		{name: "strips explicit session flag from middle", args: []string{"events", "-s", "other-session", "--no-reconnect"}, wantName: "other-session", wantArgs: []string{"events", "--no-reconnect"}},
+		{name: "keeps -s inside send-keys payload", args: []string{"send-keys", "pane-1", "ls", "Space", "-s", "Enter"}, envSession: "current-session", wantName: "current-session", wantArgs: []string{"send-keys", "pane-1", "ls", "Space", "-s", "Enter"}},
+		{name: "keeps -s inside broadcast payload", args: []string{"broadcast", "--panes", "pane-1", "-s", "Enter"}, envSession: "current-session", wantName: "current-session", wantArgs: []string{"broadcast", "--panes", "pane-1", "-s", "Enter"}},
+		{name: "session flag before send-keys still applies", args: []string{"-s", "other-session", "send-keys", "pane-1", "-s", "Enter"}, envSession: "current-session", wantName: "other-session", wantArgs: []string{"send-keys", "pane-1", "-s", "Enter"}},
+		{name: "trailing -s without value is left alone", args: []string{"list", "-s"}, wantName: DefaultSessionName, wantArgs: []string{"list", "-s"}},
 	}
 
 	for _, tt := range tests {
@@ -366,6 +370,48 @@ func TestMaybePrintKeyCommandUsage(t *testing.T) {
 			wantHandled:  true,
 			wantExitCode: 0,
 			wantStdout:   sendKeysUsage + "\n",
+		},
+		{
+			name:         "send-keys help before target",
+			args:         []string{"--help"},
+			usage:        sendKeysUsage,
+			minArgs:      2,
+			wantHandled:  true,
+			wantExitCode: 0,
+			wantStdout:   sendKeysUsage + "\n",
+		},
+		{
+			name:         "send-keys help after window target and valued flag",
+			args:         []string{"--window", "main", "--via", "client", "-h"},
+			usage:        sendKeysUsage,
+			minArgs:      2,
+			wantHandled:  true,
+			wantExitCode: 0,
+			wantStdout:   sendKeysUsage + "\n",
+		},
+		{
+			name:         "send-keys short help inside key payload is sent",
+			args:         []string{"pane-1", "ls", "Space", "-h", "Enter"},
+			usage:        sendKeysUsage,
+			minArgs:      2,
+			wantHandled:  false,
+			wantExitCode: 0,
+		},
+		{
+			name:         "send-keys long help inside key payload is sent",
+			args:         []string{"pane-1", "--hex", "6162", "--help"},
+			usage:        sendKeysUsage,
+			minArgs:      2,
+			wantHandled:  false,
+			wantExitCode: 0,
+		},
+		{
+			name:         "send-keys no args usage error",
+			usage:        sendKeysUsage,
+			minArgs:      2,
+			wantHandled:  true,
+			wantExitCode: 1,
+			wantStderr:   sendKeysUsage + "\n",
 		},
 		{
 			name:         "send-keys usage error",
@@ -747,6 +793,22 @@ func TestRunMainDispatchesCommands(t *testing.T) {
 			wantExit: 0,
 			wantCalls: []cliCall{
 				{kind: "run-server", session: resolvedSessionMarker},
+			},
+		},
+		{
+			name:     "send-keys forwards -h and -s inside the key payload",
+			args:     []string{"send-keys", "pane-1", "ls", "Space", "-h", "-s", "Enter"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "server-command", session: resolvedSessionMarker, cmd: "send-keys", args: []string{"pane-1", "ls", "Space", "-h", "-s", "Enter"}},
+			},
+		},
+		{
+			name:     "session flag after a structured subcommand still applies",
+			args:     []string{"list", "-s", "other-session"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "server-command", session: "other-session", cmd: "list"},
 			},
 		},
 		{

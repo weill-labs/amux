@@ -141,8 +141,38 @@ func MaybePrintCommandHelp(stdout io.Writer, args []string) bool {
 	return true
 }
 
+// sendKeysHelpRequested reports whether -h/--help appears among the send-keys
+// target and options. Scanning stops at the first key token, mirroring the
+// server parser, so a literal `-h` inside the key payload is sent to the pane
+// instead of printing usage.
+func sendKeysHelpRequested(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	if isHelpFlag(args[0]) {
+		return true
+	}
+	i := 1
+	if args[0] == "--window" {
+		i = 2
+	}
+	for i < len(args) {
+		switch args[i] {
+		case "-h", "--help":
+			return true
+		case "--via", "--client", "--wait", "--timeout", "--delay-final":
+			i += 2
+		case "--submit", "--hex":
+			i++
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 func MaybePrintKeyCommandUsage(stdout, stderr io.Writer, args []string, usage string, minArgs int) (handled bool, exitCode int) {
-	if hasHelpFlag(args) {
+	if sendKeysHelpRequested(args) {
 		fmt.Fprintln(stdout, usage)
 		return true, 0
 	}
