@@ -197,6 +197,25 @@ func appendStyledStatusCells(cells []styledStatusCell, text string, style status
 	return cells
 }
 
+// statusTextDisplayWidth returns the number of terminal columns text occupies
+// when painted by appendStyledStatusCells / appendStyledCells, so layout math
+// and hit-testing agree with the painted bar for wide runes.
+func statusTextDisplayWidth(text string) int {
+	width := 0
+	for len(text) > 0 {
+		cluster, clusterWidth := ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)
+		if cluster == "" {
+			break
+		}
+		if clusterWidth <= 0 {
+			clusterWidth = 1
+		}
+		width += clusterWidth
+		text = text[len(cluster):]
+	}
+	return width
+}
+
 func appendSingleWidthStatusCell(cells []styledStatusCell, char string, style statusCellStyle) []styledStatusCell {
 	return append(cells, styledStatusCell{char: char, width: 1, style: style})
 }
@@ -929,7 +948,7 @@ func buildGlobalBarWindowTabs(windows []WindowInfo) []globalBarWindowTab {
 		label := strconv.Itoa(w.Index) + ":" + globalBarWindowName(w)
 		display := label
 
-		width := utf8.RuneCountInString(display)
+		width := statusTextDisplayWidth(display)
 		tabs = append(tabs, globalBarWindowTab{
 			window:  w,
 			display: display,
@@ -962,11 +981,11 @@ func globalBarLeftVisibleWidth(sessionName string, windows []WindowInfo) int {
 	leftVisible := globalBarTitlePrefixVisibleWidth
 	if len(windows) > 1 {
 		for _, tab := range buildGlobalBarWindowTabs(windows) {
-			leftVisible += utf8.RuneCountInString(tab.display) + 1
+			leftVisible += tab.end - tab.start + 1
 		}
 		return leftVisible + 2
 	}
-	return leftVisible + utf8.RuneCountInString(sessionName) + 1
+	return leftVisible + statusTextDisplayWidth(sessionName) + 1
 }
 
 func globalBarStatusPrefix(paneCount int) string {
