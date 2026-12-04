@@ -82,15 +82,9 @@ func TestCommandSplitLeadPaneCleansUpFailedPane(t *testing.T) {
 		closedPaneIDs <- pane.ID
 	}
 
-	p1, err := sess.createPane(srv, 80, 23)
-	if err != nil {
-		t.Fatalf("createPane pane-1: %v", err)
-	}
+	p1 := mustCreatePane(t, sess, srv, 80, 23)
 	p1.Start()
-	p2, err := sess.createPane(srv, 80, 23)
-	if err != nil {
-		t.Fatalf("createPane pane-2: %v", err)
-	}
+	p2 := mustCreatePane(t, sess, srv, 80, 23)
 	p2.Start()
 
 	w := mux.NewWindow(p1, 80, 24)
@@ -103,9 +97,7 @@ func TestCommandSplitLeadPaneCleansUpFailedPane(t *testing.T) {
 		t.Fatalf("SetLead: %v", err)
 	}
 	w.ActivePane = p1
-	sess.Windows = []*mux.Window{w}
-	sess.ActiveWindowID = w.ID
-	sess.Panes = []*mux.Pane{p1, p2}
+	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, p1, p2)
 
 	res := runTestCommand(t, srv, sess, "split", "pane-1")
 	if res.cmdErr != "cannot operate on lead pane" {
@@ -152,15 +144,9 @@ func TestCommandSpawnAtLeadPaneSucceeds(t *testing.T) {
 		closedPaneIDs <- pane.ID
 	}
 
-	p1, err := sess.createPane(srv, 80, 23)
-	if err != nil {
-		t.Fatalf("createPane pane-1: %v", err)
-	}
+	p1 := mustCreatePane(t, sess, srv, 80, 23)
 	p1.Start()
-	p2, err := sess.createPane(srv, 80, 23)
-	if err != nil {
-		t.Fatalf("createPane pane-2: %v", err)
-	}
+	p2 := mustCreatePane(t, sess, srv, 80, 23)
 	p2.Start()
 
 	w := mux.NewWindow(p1, 80, 24)
@@ -173,9 +159,7 @@ func TestCommandSpawnAtLeadPaneSucceeds(t *testing.T) {
 		t.Fatalf("SetLead: %v", err)
 	}
 	w.ActivePane = p1
-	sess.Windows = []*mux.Window{w}
-	sess.ActiveWindowID = w.ID
-	sess.Panes = []*mux.Pane{p1, p2}
+	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, p1, p2)
 
 	res := runTestCommand(t, srv, sess, "spawn", "--at", "pane-1", "--name", "worker-1", "--task", "build")
 	if res.cmdErr != "" {
