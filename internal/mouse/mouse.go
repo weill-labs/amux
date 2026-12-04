@@ -119,7 +119,7 @@ func (p *Parser) Feed(b byte) (Event, bool, []byte) {
 			return Event{}, false, nil
 		}
 		// Not a CSI sequence — flush accumulated bytes + this one
-		saved := p.flush(b)
+		saved := p.flushWith(b)
 		return Event{}, false, saved
 
 	case stateBracket:
@@ -130,7 +130,7 @@ func (p *Parser) Feed(b byte) (Event, bool, []byte) {
 		}
 		if isCSIFinalByte(b) {
 			p.buf = append(p.buf, b)
-			saved := p.flush(0)
+			saved := p.flush()
 			return Event{}, false, saved
 		}
 		if isCSIIntermediateByte(b) || isCSIParamByte(b) {
@@ -138,23 +138,23 @@ func (p *Parser) Feed(b byte) (Event, bool, []byte) {
 			p.buf = append(p.buf, b)
 			return Event{}, false, nil
 		}
-		saved := p.flush(b)
+		saved := p.flushWith(b)
 		return Event{}, false, saved
 
 	case stateCSI:
 		p.buf = append(p.buf, b)
 		if len(p.buf) > 64 {
-			saved := p.flush(0)
+			saved := p.flush()
 			return Event{}, false, saved
 		}
 		if isCSIFinalByte(b) {
-			saved := p.flush(0)
+			saved := p.flush()
 			return Event{}, false, saved
 		}
 		if isCSIIntermediateByte(b) || isCSIParamByte(b) {
 			return Event{}, false, nil
 		}
-		saved := p.flush(0)
+		saved := p.flush()
 		return Event{}, false, saved
 
 	case stateLt:
@@ -187,13 +187,13 @@ func (p *Parser) Feed(b byte) (Event, bool, []byte) {
 			p.buf = append(p.buf, b)
 			if len(p.buf) > 32 {
 				// Runaway sequence — flush
-				saved := p.flush(0)
+				saved := p.flush()
 				return Event{}, false, saved
 			}
 			return Event{}, false, nil
 		}
 		// Unexpected byte — flush
-		saved := p.flush(b)
+		saved := p.flushWith(b)
 		return Event{}, false, saved
 	}
 
@@ -207,7 +207,7 @@ func (p *Parser) FlushPending() []byte {
 	if p.state != stateEsc || len(p.buf) == 0 {
 		return nil
 	}
-	return p.flush(0)
+	return p.flush()
 }
 
 // InputLooksLikeMouse reports whether raw should continue through mouse parsing
@@ -236,16 +236,18 @@ func (p Parser) InputLooksLikeMouse(raw []byte) bool {
 	return p.state == stateLt || p.state == stateParams
 }
 
-// flush resets the parser and returns accumulated bytes plus the extra byte.
-func (p *Parser) flush(extra byte) []byte {
-	out := make([]byte, len(p.buf))
-	copy(out, p.buf)
-	if extra != 0 {
-		out = append(out, extra)
-	}
+// flush resets the parser and returns the accumulated bytes.
+func (p *Parser) flush() []byte {
+	out := bytes.Clone(p.buf)
 	p.state = stateNone
 	p.buf = p.buf[:0]
 	return out
+}
+
+// flushWith is flush plus the byte that ended the candidate sequence. The
+// byte is always appended, including NUL (Ctrl-Space after Escape).
+func (p *Parser) flushWith(extra byte) []byte {
+	return append(p.flush(), extra)
 }
 
 // parseParams decodes "Cb;Cx;Cy" into an Event.

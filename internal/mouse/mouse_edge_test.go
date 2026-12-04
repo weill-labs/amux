@@ -223,3 +223,35 @@ func TestInputLooksLikeMouseLeavesPendingBytesIntact(t *testing.T) {
 		})
 	}
 }
+
+func TestFeedFlushesNULThatEndsCandidateSequence(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "escape then NUL", input: "\x1b\x00"},
+		{name: "CSI introducer then NUL", input: "\x1b[\x00"},
+		{name: "mouse params then NUL", input: "\x1b[<0;1\x00"},
+		{name: "escape then ordinary byte", input: "\x1bx"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := &Parser{}
+			events, flushed := feedAll(t, p, []byte(tt.input))
+			if len(events) != 0 {
+				t.Fatalf("events = %+v, want none", events)
+			}
+			if string(flushed) != tt.input {
+				t.Fatalf("flushed = %q, want %q", flushed, tt.input)
+			}
+			if p.InProgress() {
+				t.Fatal("parser should be idle after flushing")
+			}
+		})
+	}
+}
