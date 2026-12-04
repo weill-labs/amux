@@ -147,7 +147,7 @@ func TestWaitForNextUIEventWaitsForFreshTransition(t *testing.T) {
 		return struct{}{}
 	})
 
-	snapshot, err := sess.queryUIClient("client-1", proto.UIEventInputIdle)
+	snapshot, err := sess.queryUIClientContext(sess.context(), "client-1", proto.UIEventInputIdle)
 	if err != nil {
 		t.Fatalf("queryUIClient: %v", err)
 	}

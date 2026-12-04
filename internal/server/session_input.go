@@ -13,7 +13,3 @@ func (s *Session) activeInputPane() *mux.Pane {
 func (s *Session) refreshInputTarget() {
 	s.ensureInputRouter().refreshTarget(s.activeInputPane())
 }
-
-func (s *Session) inputTargetPane() *mux.Pane {
-	return s.ensureInputRouter().targetPane()
-}

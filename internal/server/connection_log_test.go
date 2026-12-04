@@ -69,7 +69,7 @@ func TestConnectionLogAttachAndExplicitDetach(t *testing.T) {
 		t.Fatal("handleAttach did not exit after explicit detach")
 	}
 
-	entries, err := sess.queryConnectionLog()
+	entries, err := sess.queryConnectionLogContext(sess.context())
 	if err != nil {
 		t.Fatalf("queryConnectionLog: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestConnectionLogRecordsClosedConnectionReason(t *testing.T) {
 		t.Fatal("handleAttach did not exit after connection close")
 	}
 
-	entries, err := sess.queryConnectionLog()
+	entries, err := sess.queryConnectionLogContext(sess.context())
 	if err != nil {
 		t.Fatalf("queryConnectionLog: %v", err)
 	}

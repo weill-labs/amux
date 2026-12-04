@@ -220,10 +220,6 @@ func (s *Session) startPendingLocalPaneBuild(srv *Server, placeholder *mux.Pane,
 	}()
 }
 
-func (s *Session) waitPendingLocalPaneBuilds() {
-	s.localPaneBuilds.Wait()
-}
-
 func (s *Session) failPendingLocalPaneBuild(placeholder *mux.Pane, err error) {
 	if placeholder == nil {
 		return
@@ -259,24 +255,6 @@ func (s *Session) hasPane(id uint32) bool {
 		}
 	}
 	return false
-}
-
-// findPaneByRef searches the flat Panes list for a pane matching the reference.
-// This finds panes that may not be in any window's layout tree (e.g., dormant
-// SSH takeover panes or orphaned panes from race conditions).
-func (s *Session) findPaneByRef(ref string) (*mux.Pane, error) {
-	candidates := make([]mux.PaneRefCandidate, 0, len(s.Panes))
-	byID := make(map[uint32]*mux.Pane, len(s.Panes))
-	for _, pane := range s.Panes {
-		candidates = append(candidates, mux.PaneRefCandidate{ID: pane.ID, Name: pane.Meta.Name})
-		byID[pane.ID] = pane
-	}
-
-	paneID, err := mux.ResolvePaneRef(ref, candidates)
-	if err != nil {
-		return nil, err
-	}
-	return byID[paneID], nil
 }
 
 // findPaneByID finds a pane by ID.
@@ -505,26 +483,6 @@ func (s *Session) paneLaunchColorProfile(preferred *clientConn) string {
 		return cc.colorProfileValue()
 	}
 	return s.launchColorProfile
-}
-
-// createPaneWithMetaForColorProfile creates a new pane with explicit metadata.
-// Name, Host, and Color are auto-assigned if empty.
-func (s *Session) createPaneWithMetaForColorProfile(srv *Server, meta mux.PaneMeta, cols, rows int, colorProfile string) (*mux.Pane, error) {
-	id, meta := s.reserveLocalPaneMeta(meta)
-
-	if colorProfile == "" {
-		colorProfile = s.paneLaunchColorProfile(nil)
-	}
-
-	pane, err := s.buildConfiguredLocalPane(srv, s.newLocalPaneBuildRequest(id, meta, cols, rows, colorProfile))
-	if err != nil {
-		return nil, err
-	}
-
-	s.Panes = append(s.Panes, pane)
-	s.appendPaneLog(paneLogEventCreate, pane, "")
-	s.logPaneCreate(pane, "local")
-	return pane, nil
 }
 
 // insertPreparedPaneIntoActiveWindow registers a pre-created pane in the

@@ -1645,7 +1645,7 @@ func TestEnqueueUIWaitSubscribeAvoidsStaleSnapshotGap(t *testing.T) {
 		return struct{}{}
 	})
 
-	stale, err := sess.queryUIClient("", proto.UIEventCopyModeHidden)
+	stale, err := sess.queryUIClientContext(sess.context(), "", proto.UIEventCopyModeHidden)
 	if err != nil {
 		t.Fatalf("queryUIClient: %v", err)
 	}

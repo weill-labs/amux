@@ -127,10 +127,6 @@ func (m *UndoManager) finalizeClosedPane(paneID uint32) *mux.Pane {
 	return nil
 }
 
-func (m *UndoManager) closedPaneCount() int {
-	return len(m.closedPanes)
-}
-
 func (m *UndoManager) closeFinalizedPane(paneID uint32, closePane func(*mux.Pane)) bool {
 	pane := m.finalizeClosedPane(paneID)
 	if pane == nil {

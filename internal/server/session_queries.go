@@ -314,10 +314,6 @@ func (s *Session) queryKillTargetContext(ctx context.Context, actorPaneID uint32
 	})
 }
 
-func (s *Session) queryPaneList() ([]paneListEntry, error) {
-	return s.queryPaneListContext(s.context())
-}
-
 func (s *Session) queryPaneListContext(ctx context.Context) ([]paneListEntry, error) {
 	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]paneListEntry, error) {
 		entries := make([]paneListEntry, 0, len(s.Panes))
@@ -415,10 +411,6 @@ func (s *Session) queryWindowListContext(ctx context.Context) ([]windowListEntry
 	})
 }
 
-func (s *Session) queryClientList() ([]clientListEntry, error) {
-	return s.queryClientListContext(s.context())
-}
-
 func (s *Session) queryClientListContext(ctx context.Context) ([]clientListEntry, error) {
 	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]clientListEntry, error) {
 		clients := s.ensureClientManager().clients
@@ -438,10 +430,6 @@ func (s *Session) queryClientListContext(ctx context.Context) ([]clientListEntry
 	})
 }
 
-func (s *Session) queryConnectionLog() ([]ConnectionLogEntry, error) {
-	return s.queryConnectionLogContext(s.context())
-}
-
 func (s *Session) queryConnectionLogContext(ctx context.Context) ([]ConnectionLogEntry, error) {
 	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]ConnectionLogEntry, error) {
 		return s.ensureConnectionLog().Snapshot(), nil
@@ -452,10 +440,6 @@ func (s *Session) queryPaneLogContext(ctx context.Context) ([]PaneLogEntry, erro
 	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]PaneLogEntry, error) {
 		return s.ensurePaneLog().Snapshot(), nil
 	})
-}
-
-func (s *Session) queryUIClient(requestedClientID, eventName string) (uiClientSnapshot, error) {
-	return s.queryUIClientContext(s.context(), requestedClientID, eventName)
 }
 
 func (s *Session) queryUIClientContext(ctx context.Context, requestedClientID, eventName string) (uiClientSnapshot, error) {

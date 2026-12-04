@@ -312,7 +312,7 @@ func mustCreatePaneWithMeta(t *testing.T, sess *Session, srv *Server, meta mux.P
 	t.Helper()
 
 	pane, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*mux.Pane, error) {
-		return sess.createPaneWithMetaForColorProfile(srv, meta, cols, rows, "")
+		return sess.createPaneWithMeta(srv, meta, cols, rows)
 	})
 	if err != nil {
 		t.Fatalf("enqueueSessionQuery(createPaneWithMeta): %v", err)

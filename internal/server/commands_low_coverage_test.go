@@ -1402,7 +1402,7 @@ func TestRemoveWindowFallsBackToRemainingActiveWindow(t *testing.T) {
 	if got := sess.ActiveWindowID; got != w1.ID {
 		t.Fatalf("active window after remove = %d, want %d", got, w1.ID)
 	}
-	if got := sess.inputTargetPane(); got == nil || got.ID != p1.ID {
+	if got := sess.ensureInputRouter().targetPane(); got == nil || got.ID != p1.ID {
 		t.Fatalf("input target after remove = %v, want pane %d", got, p1.ID)
 	}
 }

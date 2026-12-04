@@ -78,7 +78,7 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 				return msg.Type == MsgTypeLayout
 			})
 
-			clients, err := sess.queryClientList()
+			clients, err := sess.queryClientListContext(sess.context())
 			if err != nil {
 				t.Fatalf("queryClientList: %v", err)
 			}

@@ -20,7 +20,7 @@ func TestQueryUIClient(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		_, err := sess.queryUIClient("", proto.UIEventCopyModeHidden)
+		_, err := sess.queryUIClientContext(sess.context(), "", proto.UIEventCopyModeHidden)
 		if err == nil || err.Error() != "no client attached" {
 			t.Fatalf("queryUIClient error = %v, want no client attached", err)
 		}
@@ -40,7 +40,7 @@ func TestQueryUIClient(t *testing.T) {
 			return struct{}{}
 		})
 
-		snap, err := sess.queryUIClient("client-2", proto.UIEventCopyModeShown)
+		snap, err := sess.queryUIClientContext(sess.context(), "client-2", proto.UIEventCopyModeShown)
 		if err != nil {
 			t.Fatalf("queryUIClient explicit: %v", err)
 		}
@@ -70,7 +70,7 @@ func TestQueryUIClient(t *testing.T) {
 			return struct{}{}
 		})
 
-		_, err := sess.queryUIClient("missing", proto.UIEventCopyModeHidden)
+		_, err := sess.queryUIClientContext(sess.context(), "missing", proto.UIEventCopyModeHidden)
 		if err == nil || err.Error() != "unknown client: missing" {
 			t.Fatalf("queryUIClient unknown error = %v, want unknown client", err)
 		}
@@ -91,7 +91,7 @@ func TestQueryUIClient(t *testing.T) {
 			return struct{}{}
 		})
 
-		_, err := sess.queryUIClient("", proto.UIEventCopyModeHidden)
+		_, err := sess.queryUIClientContext(sess.context(), "", proto.UIEventCopyModeHidden)
 		if err == nil || !strings.Contains(err.Error(), "multiple clients attached; specify --client") {
 			t.Fatalf("queryUIClient ambiguous error = %v", err)
 		}
@@ -113,7 +113,7 @@ func TestQueryUIClient(t *testing.T) {
 			return struct{}{}
 		})
 
-		snap, err := sess.queryUIClient("", "")
+		snap, err := sess.queryUIClientContext(sess.context(), "", "")
 		if err != nil {
 			t.Fatalf("queryUIClient generation: %v", err)
 		}
@@ -188,7 +188,7 @@ func TestQueryPaneListSortsLocalFirstThenHost(t *testing.T) {
 	window := newTestWindowWithPanes(t, sess, 1, "main", local, alpha, zulu)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, zulu, local, alpha)
 
-	entries, err := sess.queryPaneList()
+	entries, err := sess.queryPaneListContext(sess.context())
 	if err != nil {
 		t.Fatalf("queryPaneList() error = %v", err)
 	}
@@ -312,7 +312,7 @@ func TestQueryClientListIncludesCapabilities(t *testing.T) {
 				return struct{}{}
 			})
 
-			clients, err := sess.queryClientList()
+			clients, err := sess.queryClientListContext(sess.context())
 			if err != nil {
 				t.Fatalf("queryClientList: %v", err)
 			}

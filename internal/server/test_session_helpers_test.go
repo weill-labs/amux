@@ -87,7 +87,7 @@ func mustCreatePane(t *testing.T, sess *Session, srv *Server, cols, rows int) *m
 	t.Helper()
 
 	pane, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*mux.Pane, error) {
-		return sess.createPaneWithMetaForColorProfile(srv, mux.PaneMeta{}, cols, rows, "")
+		return sess.createPaneWithMeta(srv, mux.PaneMeta{}, cols, rows)
 	})
 	if err != nil {
 		t.Fatalf("enqueueSessionQuery(createPane): %v", err)
@@ -122,4 +122,43 @@ func TestSetSessionLayoutForTestAdvancesCounterPastSeededPaneIDs(t *testing.T) {
 	}); got != p7.ID+1 {
 		t.Fatalf("next pane ID after seeding = %d, want %d", got, p7.ID+1)
 	}
+}
+
+func (s *Session) waitPendingLocalPaneBuilds() {
+	s.localPaneBuilds.Wait()
+}
+
+func (m *UndoManager) closedPaneCount() int {
+	return len(m.closedPanes)
+}
+
+// createPaneWithMeta creates a new local pane with explicit metadata. Name,
+// Host, and Color are auto-assigned if empty.
+func (s *Session) createPaneWithMeta(srv *Server, meta mux.PaneMeta, cols, rows int) (*mux.Pane, error) {
+	id, meta := s.reserveLocalPaneMeta(meta)
+	pane, err := s.buildConfiguredLocalPane(srv, s.newLocalPaneBuildRequest(id, meta, cols, rows, s.paneLaunchColorProfile(nil)))
+	if err != nil {
+		return nil, err
+	}
+
+	s.Panes = append(s.Panes, pane)
+	s.appendPaneLog(paneLogEventCreate, pane, "")
+	s.logPaneCreate(pane, "local")
+	return pane, nil
+}
+
+// findPaneByRef searches the flat Panes list for a pane matching the reference.
+func (s *Session) findPaneByRef(ref string) (*mux.Pane, error) {
+	candidates := make([]mux.PaneRefCandidate, 0, len(s.Panes))
+	byID := make(map[uint32]*mux.Pane, len(s.Panes))
+	for _, pane := range s.Panes {
+		candidates = append(candidates, mux.PaneRefCandidate{ID: pane.ID, Name: pane.Meta.Name})
+		byID[pane.ID] = pane
+	}
+
+	paneID, err := mux.ResolvePaneRef(ref, candidates)
+	if err != nil {
+		return nil, err
+	}
+	return byID[paneID], nil
 }
