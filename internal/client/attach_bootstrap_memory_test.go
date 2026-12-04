@@ -215,6 +215,8 @@ func (r *blockingAttachReader) ReadMsg() (*proto.Message, error) {
 	return r.reader.ReadMsg()
 }
 
+func (*blockingAttachReader) UnreadMsg(*proto.Message) {}
+
 func (r *blockingAttachReader) ReadMsgWithTimeout(time.Duration) (*proto.Message, bool, error) {
 	msg, err := r.reader.ReadMsg()
 	return msg, false, err

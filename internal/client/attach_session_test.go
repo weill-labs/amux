@@ -583,6 +583,10 @@ func (r *scriptedAttachReader) ReadMsg() (*proto.Message, error) {
 	return msg, nil
 }
 
+func (r *scriptedAttachReader) UnreadMsg(msg *proto.Message) {
+	r.messages = append([]*proto.Message{msg}, r.messages...)
+}
+
 func (r *scriptedAttachReader) ReadMsgWithTimeout(time.Duration) (*proto.Message, bool, error) {
 	if len(r.messages) == 0 {
 		return nil, true, nil

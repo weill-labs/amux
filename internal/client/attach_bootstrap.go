@@ -15,6 +15,8 @@ var errAttachProtocol = errors.New("attach protocol error")
 type attachTimedReader interface {
 	ReadMsg() (*proto.Message, error)
 	ReadMsgWithTimeout(time.Duration) (*proto.Message, bool, error)
+	// UnreadMsg hands a message back so the next read returns it again.
+	UnreadMsg(*proto.Message)
 }
 
 type attachReadResult struct {
@@ -29,8 +31,9 @@ type attachReadResult struct {
 // mid-frame discards the bytes already consumed and leaves the stream
 // positioned inside a frame, which desyncs every later read.
 type attachMessageSource struct {
-	reader *proto.Reader
-	pump   *attachMessagePump
+	reader  *proto.Reader
+	pump    *attachMessagePump
+	pending []*proto.Message
 }
 
 type attachMessagePump struct {
@@ -94,7 +97,28 @@ func (p *attachMessagePump) ReadMsgWithTimeout(timeout time.Duration) (*proto.Me
 	}
 }
 
+// UnreadMsg queues a message the bootstrap read but does not own (anything
+// other than layout and pane replay) so the normal message loop still sees it.
+func (s *attachMessageSource) UnreadMsg(msg *proto.Message) {
+	if msg == nil {
+		return
+	}
+	s.pending = append(s.pending, msg)
+}
+
+func (s *attachMessageSource) takePending() *proto.Message {
+	if len(s.pending) == 0 {
+		return nil
+	}
+	msg := s.pending[0]
+	s.pending = s.pending[1:]
+	return msg
+}
+
 func (s *attachMessageSource) ReadMsg() (*proto.Message, error) {
+	if msg := s.takePending(); msg != nil {
+		return msg, nil
+	}
 	if s.pump != nil {
 		return s.pump.ReadMsg()
 	}
@@ -102,6 +126,9 @@ func (s *attachMessageSource) ReadMsg() (*proto.Message, error) {
 }
 
 func (s *attachMessageSource) ReadMsgWithTimeout(timeout time.Duration) (*proto.Message, bool, error) {
+	if msg := s.takePending(); msg != nil {
+		return msg, false, nil
+	}
 	return s.pumpReader().ReadMsgWithTimeout(timeout)
 }
 
@@ -183,9 +210,11 @@ func readImmediateAttachCorrectionFromSource(reader attachTimedReader, cr *Clien
 		}
 		bufferedMsg, ok := newAttachBootstrapMessage(msg)
 		if !ok {
-			// Unknown message types (bell, copy-mode, etc.) end the correction
-			// window without failing attach. Later layout or pane-output updates
-			// still flow through the normal message loop.
+			// Other message types (bell, copy-mode, command results, capture
+			// requests, etc.) end the correction window without failing
+			// attach. Hand the message back so the normal message loop
+			// handles it instead of dropping it.
+			reader.UnreadMsg(msg)
 			return nil
 		}
 		applyAttachBootstrapMessage(cr, bufferedMsg)
@@ -229,8 +258,10 @@ func readAttachBootstrapPaneReplaysFromSource(reader attachTimedReader, cr *Clie
 		}
 		bufferedMsg, ok := newAttachBootstrapMessage(msg)
 		if !ok {
-			// Unknown message types during pane replay should not fail attach.
-			// Exit bootstrap early and let later state continue via the normal loop.
+			// Other message types during pane replay should not fail attach.
+			// Exit bootstrap early and hand the message back so the normal
+			// loop handles it along with any later state.
+			reader.UnreadMsg(msg)
 			return remainingOutputs, nil
 		}
 		remainingOutputs -= applyAttachBootstrapReplayMessage(cr, bufferedMsg)
