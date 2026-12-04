@@ -358,16 +358,13 @@ func (cm *CopyMode) handleNormalKey(key int) Action {
 		return cm.ToggleRectangleSelection()
 
 	case 'V':
-		action := cm.SelectLine()
+		cm.SelectLine()
 		for i := 1; i < count; i++ {
 			if !cm.moveDown() {
 				break
 			}
 		}
 		cm.updateSelection()
-		if action == ActionNone && count > 1 {
-			return ActionRedraw
-		}
 		return ActionRedraw
 
 	case '\r', '\n':
@@ -716,27 +713,9 @@ func (cm *CopyMode) SelectLine() Action {
 // SelectWord begins a tmux-style word selection around the cursor.
 func (cm *CopyMode) SelectWord() Action {
 	cm.assertOwner("SelectWord")
-	line := cm.cursorLineRunes()
-	if len(line) == 0 {
+	_, start, end, ok := cm.wordBoundsUnderCursor()
+	if !ok {
 		return ActionNone
-	}
-	pos := clamp(cm.cx, 0, len(line)-1)
-	class := classifyViWordRune(line[pos])
-	if class == wordClassWhitespace {
-		for pos < len(line) && classifyViWordRune(line[pos]) == wordClassWhitespace {
-			pos++
-		}
-		if pos >= len(line) {
-			return ActionNone
-		}
-		class = classifyViWordRune(line[pos])
-	}
-	start, end := pos, pos
-	for start > 0 && classifyViWordRune(line[start-1]) == class {
-		start--
-	}
-	for end < len(line)-1 && classifyViWordRune(line[end+1]) == class {
-		end++
 	}
 	absY := cm.cursorAbsLine()
 	cm.selecting = true

@@ -3,8 +3,6 @@ package mux
 import (
 	"context"
 	"os/exec"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -36,29 +34,6 @@ type AgentStatus struct {
 	Idle           bool
 	IdleSince      time.Time
 	CurrentCommand string
-}
-
-func shellOnlyChildChainWithLookups(shellName string, children []int, nameForPID func(int) string, childPIDsForPID func(int) []int) bool {
-	if shellName == "" || len(children) != 1 {
-		return false
-	}
-
-	const maxShellChainDepth = 8
-	pid := children[0]
-	for depth := 0; depth < maxShellChainDepth; depth++ {
-		if nameForPID(pid) != shellName {
-			return false
-		}
-		next := childPIDsForPID(pid)
-		if len(next) == 0 {
-			return true
-		}
-		if len(next) != 1 {
-			return false
-		}
-		pid = next[0]
-	}
-	return false
 }
 
 func shellOnlyForegroundChain(shellPID int, shellName string, foregroundPID int) bool {
@@ -176,23 +151,4 @@ func storeUnixTime(v interface{ Store(int64) }, ts time.Time) {
 		return
 	}
 	v.Store(ts.UnixNano())
-}
-
-// childPIDs returns the PIDs of direct children of the given process.
-func childPIDs(pid int) []int {
-	out, err := processCommandOutput("pgrep", "-P", strconv.Itoa(pid))
-	if err != nil {
-		return nil
-	}
-	var pids []int
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if p, err := strconv.Atoi(line); err == nil {
-			pids = append(pids, p)
-		}
-	}
-	return pids
 }

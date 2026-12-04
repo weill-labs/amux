@@ -15,17 +15,6 @@ const (
 	PaneMetaKeyTrackedIssues = "tracked_issues"
 )
 
-func clonePaneMetaKV(src map[string]string) map[string]string {
-	if len(src) == 0 {
-		return nil
-	}
-	dst := make(map[string]string, len(src))
-	for key, value := range src {
-		dst[key] = value
-	}
-	return dst
-}
-
 func formatTrackedPRsValue(prs []proto.TrackedPR) string {
 	if len(prs) == 0 {
 		return ""
@@ -69,7 +58,7 @@ func clonePaneMeta(meta *PaneMeta) PaneMeta {
 		return PaneMeta{}
 	}
 	next := *meta
-	next.KV = clonePaneMetaKV(meta.KV)
+	next.KV = CloneMetaKV(meta.KV)
 	next.TrackedPRs = proto.CloneTrackedPRs(meta.TrackedPRs)
 	next.TrackedIssues = proto.CloneTrackedIssues(meta.TrackedIssues)
 	return next

@@ -355,10 +355,12 @@ func (cm *CopyMode) searchAgain(reverse bool) {
 	}
 }
 
-func (cm *CopyMode) wordUnderCursor() string {
-	line := cm.cursorLineRunes()
+// wordBoundsUnderCursor returns the cursor line and the inclusive rune bounds
+// of the word at the cursor, skipping forward over whitespace first.
+func (cm *CopyMode) wordBoundsUnderCursor() (line []rune, start, end int, ok bool) {
+	line = cm.cursorLineRunes()
 	if len(line) == 0 {
-		return ""
+		return nil, 0, 0, false
 	}
 	pos := clamp(cm.cx, 0, len(line)-1)
 	class := classifyViWordRune(line[pos])
@@ -367,16 +369,24 @@ func (cm *CopyMode) wordUnderCursor() string {
 			pos++
 		}
 		if pos >= len(line) {
-			return ""
+			return nil, 0, 0, false
 		}
 		class = classifyViWordRune(line[pos])
 	}
-	start, end := pos, pos
+	start, end = pos, pos
 	for start > 0 && classifyViWordRune(line[start-1]) == class {
 		start--
 	}
 	for end < len(line)-1 && classifyViWordRune(line[end+1]) == class {
 		end++
+	}
+	return line, start, end, true
+}
+
+func (cm *CopyMode) wordUnderCursor() string {
+	line, start, end, ok := cm.wordBoundsUnderCursor()
+	if !ok {
+		return ""
 	}
 	return string(line[start : end+1])
 }

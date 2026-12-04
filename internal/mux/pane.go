@@ -27,10 +27,6 @@ const PaneNameFormat = "pane-%d"
 
 const defaultPaneCloseReadLoopTimeout = 2 * time.Second
 
-func paneShellEnv(id uint32, sessionName string) []string {
-	return paneCommandEnvWithProfile(os.Environ(), id, sessionName, "")
-}
-
 func paneShellPath() string {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
@@ -97,7 +93,6 @@ type Pane struct {
 	drainLoopDone chan struct{}
 	waitLoopDone  chan struct{}
 	actorClosing  atomic.Bool
-	suppressExit  atomic.Bool
 
 	outputSeq        atomic.Uint64
 	paneHistorySeq   atomic.Uint64
@@ -224,10 +219,6 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 	wireScrollbackCallbacks(p)
 	p.startActor()
 	return p, nil
-}
-
-func paneCommandEnv(base []string, paneID uint32, sessionName string) []string {
-	return paneCommandEnvWithProfile(base, paneID, sessionName, "")
 }
 
 func paneCommandEnvWithProfile(base []string, paneID uint32, sessionName, colorProfile string) []string {
@@ -635,9 +626,6 @@ func (p *Pane) waitLoop(cmd *exec.Cmd, proc *os.Process, exitDone, waitLoopDone 
 		_, err = proc.Wait()
 	}
 	close(exitDone)
-	if p.suppressExit.Swap(false) {
-		return
-	}
 	if p.onExit != nil && !p.suppressCallbacks.Load() {
 		p.onExit(p.ID, formatExitReason(err))
 	}
@@ -874,66 +862,6 @@ func (p *Pane) IsProxy() bool {
 	return p.writeOverride != nil
 }
 
-// Respawn replaces the pane's local shell process with a fresh login shell in
-// the same pane slot without changing pane identity.
-func (p *Pane) Respawn(sessionName, dir string) error {
-	if p.IsProxy() {
-		return fmt.Errorf("cannot respawn proxy pane")
-	}
-	if p.closed.Load() {
-		return fmt.Errorf("pane is closed")
-	}
-
-	cols, rows := p.EmulatorSize()
-	if cols <= 0 || rows <= 0 {
-		cols, rows = 80, 24
-	}
-	if dir == "" {
-		dir = p.LiveCwd()
-	}
-	if dir == "" {
-		dir = p.Meta.Dir
-	}
-
-	shell := shellPath("", p.ProcessPid())
-	if _, shellCmd := p.runtimeProcessInfo(); shellCmd != "" {
-		shell = shellPath(shellCmd, p.ProcessPid())
-	}
-	cmd, ptmx, err := startPaneShell(shell, p.ID, sessionName, dir, cols, rows, "")
-	if err != nil {
-		return err
-	}
-	emu := newPaneEmulator(cols, rows, p.scrollbackLimit)
-
-	p.suppressExit.Store(true)
-	old := p.detachForRespawn()
-	p.stopDetachedForRespawn(old)
-	p.withActor(func() {
-		p.ptmx = ptmx
-		p.cmd = cmd
-		p.process = nil
-		p.setRuntimeProcessInfo(cmd, nil)
-		p.emulator = emu
-		p.readLoopDone = nil
-		p.drainLoopDone = nil
-		p.waitLoopDone = nil
-		p.drainStarted = false
-		p.exitDone = make(chan struct{})
-		p.baseHistory.Store(&paneBaseHistory{})
-		p.clearScrollbackWidths()
-		p.osc52Scanner = OSC52Scanner{}
-		p.metaScanner = AmuxMetaScanner{}
-		p.createdAt = time.Now()
-		storeUnixTime(&p.lastBusySeenUnix, time.Time{})
-		storeUnixTime(&p.idleSinceUnix, time.Time{})
-		p.liveCwd = dir
-		p.Meta.Dir = dir
-		p.paneHistorySeq.Add(1)
-		wireScrollbackCallbacks(p)
-	})
-	return nil
-}
-
 type detachedPaneState struct {
 	ptmx          *os.File
 	cmd           *exec.Cmd
@@ -965,33 +893,6 @@ func (p *Pane) detachRuntimeState() detachedPaneState {
 		p.waitLoopDone = nil
 		return state
 	})
-}
-
-func (p *Pane) detachForRespawn() detachedPaneState {
-	return p.detachRuntimeState()
-}
-
-func (p *Pane) stopDetachedForRespawn(state detachedPaneState) {
-	proc := state.process
-	if proc == nil && state.cmd != nil {
-		proc = state.cmd.Process
-	}
-	if proc != nil {
-		_ = proc.Signal(syscall.SIGHUP)
-	}
-	if state.ptmx != nil {
-		_ = state.ptmx.Close()
-	}
-	if state.readLoopDone != nil {
-		<-state.readLoopDone
-	}
-	p.waitForDetachedProcessExit(state, proc, 2*time.Second)
-	if state.emulator != nil {
-		_ = state.emulator.Close()
-	}
-	if state.drainLoopDone != nil {
-		<-state.drainLoopDone
-	}
 }
 
 func (p *Pane) waitForDetachedProcessExit(state detachedPaneState, proc *os.Process, timeout time.Duration) {
@@ -1033,13 +934,6 @@ func (p *Pane) waitForDetachedProcessExit(state detachedPaneState, proc *os.Proc
 		_ = proc.Signal(syscall.SIGKILL)
 		<-waitDone
 	}
-}
-
-// Replacement clones a local PTY pane into a fresh shell process with the same
-// pane ID and metadata. The caller is responsible for swapping the returned
-// pane into session/window state and closing the old pane.
-func (p *Pane) Replacement(sessionName, startDir string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
-	return p.ReplacementWithColorProfile(sessionName, startDir, "", onOutput, onExit)
 }
 
 func (p *Pane) ReplacementWithColorProfile(sessionName, startDir, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {

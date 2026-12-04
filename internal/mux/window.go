@@ -78,88 +78,14 @@ func (w *Window) SplitRootWithOptions(dir SplitDir, newPane *Pane, opts SplitOpt
 		// left regardless of the requested split direction.
 		return w.materializePendingLead(newPane, opts)
 	}
-	targetRoot, parent, parentIdx := w.logicalRootTarget()
-	return w.splitRootTargetWithOptions(targetRoot, parent, parentIdx, dir, newPane, opts)
+	return w.splitRootTargetWithOptions(w.logicalRootTarget(), dir, newPane, opts)
 }
 
-func (w *Window) splitRootTargetWithOptions(targetRoot, parent *LayoutCell, parentIdx int, dir SplitDir, newPane *Pane, opts SplitOptions) (*Pane, error) {
+func (w *Window) splitRootTargetWithOptions(targetRoot *LayoutCell, dir SplitDir, newPane *Pane, opts SplitOptions) (*Pane, error) {
 	if targetRoot == nil {
 		return nil, fmt.Errorf("window has no layout root")
 	}
-	required := splitRootRequiredSize(targetRoot, dir)
-	if available := splitAvailable(targetRoot, dir); available < required {
-		return nil, fmt.Errorf("not enough space to split (%d < %d)", available, required)
-	}
-	newLeaf := NewLeaf(newPane, 0, 0, 0, 0)
-	equalizeAnchoredLeadAfterSplit := false
-
-	if !targetRoot.IsLeaf() && targetRoot.Dir == dir {
-		equalizeAnchoredLeadAfterSplit = w.shouldEqualizeAnchoredLeadAfterRootSplit(parent, parentIdx, dir)
-		// Same direction: add as sibling, redistribute equally
-		children := append(append([]*LayoutCell{}, targetRoot.Children...), newLeaf)
-		sizes, ok := equalSubtreeSplitSizes(children, dir, targetRoot.axisSize(dir))
-		if !ok {
-			return nil, fmt.Errorf("not enough space to split (%d < %d)", splitAvailable(targetRoot, dir), required)
-		}
-		newLeaf.Parent = targetRoot
-		targetRoot.Children = append(targetRoot.Children, newLeaf)
-		if dir == SplitVertical {
-			for i, child := range targetRoot.Children {
-				child.ResizeSubtree(sizes[i], targetRoot.H)
-			}
-		} else {
-			for i, child := range targetRoot.Children {
-				child.ResizeSubtree(targetRoot.W, sizes[i])
-			}
-		}
-	} else {
-		// Different direction or root is a leaf: wrap
-		oldRoot := targetRoot
-		oldX, oldY := oldRoot.X, oldRoot.Y
-		oldW, oldH := oldRoot.W, oldRoot.H
-		children := []*LayoutCell{oldRoot, newLeaf}
-		sizes, ok := frontLoadedSubtreeSplitSizes(children, dir, oldRoot.axisSize(dir))
-		if !ok {
-			return nil, fmt.Errorf("not enough space to split (%d < %d)", splitAvailable(targetRoot, dir), required)
-		}
-
-		if dir == SplitVertical {
-			newLeaf.W = sizes[1]
-			newLeaf.H = oldH
-			oldRoot.ResizeSubtree(sizes[0], oldH)
-		} else {
-			newLeaf.W = oldW
-			newLeaf.H = sizes[1]
-			oldRoot.ResizeSubtree(oldW, sizes[0])
-		}
-
-		newRoot := &LayoutCell{
-			X: oldX, Y: oldY, W: oldW, H: oldH,
-			Dir:      dir,
-			Children: []*LayoutCell{oldRoot, newLeaf},
-		}
-		oldRoot.Parent = newRoot
-		newLeaf.Parent = newRoot
-		if parent == nil {
-			w.Root = newRoot
-		} else {
-			parent.Children[parentIdx] = newRoot
-			newRoot.Parent = parent
-		}
-		equalizeAnchoredLeadAfterSplit = w.shouldEqualizeAnchoredLeadAfterRootSplit(parent, parentIdx, dir)
-	}
-
-	if equalizeAnchoredLeadAfterSplit {
-		w.equalizeAnchoredLeadColumns()
-	}
-	w.Root.FixOffsets()
-
-	w.resizePTYsPreservingZoomedPaneSize()
-
-	if !opts.KeepFocus {
-		w.setActive(newPane)
-	}
-	return newPane, nil
+	return w.splitSubtreeRootWithOptions(targetRoot, dir, newPane, false, opts)
 }
 
 // Split splits the active pane in the given direction, creating a new pane
@@ -190,8 +116,7 @@ func (w *Window) SplitPaneWithOptions(targetPaneID uint32, dir SplitDir, newPane
 	}
 	if w.IsLeadPane(targetPaneID) {
 		if opts.TreatLeadPaneAsWindowRef {
-			targetRoot, parent, parentIdx := w.logicalRootTarget()
-			return w.splitRootTargetWithOptions(targetRoot, parent, parentIdx, dir, newPane, opts)
+			return w.splitRootTargetWithOptions(w.logicalRootTarget(), dir, newPane, opts)
 		}
 		return nil, fmt.Errorf("cannot operate on lead pane")
 	}
@@ -512,7 +437,7 @@ func (w *Window) layoutRehearsal() (*Window, map[*LayoutCell]*LayoutCell) {
 }
 
 // subtreeFits reports whether every cell under c tiles its parent exactly and
-// every leaf meets PaneMinSize. Sizing helpers such as distributeEqual and
+// every leaf meets PaneMinSize. Sizing helpers such as equalizeChildren and
 // ResizeSubtree do not report failure, so this is how a rehearsal detects that
 // a mutation ran out of room.
 func (c *LayoutCell) subtreeFits() bool {
@@ -1080,12 +1005,6 @@ func (w *Window) UnsplicePane(hostName string, replacement *Pane) error {
 	}
 	if w.ActivePane == nil || w.ActivePane.Meta.Host == hostName || w.Root.FindPane(w.ActivePane.ID) == nil {
 		w.setActive(replacement)
-	} else if targetCell.Parent == nil {
-		// If the root cell was collapsed back to a leaf, keep the current active
-		// pane only when it still exists in the new layout.
-		if w.Root.FindPane(w.ActivePane.ID) == nil {
-			w.setActive(replacement)
-		}
 	}
 	w.Root.FixOffsets()
 	w.resizePTYs()

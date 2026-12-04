@@ -118,7 +118,7 @@ func (w *Window) appendPaneToColumn(column *LayoutCell, pane *Pane) {
 		newLeaf := NewLeaf(pane, 0, 0, 0, 0)
 		newLeaf.Parent = column
 		column.Children = append(column.Children, newLeaf)
-		column.distributeEqual()
+		column.equalizeChildren()
 	default:
 		w.wrapColumnWithBottomPane(column, pane)
 	}

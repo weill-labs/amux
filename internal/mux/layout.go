@@ -112,7 +112,7 @@ func (c *LayoutCell) splitWithOrder(dir SplitDir, newPane *Pane, insertFirst boo
 		copy(parent.Children[insertIdx+1:], parent.Children[insertIdx:])
 		parent.Children[insertIdx] = newLeaf
 
-		parent.distributeEqual()
+		parent.equalizeChildren()
 		return newLeaf, nil
 	}
 
@@ -180,7 +180,7 @@ func (c *LayoutCell) Close() *LayoutCell {
 
 	// Redistribute space equally among remaining siblings
 	if len(parent.Children) > 0 {
-		parent.rebalanceChildren()
+		parent.equalizeChildren()
 	}
 
 	// Collapse single-child parent
@@ -790,7 +790,7 @@ func (c *LayoutCell) equalizeChildren() {
 	}
 }
 
-// equalizeChildrenNeeded reports whether distributeEqual would change any
+// equalizeChildrenNeeded reports whether equalizeChildren would change any
 // direct child size along this cell's split axis.
 func (c *LayoutCell) equalizeChildrenNeeded() bool {
 	if c == nil || c.IsLeaf() || len(c.Children) == 0 {
@@ -831,7 +831,7 @@ func (c *LayoutCell) equalizeAxisRecursive(axis SplitDir) {
 	}
 
 	if c.Dir == axis {
-		c.distributeEqual()
+		c.equalizeChildren()
 	}
 	for _, child := range c.Children {
 		child.equalizeAxisRecursive(axis)
@@ -855,17 +855,6 @@ func (c *LayoutCell) FindBorderNear(x, y int) *BorderHit {
 		}
 	}
 	return nil
-}
-
-// rebalanceChildren sets all children to equal sizes along the split direction.
-// The last child receives the remainder to account for integer rounding.
-func (c *LayoutCell) rebalanceChildren() {
-	c.equalizeChildren()
-}
-
-// distributeEqual is a legacy alias for call sites that predate rebalanceChildren.
-func (c *LayoutCell) distributeEqual() {
-	c.rebalanceChildren()
 }
 
 // IndexInParent returns the index of this cell within its parent's Children

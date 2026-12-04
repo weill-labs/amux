@@ -158,12 +158,12 @@ func (w *Window) logicalRoot() *LayoutCell {
 }
 
 // logicalRootTarget returns the subtree root that "root" layout operations
-// should mutate plus its parent/index in the absolute root.
-func (w *Window) logicalRootTarget() (root, parent *LayoutCell, index int) {
+// should mutate.
+func (w *Window) logicalRootTarget() *LayoutCell {
 	if !w.hasAnchoredLead() {
-		return w.Root, nil, -1
+		return w.Root
 	}
-	return w.Root.Children[1], w.Root, 1
+	return w.Root.Children[1]
 }
 
 func (w *Window) leadColumn() *LayoutCell {
@@ -187,5 +187,5 @@ func (w *Window) hasPendingLead() bool {
 func (w *Window) materializePendingLead(newPane *Pane, opts SplitOptions) (*Pane, error) {
 	// A lead role on a single-pane window becomes the anchored left column on the
 	// first growth operation, regardless of the requested split direction.
-	return w.splitRootTargetWithOptions(w.Root, nil, -1, SplitVertical, newPane, opts)
+	return w.splitRootTargetWithOptions(w.Root, SplitVertical, newPane, opts)
 }

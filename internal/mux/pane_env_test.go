@@ -8,12 +8,12 @@ import (
 func TestPaneCommandEnvOverridesInheritedAmuxVars(t *testing.T) {
 	t.Parallel()
 
-	env := paneCommandEnv([]string{
+	env := paneCommandEnvWithProfile([]string{
 		"PATH=/usr/bin:/bin",
 		"TERM=dumb",
 		"AMUX_PANE=34",
 		"AMUX_SESSION=outer",
-	}, 7, "inner")
+	}, 7, "inner", "")
 
 	want := map[string]string{
 		"PATH":         "/usr/bin:/bin",
@@ -42,12 +42,12 @@ func TestPaneCommandEnvOverridesInheritedAmuxVars(t *testing.T) {
 func TestPaneCommandEnvStripsOuterTerminalVars(t *testing.T) {
 	t.Parallel()
 
-	env := paneCommandEnv([]string{
+	env := paneCommandEnvWithProfile([]string{
 		"PATH=/usr/bin:/bin",
 		"TERM=xterm-ghostty",
 		"TERM_PROGRAM=ghostty",
 		"TERM_PROGRAM_VERSION=1.5.0",
-	}, 1, "default")
+	}, 1, "default", "")
 
 	stripped := []string{"TERM_PROGRAM", "TERM_PROGRAM_VERSION"}
 	for _, key := range stripped {

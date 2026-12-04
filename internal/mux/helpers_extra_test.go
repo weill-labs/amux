@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -63,11 +64,11 @@ func TestPaneEnvironmentAndCreatedAt(t *testing.T) {
 		"ODDENTRY",
 	}
 
-	env := paneCommandEnv(base, 7, "session-a")
+	env := paneCommandEnvWithProfile(base, 7, "session-a", "")
 	joined := strings.Join(env, "\n")
 	for _, forbidden := range []string{"TERM=screen-256color", "AMUX_PANE=old", "AMUX_SESSION=old-session", "NO_COLOR=1", "CODEX_CI=1"} {
 		if strings.Contains(joined, forbidden) {
-			t.Fatalf("paneCommandEnv leaked %q:\n%s", forbidden, joined)
+			t.Fatalf("paneCommandEnvWithProfile leaked %q:\n%s", forbidden, joined)
 		}
 	}
 	for _, required := range []string{
@@ -79,7 +80,7 @@ func TestPaneEnvironmentAndCreatedAt(t *testing.T) {
 		"ODDENTRY",
 	} {
 		if !strings.Contains(joined, required) {
-			t.Fatalf("paneCommandEnv missing %q:\n%s", required, joined)
+			t.Fatalf("paneCommandEnvWithProfile missing %q:\n%s", required, joined)
 		}
 	}
 
@@ -90,7 +91,7 @@ func TestPaneEnvironmentAndCreatedAt(t *testing.T) {
 	t.Setenv("AMUX_COLOR_PROFILE", "Ascii")
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("CODEX_CI", "1")
-	shellEnv := strings.Join(paneShellEnv(8, "session-b"), "\n")
+	shellEnv := strings.Join(paneCommandEnvWithProfile(os.Environ(), 8, "session-b", ""), "\n")
 	for _, required := range []string{
 		"TERM=amux",
 		"AMUX_PANE=8",
@@ -98,12 +99,12 @@ func TestPaneEnvironmentAndCreatedAt(t *testing.T) {
 		"AMUX_COLOR_PROFILE=ANSI256",
 	} {
 		if !strings.Contains(shellEnv, required) {
-			t.Fatalf("paneShellEnv missing %q:\n%s", required, shellEnv)
+			t.Fatalf("pane shell env missing %q:\n%s", required, shellEnv)
 		}
 	}
 	for _, forbidden := range []string{"NO_COLOR=1", "CODEX_CI=1", "AMUX_PANE=old-pane", "AMUX_SESSION=old-session"} {
 		if strings.Contains(shellEnv, forbidden) {
-			t.Fatalf("paneShellEnv leaked %q:\n%s", forbidden, shellEnv)
+			t.Fatalf("pane shell env leaked %q:\n%s", forbidden, shellEnv)
 		}
 	}
 
