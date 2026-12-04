@@ -9,7 +9,10 @@
 // Cb encodes the button and modifier state. Cx and Cy are 1-based coordinates.
 package mouse
 
-import "strconv"
+import (
+	"bytes"
+	"strconv"
+)
 
 // Button identifies which mouse button triggered the event.
 type Button uint8
@@ -212,6 +215,10 @@ func (p *Parser) FlushPending() []byte {
 // complete SGR mouse sequence and for an in-progress SGR mouse candidate that
 // still needs more bytes to finish parsing.
 func (p Parser) InputLooksLikeMouse(raw []byte) bool {
+	// The value receiver copies the slice header, not the bytes: without a
+	// private buffer this dry run would overwrite the live parser's pending
+	// sequence through the shared backing array.
+	p.buf = bytes.Clone(p.buf)
 	sawMouse := false
 	for _, b := range raw {
 		_, isMouse, flushed := p.Feed(b)

@@ -175,3 +175,51 @@ func TestParseScrollLeftRightAndButtonNames(t *testing.T) {
 		}
 	}
 }
+
+func TestInputLooksLikeMouseLeavesPendingBytesIntact(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		pending string
+		probe   string
+		rest    string
+		want    Event
+	}{
+		{
+			name:    "probe completes pending sequence then starts another",
+			pending: "\x1b[<0;1;1",
+			probe:   "M\x1b[<9;9;9M",
+			rest:    "M",
+			want:    Event{Button: ButtonLeft, Action: Press},
+		},
+		{
+			name:    "probe extends pending sequence",
+			pending: "\x1b[<0;1",
+			probe:   "9;9M\x1b[<9;9;9M",
+			rest:    ";2M",
+			want:    Event{Button: ButtonLeft, Action: Press, Y: 1, LastY: 1},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := &Parser{}
+			feedAll(t, p, []byte(tt.pending))
+
+			if !p.InputLooksLikeMouse([]byte(tt.probe)) {
+				t.Fatalf("InputLooksLikeMouse(%q) = false, want true", tt.probe)
+			}
+
+			events, flushed := feedAll(t, p, []byte(tt.rest))
+			if len(flushed) != 0 {
+				t.Fatalf("flushed = %q, want none", flushed)
+			}
+			if len(events) != 1 || events[0] != tt.want {
+				t.Fatalf("events = %+v, want [%+v]", events, tt.want)
+			}
+		})
+	}
+}
