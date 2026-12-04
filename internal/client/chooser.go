@@ -294,18 +294,15 @@ func (cr *ClientRenderer) moveChooser(delta int) chooserCommand {
 		if !chooserHasSelectableItems(visible) {
 			return chooserCommand{bell: true}
 		}
+		step := 1
 		if delta < 0 {
-			if model.Index() == 0 {
-				model.GoToEnd()
-			} else {
-				model.CursorUp()
-			}
-			return chooserCommand{}
+			step = -1
 		}
-		if model.Index() >= len(visible)-1 {
-			model.GoToStart()
-		} else {
-			model.CursorDown()
+		// Keep stepping past header rows: resting on one would snap the
+		// selection back to the first selectable row on the next rebuild and
+		// make every row behind a later header unreachable.
+		if next, ok := chooserNextSelectable(visible, model.Index(), step, true); ok {
+			model.Select(next)
 		}
 		return chooserCommand{}
 	})
@@ -336,11 +333,14 @@ func (cr *ClientRenderer) pageChooser(delta int) chooserCommand {
 		if len(model.VisibleItems()) == 0 {
 			return chooserCommand{bell: true}
 		}
+		step := 1
 		if delta < 0 {
+			step = -1
 			model.PrevPage()
 		} else {
 			model.NextPage()
 		}
+		model.Select(chooserNearestSelectable(model.VisibleItems(), model.Index(), step))
 		return chooserCommand{}
 	})
 }
@@ -673,6 +673,52 @@ func chooserHasSelectableItems(items []list.Item) bool {
 		}
 	}
 	return false
+}
+
+func chooserRowSelectable(items []list.Item, index int) bool {
+	if index < 0 || index >= len(items) {
+		return false
+	}
+	row, ok := items[index].(chooserListItem)
+	return ok && row.selectable
+}
+
+// chooserNextSelectable returns the first selectable row after from in the
+// direction of step (+1 or -1), optionally wrapping around the list. It
+// reports false when no other row in that direction is selectable.
+func chooserNextSelectable(items []list.Item, from, step int, wrap bool) (int, bool) {
+	n := len(items)
+	for i, moved := from+step, 0; moved < n; i, moved = i+step, moved+1 {
+		if i < 0 || i >= n {
+			if !wrap {
+				return from, false
+			}
+			i = (i%n + n) % n
+		}
+		if i == from {
+			return from, false
+		}
+		if chooserRowSelectable(items, i) {
+			return i, true
+		}
+	}
+	return from, false
+}
+
+// chooserNearestSelectable keeps index when it is selectable; otherwise it
+// prefers the next selectable row in the direction of travel and falls back
+// to the opposite direction.
+func chooserNearestSelectable(items []list.Item, index, step int) int {
+	if chooserRowSelectable(items, index) {
+		return index
+	}
+	if next, ok := chooserNextSelectable(items, index, step, false); ok {
+		return next
+	}
+	if next, ok := chooserNextSelectable(items, index, -step, false); ok {
+		return next
+	}
+	return index
 }
 
 func chooserSelectableIndex(items []list.Item, preferred int) int {
