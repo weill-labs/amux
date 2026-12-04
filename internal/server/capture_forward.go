@@ -94,7 +94,10 @@ func (s *Session) captureClientSnapshotForActor(req caputil.Request, actorPaneID
 	return enqueueSessionQueryOnState(s.context(), s, func(s *Session) (captureClientSnapshot, error) {
 		snap := captureClientSnapshot{}
 		for _, cc := range s.ensureClientManager().snapshotClients() {
-			if cc.isPaneScoped() {
+			// Scoped subscribers (pane mirrors, window-layout mirrors) drop
+			// MsgTypeCaptureRequest in allowsServerMessage, so picking one
+			// turns the capture into a silent timeout.
+			if cc.isPaneScoped() || cc.isWindowScoped() {
 				continue
 			}
 			if cc.isBootstrapping() {
