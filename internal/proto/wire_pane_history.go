@@ -24,6 +24,17 @@ const wireFormatPaneHistory byte = 0x02
 // frames while staying far above any real terminal width.
 const maxPaneHistoryLineCells = 1 << 16
 
+// maxPaneHistoryPrealloc caps how many elements a decoded count may reserve up
+// front. Counts are only validated against the declared payload length, which
+// a short or corrupted frame can set to maxMessageSize without sending the
+// bytes, so trusting them turns a few header bytes into gigabytes of zeroed
+// slices. Beyond this cap the slices grow as elements are actually read.
+const maxPaneHistoryPrealloc = 1 << 10
+
+func paneHistoryPrealloc(count int) int {
+	return min(count, maxPaneHistoryPrealloc)
+}
+
 const (
 	paneHistoryFlagHistoryFromStyledText byte = 1 << iota
 )
@@ -382,13 +393,15 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 		return nil, err
 	}
 
-	history := make([]string, historyCount)
+	var history []string
 	if flags&paneHistoryFlagHistoryFromStyledText == 0 {
+		history = make([]string, 0, paneHistoryPrealloc(historyCount))
 		for i := 0; i < historyCount; i++ {
-			history[i], err = readPaneHistoryString(r)
+			line, err := readPaneHistoryString(r)
 			if err != nil {
 				return nil, fmt.Errorf("reading history line %d: %w", i, err)
 			}
+			history = append(history, line)
 		}
 	} else if historyCount != styledCount {
 		return nil, fmt.Errorf("history/styled history count mismatch: %d != %d", historyCount, styledCount)
@@ -398,15 +411,16 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 	if err != nil {
 		return nil, err
 	}
-	styles := make([]uv.Style, styleCount)
+	styles := make([]uv.Style, 0, paneHistoryPrealloc(styleCount))
 	for i := 0; i < styleCount; i++ {
-		styles[i], err = readPaneHistoryStyle(r)
+		style, err := readPaneHistoryStyle(r)
 		if err != nil {
 			return nil, fmt.Errorf("reading style %d: %w", i, err)
 		}
+		styles = append(styles, style)
 	}
 
-	styledHistory := make([]StyledLine, styledCount)
+	styledHistory := make([]StyledLine, 0, paneHistoryPrealloc(styledCount))
 	for i := 0; i < styledCount; i++ {
 		lineFlags, err := r.ReadByte()
 		if err != nil {
@@ -425,7 +439,7 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 			if err != nil {
 				return nil, fmt.Errorf("reading styled line %d run count: %w", i, err)
 			}
-			line.Cells = make([]Cell, 0, runCount)
+			line.Cells = make([]Cell, 0, paneHistoryPrealloc(runCount))
 			cellsRemaining := maxPaneHistoryLineCells
 			for runIndex := 0; runIndex < runCount; runIndex++ {
 				runLen, err := readPaneHistoryRunLength(r, cellsRemaining)
@@ -461,7 +475,7 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 				line.Text = paneHistoryCellsText(line.Cells)
 			}
 		}
-		styledHistory[i] = line
+		styledHistory = append(styledHistory, line)
 	}
 
 	if flags&paneHistoryFlagHistoryFromStyledText != 0 {
