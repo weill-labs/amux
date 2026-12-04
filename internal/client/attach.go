@@ -18,7 +18,6 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/config"
-	"github.com/weill-labs/amux/internal/copymode"
 	"github.com/weill-labs/amux/internal/mouse"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/reload"
@@ -1245,17 +1244,8 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 				input := append([]byte(nil), copyInput...)
 				copyInput = nil
 				_ = callLocalRenderAction[struct{}](cr, msgCh, func(cr *ClientRenderer) localRenderResult {
-					cm := cr.ActiveCopyMode()
-					if cm == nil {
+					if !cr.handleActiveCopyModeInput(input) {
 						return localRenderResult{}
-					}
-					action := cm.HandleInput(input)
-					paneID := cr.ActivePaneID()
-					switch action {
-					case copymode.ActionExit:
-						cr.ExitCopyMode(paneID)
-					case copymode.ActionYank:
-						cr.CopyModeCopySelection(paneID)
 					}
 					return renderNowResult()
 				})

@@ -1010,9 +1010,29 @@ func (cr *ClientRenderer) WheelScrollCopyMode(paneID uint32, lines int, up bool)
 	case copymode.ActionExit:
 		cr.ExitCopyMode(paneID)
 	case copymode.ActionRedraw:
-		cr.markDirty()
+		cr.markPaneDirty(paneID)
 	}
 	return action
+}
+
+// handleActiveCopyModeInput feeds keyboard input to the active pane's copy
+// mode and marks that pane dirty so the result is painted even when the frame
+// stays on the dirty-pane fast path.
+func (cr *ClientRenderer) handleActiveCopyModeInput(input []byte) bool {
+	cm := cr.ActiveCopyMode()
+	if cm == nil {
+		return false
+	}
+	paneID := cr.ActivePaneID()
+	switch cm.HandleInput(input) {
+	case copymode.ActionExit:
+		cr.ExitCopyMode(paneID)
+	case copymode.ActionYank:
+		cr.CopyModeCopySelection(paneID)
+	default:
+		cr.markPaneDirty(paneID)
+	}
+	return true
 }
 
 // CopyModeSetCursor moves the copy-mode cursor to a viewport-relative position.
@@ -1023,7 +1043,7 @@ func (cr *ClientRenderer) CopyModeSetCursor(paneID uint32, col, row int) copymod
 	}
 	action := cm.SetCursor(col, row)
 	if action == copymode.ActionRedraw {
-		cr.markDirty()
+		cr.markPaneDirty(paneID)
 	}
 	return action
 }
@@ -1036,7 +1056,7 @@ func (cr *ClientRenderer) CopyModeStartSelection(paneID uint32) copymode.Action 
 	}
 	action := cm.StartSelection()
 	if action == copymode.ActionRedraw {
-		cr.markDirty()
+		cr.markPaneDirty(paneID)
 	}
 	return action
 }

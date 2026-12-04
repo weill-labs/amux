@@ -884,7 +884,7 @@ func handleMouseEvent(ev mouse.Event, cr *ClientRenderer, sender *messageSender,
 							if cm := cr.CopyModeForPane(target.paneID); cm != nil {
 								cr.CopyModeSetCursor(target.paneID, target.localX, target.localY)
 								if cm.SelectWord() == copymode.ActionRedraw {
-									cr.markDirty()
+									cr.markPaneDirty(target.paneID)
 								}
 							}
 							return renderNowResult()
@@ -898,7 +898,7 @@ func handleMouseEvent(ev mouse.Event, cr *ClientRenderer, sender *messageSender,
 							if cm := cr.CopyModeForPane(target.paneID); cm != nil {
 								cr.CopyModeSetCursor(target.paneID, target.localX, target.localY)
 								if cm.SelectLine() == copymode.ActionRedraw {
-									cr.markDirty()
+									cr.markPaneDirty(target.paneID)
 								}
 							}
 							cr.CopyModeCopySelection(target.paneID)

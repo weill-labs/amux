@@ -147,9 +147,11 @@ func updateClientStateValue[T any](cr *ClientRenderer, apply func(*clientSnapsho
 	}
 }
 
-func (cr *ClientRenderer) markDirty() {
+// markPaneDirty schedules a repaint of one pane for local state changes
+// (copy-mode cursor, selection, scroll) that arrive without pane output.
+func (cr *ClientRenderer) markPaneDirty(paneID uint32) {
 	cr.updateState(func(next *clientSnapshot) clientUIResult {
-		next.ui.dirty = true
+		next.ui.markPaneDirty(paneID)
 		return clientUIResult{}
 	})
 }

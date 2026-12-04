@@ -441,6 +441,7 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{1},
+				dirtyPaneIDs:    []uint32{1},
 				inputIdle:       true,
 			},
 			wantEvents: []string{proto.UIEventCopyModeShown},
@@ -457,6 +458,7 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{1, 2},
+				dirtyPaneIDs:    []uint32{2},
 				inputIdle:       true,
 			},
 		},
@@ -490,6 +492,7 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{2},
+				dirtyPaneIDs:    []uint32{1},
 				inputIdle:       true,
 			},
 		},
@@ -502,6 +505,7 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{},
+				dirtyPaneIDs:    []uint32{2},
 				inputIdle:       true,
 			},
 			wantEvents: []string{proto.UIEventCopyModeHidden},

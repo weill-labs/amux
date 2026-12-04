@@ -209,7 +209,7 @@ func (st *clientUIState) reduce(action any) clientUIResult {
 			return clientUIResult{}
 		}
 		st.copyModes[action.paneID] = action.mode
-		st.dirty = true
+		st.markPaneDirty(action.paneID)
 		if wasVisible {
 			return clientUIResult{}
 		}
@@ -217,7 +217,7 @@ func (st *clientUIState) reduce(action any) clientUIResult {
 	case uiActionExitCopyMode:
 		wasVisible := len(st.copyModes) > 0
 		delete(st.copyModes, action.paneID)
-		st.dirty = true
+		st.markPaneDirty(action.paneID)
 		if wasVisible && len(st.copyModes) == 0 {
 			return clientUIResult{uiEvents: []string{proto.UIEventCopyModeHidden}}
 		}
