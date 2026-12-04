@@ -866,8 +866,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 				repeatTimeout = d
 			}
 		}
-		var repeatKey byte
-		var repeatDeadline time.Time
+		repeat := prefixRepeatState{}
 		disconnectRequested := false
 
 		// isRepeatableKey returns true for keys that can repeat without prefix.
@@ -1021,20 +1020,19 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 			// Repeat mode: any repeatable key executes without prefix while
 			// the deadline hasn't expired. Matches tmux behavior where all
 			// repeatable bindings stay active, not just the original key.
-			if repeatKey != 0 {
-				if isRepeatableKey(b) && time.Now().Before(repeatDeadline) {
-					repeatKey = b
-					repeatDeadline = time.Now().Add(repeatTimeout)
+			if repeat.active() {
+				now := time.Now()
+				if repeat.continues([]byte{b}, now, isRepeatableKey) {
+					repeat.arm(b, now, repeatTimeout)
 					return execPrefixKey(b, forward)
 				}
-				repeatKey = 0
+				repeat.clear()
 			}
 
 			if prefix {
 				prefix = false
 				if isRepeatableKey(b) {
-					repeatKey = b
-					repeatDeadline = time.Now().Add(repeatTimeout)
+					repeat.arm(b, time.Now(), repeatTimeout)
 				}
 				return execPrefixKey(b, forward)
 			}
@@ -1060,7 +1058,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 		}
 
 		shouldHandleKeyLocally := func(key byte) bool {
-			if prefix || repeatKey != 0 {
+			if prefix || repeat.active() {
 				return true
 			}
 			if key == kb.Prefix {
@@ -1080,7 +1078,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 		}
 
 		shouldHandleDecodedKeyLocally := func(key uv.KeyPressEvent) bool {
-			if prefix || repeatKey != 0 {
+			if prefix || repeat.active() {
 				return true
 			}
 			if keyPressMatchesByte(key, kb.Prefix) {
@@ -1320,6 +1318,10 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 				}
 
 				if key, ok := decoded.event.(uv.KeyPressEvent); ok {
+					// End a stale repeat window before the handle-locally
+					// decision so this key takes normal routing (copy mode,
+					// then the pane) instead of being forwarded past both.
+					repeat.expire(normalized, time.Now(), isRepeatableKey)
 					if shouldHandleDecodedKeyLocally(key) {
 						// Prefix/repeat bindings should still win while copy
 						// mode is active, matching tmux behavior.
@@ -1334,9 +1336,12 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 					return false
 				}
 
-				if len(decoded.raw) == 1 && shouldHandleKeyLocally(decoded.raw[0]) {
-					flushCopyInput()
-					return processKeyByte(decoded.raw[0], &forward)
+				if len(decoded.raw) == 1 {
+					repeat.expire(decoded.raw, time.Now(), isRepeatableKey)
+					if shouldHandleKeyLocally(decoded.raw[0]) {
+						flushCopyInput()
+						return processKeyByte(decoded.raw[0], &forward)
+					}
 				}
 
 				if cr.ActiveCopyMode() != nil {
