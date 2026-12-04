@@ -7,19 +7,18 @@ import (
 )
 
 const (
-	sendKeysUsage  = "usage: amux send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
-	mouseUsage     = "usage: amux mouse [--client <id>] [--timeout <duration>] (press <x> <y> | motion <x> <y> | release <x> <y> | click <x> <y> | click <pane> [--status-line] | drag <pane> --to <pane>)"
-	captureUsage   = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors]"
-	logUsage       = "usage: amux log <clients|panes>"
-	debugUsage     = "usage: amux debug <dump|goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
-	diagUsage      = "usage: amux _diag [dump|goroutines|heap|info] [--output <path>]"
-	leadUsage      = "usage: amux lead [pane] | amux lead --clear"
-	metaUsage      = "usage: amux meta <set|get|rm> ..."
-	mcpServerUsage = "usage: amux mcp-server"
-	msgUsage       = "usage: amux msg <send|reply|inbox|list|drain-status|read|ack|thread> ..."
-	msgSendUsage   = "usage: amux msg send [--from <pane>] --to <pane[,pane...]> [--subject text] [--topic name] [--group name] [--metadata json] [--reply-to msg-id] (--body text|--body-file path|-|stdin) [--wait-read|--wait-ack] [--timeout duration] [--format json]"
-	msgReplyUsage  = "usage: amux msg reply <msg-id> [--from <pane>] [--to <pane[,pane...]>] [--subject text] [--topic name] [--group name] [--metadata json] [--ack ok|error|seen] [--ack-note text] (--body text|--body-file path|stdin) [--format json]"
-	msgInboxUsage  = `usage: amux msg inbox [pane] [--unread] [--format json]
+	sendKeysUsage = "usage: amux send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
+	mouseUsage    = "usage: amux mouse [--client <id>] [--timeout <duration>] (press <x> <y> | motion <x> <y> | release <x> <y> | click <x> <y> | click <pane> [--status-line] | drag <pane> --to <pane>)"
+	captureUsage  = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors]"
+	logUsage      = "usage: amux log <clients|panes>"
+	debugUsage    = "usage: amux debug <dump|goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
+	diagUsage     = "usage: amux _diag [dump|goroutines|heap|info] [--output <path>]"
+	leadUsage     = "usage: amux lead [pane] | amux lead --clear"
+	metaUsage     = "usage: amux meta <set|get|rm> ..."
+	msgUsage      = "usage: amux msg <send|reply|inbox|list|drain-status|read|ack|thread> ..."
+	msgSendUsage  = "usage: amux msg send [--from <pane>] --to <pane[,pane...]> [--subject text] [--topic name] [--group name] [--metadata json] [--reply-to msg-id] (--body text|--body-file path|-|stdin) [--wait-read|--wait-ack] [--timeout duration] [--format json]"
+	msgReplyUsage = "usage: amux msg reply <msg-id> [--from <pane>] [--to <pane[,pane...]>] [--subject text] [--topic name] [--group name] [--metadata json] [--ack ok|error|seen] [--ack-note text] (--body text|--body-file path|stdin) [--format json]"
+	msgInboxUsage = `usage: amux msg inbox [pane] [--unread] [--format json]
        amux msg list [pane] [--unread] [--format json]
 
 json output: array of summary objects. Optional fields are omitted when empty.
@@ -84,7 +83,6 @@ var commandUsageByName = map[string]string{
 	"list-windows":     listWindowsUsage,
 	"log":              logUsage,
 	"meta":             metaUsage,
-	"mcp-server":       mcpServerUsage,
 	"msg":              msgUsage,
 	"mouse":            mouseUsage,
 	"move":             moveUsage,
@@ -286,7 +284,6 @@ Usage:
   amux [-s session] meta get <pane> [key]
   amux [-s session] meta rm <pane> key [key...]
                                        Manage generic pane metadata
-  amux [-s session] mcp-server         Run the amux MCP server over stdio
   amux [-s session] msg send --from <pane> --to <pane[,pane...]> [--subject text] (--body text|--body-file path|stdin) [--format json]
   amux [-s session] msg reply <msg-id> [--from <pane>] [--to <pane[,pane...]>] (--body text|--body-file path|stdin) [--ack ok|error|seen] [--format json]
   amux [-s session] msg inbox|list [pane] [--unread] [--format json]
