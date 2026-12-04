@@ -164,7 +164,7 @@ func (m *Manager) runWindow(localWindowID uint32, owner *windowMirrorState) {
 		}
 		if !first {
 			attempt++
-			if attempt > m.retryPolicy.MaxAttempts {
+			if attempt > m.currentRetryPolicy().MaxAttempts {
 				m.markWindowDead(localWindowID, owner, "remote window connection retry budget exhausted")
 				return
 			}

@@ -371,7 +371,7 @@ func (m *Manager) run(paneID uint32, owner *mirrorState) {
 		state := StateConnecting
 		if !first {
 			attempt++
-			if attempt > m.retryPolicy.MaxAttempts {
+			if attempt > m.currentRetryPolicy().MaxAttempts {
 				m.markDeadForOwner(paneID, owner, "remote connection retry budget exhausted")
 				return
 			}
@@ -410,7 +410,7 @@ func (m *Manager) isCurrent(paneID uint32, owner *mirrorState) bool {
 }
 
 func (m *Manager) sleepBeforeRetry(attempt int) bool {
-	delay := m.retryPolicy.Delay(attempt)
+	delay := m.currentRetryPolicy().Delay(attempt)
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
@@ -478,7 +478,7 @@ func (m *Manager) attachAndRead(paneID uint32, owner *mirrorState, state State) 
 // context and must be called once the link is no longer in use.
 func (m *Manager) connectLink(link *remote.Link) (release context.CancelFunc, err error) {
 	ctx, cancel := context.WithCancel(m.ctx)
-	timer := time.AfterFunc(m.attachTimeout, cancel)
+	timer := time.AfterFunc(m.currentAttachTimeout(), cancel)
 	err = link.Connect(ctx)
 	timedOut := !timer.Stop()
 	if err == nil && !timedOut {
@@ -513,7 +513,7 @@ func (m *Manager) prepareAttempt(paneID uint32, owner *mirrorState, state State)
 }
 
 func (m *Manager) resolvePaneID(host config.Host, ref checkpoint.RemoteRef) (uint32, error) {
-	ctx, cancel := context.WithTimeout(m.ctx, m.attachTimeout)
+	ctx, cancel := context.WithTimeout(m.ctx, m.currentAttachTimeout())
 	defer cancel()
 
 	conn, err := m.currentDialer().Dial(ctx, host)
@@ -531,6 +531,20 @@ func (m *Manager) currentDialer() remote.Dialer {
 		return m.dialer
 	}
 	return remote.SSHDialer{}
+}
+
+// currentRetryPolicy and currentAttachTimeout snapshot settings that Configure
+// may replace while the retry loops are running.
+func (m *Manager) currentRetryPolicy() remote.RetryPolicy {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.retryPolicy
+}
+
+func (m *Manager) currentAttachTimeout() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.attachTimeout
 }
 
 func (m *Manager) markConnected(paneID, remotePaneID uint32, link *remote.Link) (uint64, bool) {

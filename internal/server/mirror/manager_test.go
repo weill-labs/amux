@@ -939,3 +939,42 @@ func waitForPaneScreen(t *testing.T, pane *mux.Pane, want string) {
 	}
 	t.Fatalf("pane screen never contained %q", want)
 }
+
+// TestManagerConfigureDuringRetryLoops reconfigures retry settings while pane
+// and window retry loops are reading them; run under -race it fails if those
+// loops read the settings without holding the manager lock.
+func TestManagerConfigureDuringRetryLoops(t *testing.T) {
+	t.Parallel()
+
+	hosts := map[string]config.Host{"remote": {SSH: "ignored", Session: "main", SocketPath: "/tmp/amux-test"}}
+	cfg := Config{
+		Hosts:         hosts,
+		Dialer:        failingDialer{err: errors.New("dial failed")},
+		RetryPolicy:   remote.RetryPolicy{MaxAttempts: 1 << 30, InitialBackoff: time.Microsecond, MaxBackoff: time.Microsecond},
+		AttachTimeout: time.Second,
+	}
+	mgr := NewManager(cfg)
+	t.Cleanup(mgr.Close)
+
+	pane := newMirrorTestPane(t, 1)
+	if err := mgr.Track(pane, checkpoint.RemoteRef{Host: "remote", Session: "main", PaneName: "agent"}); err != nil {
+		t.Fatalf("Track: %v", err)
+	}
+	if err := mgr.TrackWindow(7, WindowRef{Host: "remote", Session: "main", WindowName: "amux"}, 80, 24); err != nil {
+		t.Fatalf("TrackWindow: %v", err)
+	}
+
+	for i := range 200 {
+		cfg.AttachTimeout = time.Second + time.Duration(i)
+		cfg.RetryPolicy.MaxAttempts = 1<<30 + i
+		mgr.Configure(cfg)
+		time.Sleep(10 * time.Microsecond)
+	}
+
+	if snap, _ := mgr.Snapshot(pane.ID); snap.State == StateDead {
+		t.Fatalf("pane mirror died during reconfigure: %+v", snap)
+	}
+	if snap, _ := mgr.WindowSnapshot(7); snap.State == StateDead {
+		t.Fatalf("window mirror died during reconfigure: %+v", snap)
+	}
+}
