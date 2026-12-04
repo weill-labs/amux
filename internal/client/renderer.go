@@ -82,6 +82,7 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 			scrollbackLines: prev.scrollbackLines,
 			colorProfile:    prev.colorProfile,
 			iconSet:         prev.iconSet,
+			statusStyle:     prev.statusStyle,
 			paneCaptures:    clonePaneRenderSnapshots(prev.paneCaptures),
 		}
 

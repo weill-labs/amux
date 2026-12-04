@@ -1,6 +1,7 @@
 package client
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/weill-labs/amux/internal/config"
@@ -30,6 +31,35 @@ func TestRendererSetStatusStyleUpdatesCompositor(t *testing.T) {
 	})
 	if got != config.StatusStylePowerline {
 		t.Fatalf("StatusStyle() = %q, want %q", got, config.StatusStylePowerline)
+	}
+}
+
+// Client-side capture renders from the published snapshot, so it must honour
+// the configured status style, including after a later layout update.
+func TestClientRendererCaptureUsesStatusStyle(t *testing.T) {
+	t.Parallel()
+
+	const powerlineSeparator = "\ue0b4"
+
+	cr := NewClientRenderer(80, 24)
+	t.Cleanup(cr.renderer.Close)
+	cr.HandleLayout(twoPane80x23())
+
+	if got := cr.Capture(false); strings.Contains(got, powerlineSeparator) {
+		t.Fatalf("compact capture contains a powerline separator:\n%s", got)
+	}
+
+	cr.SetStatusStyle(config.StatusStylePowerline)
+	if got := cr.Capture(false); !strings.Contains(got, powerlineSeparator) {
+		t.Fatalf("capture after SetStatusStyle(powerline) lacks a powerline separator:\n%s", got)
+	}
+	if got := cr.CaptureColorMap(); got == "" {
+		t.Fatal("color map capture is empty")
+	}
+
+	cr.HandleLayout(threePane80x23())
+	if got := cr.Capture(false); !strings.Contains(got, powerlineSeparator) {
+		t.Fatalf("capture after a layout update lost the powerline style:\n%s", got)
 	}
 }
 

@@ -28,6 +28,7 @@ type rendererSnapshot struct {
 	scrollbackLines int
 	colorProfile    termenv.Profile
 	iconSet         render.IconSet
+	statusStyle     string
 	paneCaptures    map[uint32]paneRenderSnapshot
 }
 

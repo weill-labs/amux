@@ -218,6 +218,7 @@ func (s *rendererSnapshot) captureCompositor() *render.Compositor {
 	comp.SetWindows(windowInfoFromSnapshot(s.windows, s.activeWinID))
 	comp.SetColorProfile(s.colorProfile)
 	comp.SetIconSet(s.iconSet)
+	comp.SetStatusStyle(s.statusStyle)
 	return comp
 }
 
