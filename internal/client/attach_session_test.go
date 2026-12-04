@@ -646,7 +646,7 @@ func TestReadAttachBootstrapAppliesImmediateReattachResizeCorrectionBeforeReturn
 	}()
 
 	cr := NewClientRenderer(120, 40)
-	if err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), cr); err != nil {
+	if err := readAttachBootstrap(proto.NewReader(clientConn), cr); err != nil {
 		t.Fatalf("readAttachBootstrap: %v", err)
 	}
 
@@ -733,7 +733,7 @@ func TestReadAttachBootstrapDefersHiddenPaneHistoryUntilLaterWindowActivation(t 
 	}()
 
 	cr := NewClientRenderer(20, 4)
-	if err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), cr); err != nil {
+	if err := readAttachBootstrap(proto.NewReader(clientConn), cr); err != nil {
 		t.Fatalf("readAttachBootstrap: %v", err)
 	}
 
@@ -823,7 +823,7 @@ func TestReadImmediateAttachCorrectionReturnsErrorOnConnectionClose(t *testing.T
 		_ = serverConn.Close()
 	}()
 
-	err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), NewClientRenderer(20, 4))
+	err := readAttachBootstrap(proto.NewReader(clientConn), NewClientRenderer(20, 4))
 	if err == nil {
 		// EOF here means the server vanished before the client reached the
 		// normal message loop or saw an explicit exit path.
@@ -902,7 +902,7 @@ func TestReadImmediateAttachCorrectionEndsOnUnknownMessageType(t *testing.T) {
 		)
 	}()
 
-	if err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), NewClientRenderer(20, 4)); err != nil {
+	if err := readAttachBootstrap(proto.NewReader(clientConn), NewClientRenderer(20, 4)); err != nil {
 		t.Fatalf("readAttachBootstrap returned error for unknown correction message: %v", err)
 	}
 }
@@ -914,7 +914,7 @@ func TestReadAttachBootstrapPaneReplaysBranches(t *testing.T) {
 		t.Parallel()
 
 		conn := &stubAttachConn{}
-		remaining, err := readAttachBootstrapPaneReplays(conn, proto.NewReader(conn), NewClientRenderer(20, 4), 0, time.Second)
+		remaining, err := readAttachBootstrapPaneReplays(proto.NewReader(conn), NewClientRenderer(20, 4), 0, time.Second)
 		if err != nil {
 			t.Fatalf("readAttachBootstrapPaneReplays() error = %v, want nil", err)
 		}
@@ -934,7 +934,6 @@ func TestReadAttachBootstrapPaneReplaysBranches(t *testing.T) {
 
 		start := time.Now()
 		remaining, err := readAttachBootstrapPaneReplays(
-			clientConn,
 			proto.NewReader(clientConn),
 			NewClientRenderer(20, 4),
 			1,
@@ -957,7 +956,6 @@ func TestReadAttachBootstrapPaneReplaysBranches(t *testing.T) {
 		wantErr := errors.New("read boom")
 		conn := &stubAttachConn{readErr: wantErr}
 		remaining, err := readAttachBootstrapPaneReplays(
-			conn,
 			proto.NewReader(conn),
 			NewClientRenderer(20, 4),
 			1,
@@ -990,7 +988,7 @@ func TestReadAttachBootstrapPaneReplaysBranches(t *testing.T) {
 			_ = serverConn.Close()
 		}()
 
-		remaining, err := readAttachBootstrapPaneReplays(clientConn, proto.NewReader(clientConn), cr, 1, time.Second)
+		remaining, err := readAttachBootstrapPaneReplays(proto.NewReader(clientConn), cr, 1, time.Second)
 		if err != nil {
 			t.Fatalf("readAttachBootstrapPaneReplays() error = %v, want nil", err)
 		}
@@ -1024,7 +1022,7 @@ func TestReadAttachBootstrapIgnoresUnsupportedReadDeadline(t *testing.T) {
 	}()
 
 	cr := NewClientRenderer(20, 4)
-	if err := readAttachBootstrap(wrappedConn, proto.NewReader(wrappedConn), cr); err != nil {
+	if err := readAttachBootstrap(proto.NewReader(wrappedConn), cr); err != nil {
 		t.Fatalf("readAttachBootstrap() error = %v, want nil", err)
 	}
 	if got := strings.Split(cr.renderer.CapturePaneText(1, false), "\n")[0]; got != "hello" {
@@ -1046,7 +1044,7 @@ func TestReadAttachBootstrapReturnsAfterPaneReplayTimeout(t *testing.T) {
 	}()
 
 	start := time.Now()
-	if err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), NewClientRenderer(20, 4)); err != nil {
+	if err := readAttachBootstrap(proto.NewReader(clientConn), NewClientRenderer(20, 4)); err != nil {
 		t.Fatalf("readAttachBootstrap() error = %v, want nil", err)
 	}
 	elapsed := time.Since(start)
@@ -1095,7 +1093,7 @@ func TestReadAttachBootstrapRejectsUnexpectedMessages(t *testing.T) {
 				_ = serverConn.Close()
 			}()
 
-			err := readAttachBootstrap(clientConn, proto.NewReader(clientConn), NewClientRenderer(20, 4))
+			err := readAttachBootstrap(proto.NewReader(clientConn), NewClientRenderer(20, 4))
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("readAttachBootstrap() error = %v, want nil", err)

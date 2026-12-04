@@ -603,7 +603,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	defer conn.Close()
 	sender := newMessageSender(conn)
 	defer sender.Close()
-	attachReader := newAttachMessageSource(conn, proto.NewReader(conn))
+	attachReader := newAttachMessageSource(proto.NewReader(conn))
 
 	fd := int(stdin.Fd())
 	cols, rows, _ := getTermSize(fd)

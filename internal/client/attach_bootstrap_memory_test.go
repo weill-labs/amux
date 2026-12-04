@@ -49,7 +49,7 @@ func runReadAttachBootstrapPeakHeapTest(t *testing.T) {
 	t.Cleanup(cr.renderer.Close)
 
 	peakHeap, err := samplePeakHeapAlloc(func() error {
-		return readAttachBootstrap(conn, proto.NewReader(conn), cr)
+		return readAttachBootstrapFromSource(&blockingAttachReader{reader: proto.NewReader(conn)}, cr)
 	})
 	if err != nil {
 		t.Fatalf("readAttachBootstrap: %v", err)
@@ -202,6 +202,22 @@ func samplePeakHeapAlloc(fn func() error) (uint64, error) {
 			runtime.Gosched()
 		}
 	}
+}
+
+// blockingAttachReader decodes the replay stream synchronously and never
+// reports a timeout, so the heap measurement covers the whole replay no matter
+// how long the sampler stretches the bootstrap windows.
+type blockingAttachReader struct {
+	reader *proto.Reader
+}
+
+func (r *blockingAttachReader) ReadMsg() (*proto.Message, error) {
+	return r.reader.ReadMsg()
+}
+
+func (r *blockingAttachReader) ReadMsgWithTimeout(time.Duration) (*proto.Message, bool, error) {
+	msg, err := r.reader.ReadMsg()
+	return msg, false, err
 }
 
 type replayAttachConn struct {

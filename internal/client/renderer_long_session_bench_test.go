@@ -148,7 +148,7 @@ func newLongLivedSessionRendererBench(tb testing.TB, cfg longLivedSessionRendere
 	stream := buildLongLivedSessionAttachReplay(tb, cfg, layout, paneCells)
 	conn := &replayAttachConn{Reader: bytes.NewReader(stream)}
 	cr := NewClientRendererWithScrollback(cfg.LineWidth, cfg.LayoutHeight+render.GlobalBarHeight, cfg.ScrollbackLines)
-	if err := readAttachBootstrap(conn, proto.NewReader(conn), cr); err != nil {
+	if err := readAttachBootstrapFromSource(&blockingAttachReader{reader: proto.NewReader(conn)}, cr); err != nil {
 		tb.Fatalf("read attach bootstrap: %v", err)
 	}
 

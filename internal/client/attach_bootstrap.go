@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"time"
 
 	"github.com/weill-labs/amux/internal/config"
@@ -23,11 +22,13 @@ type attachReadResult struct {
 	err error
 }
 
-// attachMessageSource uses conn deadlines while they work, then permanently
-// switches to a single-reader pump when the transport rejects deadlines (for
-// example, SSH channels).
+// attachMessageSource reads server messages for the attach bootstrap and the
+// message loop that follows it. Untimed reads go straight to the proto reader
+// until the first timed read; from then on a single-reader pump owns the
+// stream. Timed reads never use conn read deadlines: a deadline that fires
+// mid-frame discards the bytes already consumed and leaves the stream
+// positioned inside a frame, which desyncs every later read.
 type attachMessageSource struct {
-	conn   net.Conn
 	reader *proto.Reader
 	pump   *attachMessagePump
 }
@@ -36,11 +37,8 @@ type attachMessagePump struct {
 	results chan attachReadResult
 }
 
-func newAttachMessageSource(conn net.Conn, reader *proto.Reader) *attachMessageSource {
-	return &attachMessageSource{
-		conn:   conn,
-		reader: reader,
-	}
+func newAttachMessageSource(reader *proto.Reader) *attachMessageSource {
+	return &attachMessageSource{reader: reader}
 }
 
 func (s *attachMessageSource) pumpReader() *attachMessagePump {
@@ -52,7 +50,10 @@ func (s *attachMessageSource) pumpReader() *attachMessagePump {
 
 func newAttachMessagePump(reader *proto.Reader) *attachMessagePump {
 	pump := &attachMessagePump{
-		results: make(chan attachReadResult, 16),
+		// Every attach reads through the pump, so keep read-ahead to a single
+		// decoded message: bootstrap pane-history messages are large and the
+		// render loop already buffers downstream.
+		results: make(chan attachReadResult, 1),
 	}
 	go func() {
 		defer close(pump.results)
@@ -101,22 +102,7 @@ func (s *attachMessageSource) ReadMsg() (*proto.Message, error) {
 }
 
 func (s *attachMessageSource) ReadMsgWithTimeout(timeout time.Duration) (*proto.Message, bool, error) {
-	if s.pump != nil {
-		return s.pump.ReadMsgWithTimeout(timeout)
-	}
-	if err := s.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		return s.pumpReader().ReadMsgWithTimeout(timeout)
-	}
-	defer s.conn.SetReadDeadline(time.Time{}) //nolint:errcheck // best-effort reset
-
-	msg, err := s.reader.ReadMsg()
-	if err != nil {
-		if isTimeoutNetError(err) {
-			return nil, true, nil
-		}
-		return nil, false, err
-	}
-	return msg, false, nil
+	return s.pumpReader().ReadMsgWithTimeout(timeout)
 }
 
 func readMsgWithTimeout(reader attachTimedReader, timeout time.Duration) (*proto.Message, bool, error) {
@@ -220,8 +206,8 @@ func applyAttachBootstrapMessage(cr *ClientRenderer, msg attachBootstrapMessage)
 	}
 }
 
-func readAttachBootstrapPaneReplays(conn net.Conn, reader *proto.Reader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
-	return readAttachBootstrapPaneReplaysFromSource(newAttachMessageSource(conn, reader), cr, remainingOutputs, timeout)
+func readAttachBootstrapPaneReplays(reader *proto.Reader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
+	return readAttachBootstrapPaneReplaysFromSource(newAttachMessageSource(reader), cr, remainingOutputs, timeout)
 }
 
 func readAttachBootstrapPaneReplaysFromSource(reader attachTimedReader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
@@ -252,8 +238,8 @@ func readAttachBootstrapPaneReplaysFromSource(reader attachTimedReader, cr *Clie
 	return 0, nil
 }
 
-func readAttachBootstrap(conn net.Conn, reader *proto.Reader, cr *ClientRenderer) error {
-	return readAttachBootstrapFromSource(newAttachMessageSource(conn, reader), cr)
+func readAttachBootstrap(reader *proto.Reader, cr *ClientRenderer) error {
+	return readAttachBootstrapFromSource(newAttachMessageSource(reader), cr)
 }
 
 func readAttachBootstrapFromSource(reader attachTimedReader, cr *ClientRenderer) error {
