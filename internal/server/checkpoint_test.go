@@ -109,6 +109,13 @@ func TestServerReloadWritesCrashCheckpointBeforeExec(t *testing.T) {
 	if err == nil {
 		t.Fatal("Reload() error = nil, want exec failure")
 	}
+	lnFD, err := listenerFd(listener)
+	if err != nil {
+		t.Fatalf("listenerFd: %v", err)
+	}
+	if !fdCloexec(t, lnFD) {
+		t.Fatal("listener fd left without close-on-exec after failed reload exec")
+	}
 
 	path := checkpoint.CrashCheckpointPathTimestamped(sess.Name, startedAt)
 	if _, statErr := os.Stat(path); statErr != nil {

@@ -81,25 +81,16 @@ func (s *Server) Reload(execPath string) error {
 	}
 	sess.logCheckpointWrite("reload", cpPath, time.Since(reloadStarted), nil)
 
-	// Clear FD_CLOEXEC on inherited FDs (skip proxy panes — they have no PTY)
-	if err := clearCloexec(uintptr(cp.ListenerFd)); err != nil {
+	// Clear FD_CLOEXEC on inherited FDs (skip proxy panes — they have no PTY).
+	// Every return below this point means the exec did not happen, so the
+	// flags must be put back or later child processes inherit these FDs.
+	restoreCloexec, err := clearCheckpointCloexec(cp)
+	if err != nil {
 		sess.shutdown.Store(false)
-		return fmt.Errorf("clearing close-on-exec on listener: %w", err)
+		os.Remove(cpPath)
+		return fmt.Errorf("clearing close-on-exec on %w", err)
 	}
-	if cp.SessionLockFd > 0 {
-		if err := clearCloexec(uintptr(cp.SessionLockFd)); err != nil {
-			sess.shutdown.Store(false)
-			return fmt.Errorf("clearing close-on-exec on session lock: %w", err)
-		}
-	}
-	for _, pc := range cp.Panes {
-		if !pc.IsProxy && pc.PtmxFd >= 0 {
-			if err := clearCloexec(uintptr(pc.PtmxFd)); err != nil {
-				sess.shutdown.Store(false)
-				return fmt.Errorf("clearing close-on-exec on pane %d PTY: %w", pc.ID, err)
-			}
-		}
-	}
+	defer restoreCloexec()
 
 	// Deliver the reload notice only after checkpointing succeeds so a failed
 	// checkpoint doesn't disrupt attached clients.
@@ -293,6 +284,7 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 	sess.exitServer = s
 
 	// Restore panes
+	restoreCheckpointPaneCloexec(cp.Panes)
 	paneMap := make(map[uint32]*mux.Pane, len(cp.Panes))
 	for _, pc := range cp.Panes {
 		var pane *mux.Pane
@@ -451,6 +443,67 @@ func listenerFd(ln net.Listener) (int, error) {
 		return -1, err
 	}
 	return fd, nil
+}
+
+// inheritedFD is a file descriptor a reload checkpoint hands across exec.
+type inheritedFD struct {
+	fd    int
+	label string
+}
+
+// checkpointInheritedFDs lists the FDs that must survive exec for cp to be
+// restorable: the listener, the session lock, and each local pane's PTY master.
+func checkpointInheritedFDs(cp *checkpoint.ServerCheckpoint) []inheritedFD {
+	if cp == nil {
+		return nil
+	}
+	var fds []inheritedFD
+	if cp.ListenerFd > 0 {
+		fds = append(fds, inheritedFD{fd: cp.ListenerFd, label: "listener"})
+	}
+	if cp.SessionLockFd > 0 {
+		fds = append(fds, inheritedFD{fd: cp.SessionLockFd, label: "session lock"})
+	}
+	for _, pc := range cp.Panes {
+		if pc.IsProxy || pc.PtmxFd < 0 {
+			continue
+		}
+		fds = append(fds, inheritedFD{fd: pc.PtmxFd, label: fmt.Sprintf("pane %d PTY", pc.ID)})
+	}
+	return fds
+}
+
+// clearCheckpointCloexec clears FD_CLOEXEC on every FD cp hands across exec.
+// The returned restore func sets the flag again on each cleared FD; callers
+// must run it whenever the exec does not happen. On error the FDs cleared so
+// far have already been restored.
+func clearCheckpointCloexec(cp *checkpoint.ServerCheckpoint) (restore func(), err error) {
+	var cleared []int
+	restore = func() {
+		for _, fd := range cleared {
+			syscall.CloseOnExec(fd)
+		}
+	}
+	for _, inherited := range checkpointInheritedFDs(cp) {
+		if err := clearCloexec(uintptr(inherited.fd)); err != nil {
+			restore()
+			return func() {}, fmt.Errorf("%s fd %d: %w", inherited.label, inherited.fd, err)
+		}
+		cleared = append(cleared, inherited.fd)
+	}
+	return restore, nil
+}
+
+// restoreCheckpointPaneCloexec sets FD_CLOEXEC again on the pane PTY masters a
+// reload checkpoint carried across exec, so shells spawned by the restored
+// server do not inherit every other pane's PTY master.
+func restoreCheckpointPaneCloexec(panes []checkpoint.PaneCheckpoint) {
+	for _, pc := range panes {
+		if pc.IsProxy || pc.PtmxFd < 0 {
+			continue
+		}
+		syscall.CloseOnExec(pc.PtmxFd)
+	}
 }
 
 // clearCloexec clears the FD_CLOEXEC flag so the FD survives exec.

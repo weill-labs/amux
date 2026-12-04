@@ -174,7 +174,8 @@ func (s *Server) recoverFromWatchdogTimeout(sess *Session, info eventloop.Watchd
 		s.logWatchdogRecoveryError(sess, info, "writing watchdog recovery checkpoint failed", err)
 		return
 	}
-	if err := clearWatchdogRecoveryCloexec(cp); err != nil {
+	restoreCloexec, err := clearCheckpointCloexec(cp)
+	if err != nil {
 		_ = os.Remove(cpPath)
 		s.logWatchdogRecoveryError(sess, info, "clearing close-on-exec for watchdog recovery failed", err)
 		return
@@ -192,7 +193,11 @@ func (s *Server) recoverFromWatchdogTimeout(sess *Session, info eventloop.Watchd
 			"backoff", state.backoff.String(),
 		)
 	}
-	if err := s.execWatchdogRecovery(execPath, os.Args, env); err != nil {
+	err = s.execWatchdogRecovery(execPath, os.Args, env)
+	// Reaching this line means the process image was not replaced, so the
+	// inherited FDs must not leak into later child processes.
+	restoreCloexec()
+	if err != nil {
 		_ = os.Remove(cpPath)
 		s.logWatchdogRecoveryError(sess, info, "watchdog recovery exec failed", err)
 	}
@@ -317,31 +322,6 @@ func crashCheckpointFromReloadCheckpoint(cp *checkpoint.ServerCheckpoint) *check
 		}
 	}
 	return crashCP
-}
-
-func clearWatchdogRecoveryCloexec(cp *checkpoint.ServerCheckpoint) error {
-	if cp == nil {
-		return nil
-	}
-	if cp.ListenerFd > 0 {
-		if err := clearCloexec(uintptr(cp.ListenerFd)); err != nil {
-			return fmt.Errorf("listener fd %d: %w", cp.ListenerFd, err)
-		}
-	}
-	if cp.SessionLockFd > 0 {
-		if err := clearCloexec(uintptr(cp.SessionLockFd)); err != nil {
-			return fmt.Errorf("session lock fd %d: %w", cp.SessionLockFd, err)
-		}
-	}
-	for _, pane := range cp.Panes {
-		if pane.IsProxy || pane.PtmxFd < 0 {
-			continue
-		}
-		if err := clearCloexec(uintptr(pane.PtmxFd)); err != nil {
-			return fmt.Errorf("pane %d PTY fd %d: %w", pane.ID, pane.PtmxFd, err)
-		}
-	}
-	return nil
 }
 
 func nextWatchdogRecoveryState(now time.Time, attemptsText, firstText string) (watchdogRecoveryState, bool) {
