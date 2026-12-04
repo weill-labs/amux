@@ -301,7 +301,7 @@ func (p *snapshotPaneData) CellFieldsAt(col, row int, active bool) (string, uv.L
 	if !active && p.pane.hasCursorBlock && col == p.pane.cursorBlockCol && row == p.pane.cursorBlockRow {
 		stripSnapshotCursorBlock(&cell)
 	}
-	return cell.Char, cell.Link, cell.Style, cell.Width
+	return cell.Char, linkForCapabilities(cell.Link, p.caps), cell.Style, cell.Width
 }
 
 func stripSnapshotCursorBlock(cell *render.ScreenCell) {

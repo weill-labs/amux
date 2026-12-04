@@ -3,6 +3,7 @@ package client
 import (
 	"strings"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -13,6 +14,15 @@ func filterRenderedANSI(rendered string, caps proto.ClientCapabilities) string {
 		return rendered
 	}
 	return stripOSC8Hyperlinks(rendered)
+}
+
+// linkForCapabilities is the cell-path counterpart of filterRenderedANSI: it
+// drops a cell's hyperlink when the attached client did not negotiate OSC 8.
+func linkForCapabilities(link uv.Link, caps proto.ClientCapabilities) uv.Link {
+	if caps.Hyperlinks {
+		return link
+	}
+	return uv.Link{}
 }
 
 // stripOSC8Hyperlinks removes OSC 8 hyperlink open/close sequences while

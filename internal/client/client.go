@@ -1195,7 +1195,14 @@ func (c *clientPaneData) CellAt(col, row int, active bool) render.ScreenCell {
 	return render.ScreenCell{Char: char, Link: link, Style: style, Width: width}
 }
 
+// CellFieldsAt feeds the cell-grid render path. Like filterRenderedANSI on the
+// ANSI path, it drops hyperlinks the attached client did not negotiate.
 func (c *clientPaneData) CellFieldsAt(col, row int, active bool) (string, uv.Link, uv.Style, int) {
+	char, link, style, width := c.cellFieldsAt(col, row, active)
+	return char, linkForCapabilities(link, c.caps), style, width
+}
+
+func (c *clientPaneData) cellFieldsAt(col, row int, active bool) (string, uv.Link, uv.Style, int) {
 	if c.cm != nil {
 		return render.ScreenCellFieldsFromCopyMode(c.cm.ViewportCellAt(col, row))
 	}
