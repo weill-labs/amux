@@ -138,5 +138,5 @@ amux kill --cleanup pane-481
 amux spawn --name pane-481-recovered
 ```
 
-Do not restart orca or kill worker processes just to clear metadata. Preserve
+Do not kill worker processes just to clear metadata. Preserve
 the log and checkpoint evidence first, then replace only the missing pane.
