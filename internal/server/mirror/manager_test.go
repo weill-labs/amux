@@ -32,14 +32,14 @@ func TestManagerDropsStaleGenerationFrames(t *testing.T) {
 	ms.generation = 1
 	mgr.mu.Unlock()
 
-	if err := mgr.applyMessage(pane.ID, 1, paneOutput("old-frame")); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, paneOutput("old-frame")); err != nil {
 		t.Fatalf("apply old generation: %v", err)
 	}
 	if !pane.ScreenContains("old-frame") {
 		t.Fatal("pane did not apply initial generation frame")
 	}
 
-	gen, ok := mgr.markConnected(pane.ID, 42, nil)
+	gen, ok := mgr.markConnectedForOwner(pane.ID, nil, 42, nil)
 	if !ok {
 		t.Fatal("markConnected returned ok=false")
 	}
@@ -47,10 +47,10 @@ func TestManagerDropsStaleGenerationFrames(t *testing.T) {
 		t.Fatalf("generation = %d, want 2", gen)
 	}
 
-	if err := mgr.applyMessage(pane.ID, 1, paneOutput("stale-frame")); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, paneOutput("stale-frame")); err != nil {
 		t.Fatalf("apply stale generation: %v", err)
 	}
-	if err := mgr.applyMessage(pane.ID, 2, paneOutput("current-frame")); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 2, paneOutput("current-frame")); err != nil {
 		t.Fatalf("apply current generation: %v", err)
 	}
 	if pane.ScreenContains("stale-frame") {
@@ -92,7 +92,7 @@ func TestManagerApplyPaneMetaUpdateStoresStatusAndDropsStaleGeneration(t *testin
 			},
 		},
 	}
-	if err := mgr.applyMessage(pane.ID, 1, stale); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, stale); err != nil {
 		t.Fatalf("apply stale meta update: %v", err)
 	}
 	if status, ok := mgr.AgentStatus(pane.ID); !ok || status.CurrentCommand != "remote:agent" {
@@ -125,7 +125,7 @@ func TestManagerApplyPaneMetaUpdateStoresStatusAndDropsStaleGeneration(t *testin
 			},
 		},
 	}
-	if err := mgr.applyMessage(pane.ID, 2, fresh); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 2, fresh); err != nil {
 		t.Fatalf("apply fresh meta update: %v", err)
 	}
 	status, ok := mgr.AgentStatus(pane.ID)
@@ -155,7 +155,7 @@ func TestManagerConnectedMirrorAgentStatusFallback(t *testing.T) {
 		state: StateConnecting,
 	}
 	mgr.mu.Unlock()
-	mgr.markConnected(pane.ID, 42, nil)
+	mgr.markConnectedForOwner(pane.ID, nil, 42, nil)
 
 	status, ok := mgr.AgentStatus(pane.ID)
 	if !ok {
@@ -543,19 +543,19 @@ func TestManagerApplyMessageHistoryExitAndCommandError(t *testing.T) {
 	}
 	mgr.mu.Unlock()
 
-	if err := mgr.applyMessage(pane.ID, 1, nil); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, nil); err != nil {
 		t.Fatalf("apply nil message: %v", err)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypeLayout}); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypeLayout}); err != nil {
 		t.Fatalf("apply ignored message: %v", err)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"old-1", "old-2"}}); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"old-1", "old-2"}}); err != nil {
 		t.Fatalf("apply history: %v", err)
 	}
 	if got := pane.ScrollbackLines(); len(got) != 2 || got[0] != "old-1" || got[1] != "old-2" {
 		t.Fatalf("scrollback = %#v, want retained history", got)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "attach failed"}); err == nil || err.Error() != "attach failed" {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "attach failed"}); err == nil || err.Error() != "attach failed" {
 		t.Fatalf("apply command error = %v, want attach failed", err)
 	}
 	if !pane.ScreenContains("[attach failed]") {
@@ -565,7 +565,7 @@ func TestManagerApplyMessageHistoryExitAndCommandError(t *testing.T) {
 	mgr.mu.Lock()
 	mgr.mirrors[pane.ID].state = StateConnected
 	mgr.mu.Unlock()
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypeExit}); !errors.Is(err, errRemotePaneExited) {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypeExit}); !errors.Is(err, errRemotePaneExited) {
 		t.Fatalf("apply exit = %v, want errRemotePaneExited", err)
 	}
 	if !pane.ScreenContains("[remote pane exited]") {
@@ -588,12 +588,12 @@ func TestManagerMarkDeadIsIdempotentAfterApplyMessageExit(t *testing.T) {
 	}
 	mgr.mu.Unlock()
 
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypeExit}); !errors.Is(err, errRemotePaneExited) {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypeExit}); !errors.Is(err, errRemotePaneExited) {
 		t.Fatalf("apply exit = %v, want errRemotePaneExited", err)
 	}
 	screenAfterApply, _ := pane.ScreenSnapshot()
 
-	mgr.markDead(pane.ID, "remote pane exited")
+	mgr.markDeadForOwner(pane.ID, nil, "remote pane exited")
 	screenAfterMarkDead, _ := pane.ScreenSnapshot()
 	if screenAfterMarkDead != screenAfterApply {
 		t.Fatal("markDead wrote to pane when state was already StateDead")
@@ -675,7 +675,7 @@ func TestManagerTerminalMessagesClearStoredLink(t *testing.T) {
 			}
 			mgr.mu.Unlock()
 
-			_ = mgr.applyMessage(pane.ID, 1, tt.msg)
+			_ = mgr.applyMessageForOwner(pane.ID, nil, 1, tt.msg)
 
 			mgr.mu.Lock()
 			got := mgr.mirrors[pane.ID].link
@@ -703,19 +703,19 @@ func TestManagerHistoryRefreshReplacesAfterBootstrap(t *testing.T) {
 	}
 	mgr.mu.Unlock()
 
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"boot-1"}}); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"boot-1"}}); err != nil {
 		t.Fatalf("apply first bootstrap history: %v", err)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"boot-2"}}); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"boot-2"}}); err != nil {
 		t.Fatalf("apply second bootstrap history: %v", err)
 	}
 	if got := pane.ScrollbackLines(); len(got) != 2 || got[0] != "boot-1" || got[1] != "boot-2" {
 		t.Fatalf("bootstrap scrollback = %#v, want appended chunks", got)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, paneOutput("screen")); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, paneOutput("screen")); err != nil {
 		t.Fatalf("apply bootstrap screen: %v", err)
 	}
-	if err := mgr.applyMessage(pane.ID, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"refreshed"}}); err != nil {
+	if err := mgr.applyMessageForOwner(pane.ID, nil, 1, &proto.Message{Type: proto.MsgTypePaneHistory, History: []string{"refreshed"}}); err != nil {
 		t.Fatalf("apply refreshed history: %v", err)
 	}
 	if got := pane.ScrollbackLines(); len(got) != 1 || got[0] != "refreshed" {
@@ -731,7 +731,7 @@ func TestManagerMarkConnectedRejectsTerminalMirror(t *testing.T) {
 	mgr.mu.Lock()
 	mgr.mirrors[1] = &mirrorState{state: StateDead}
 	mgr.mu.Unlock()
-	if gen, ok := mgr.markConnected(1, 42, nil); ok || gen != 0 {
+	if gen, ok := mgr.markConnectedForOwner(1, nil, 42, nil); ok || gen != 0 {
 		t.Fatalf("markConnected dead = (%d, %v), want 0 false", gen, ok)
 	}
 }
@@ -1003,7 +1003,7 @@ func TestManagerSnapshotsOmitClosedMirrors(t *testing.T) {
 					t.Fatalf("Track(%d): %v", id, err)
 				}
 			}
-			if _, ok := mgr.markConnected(1, 42, link); !ok {
+			if _, ok := mgr.markConnectedForOwner(1, nil, 42, link); !ok {
 				t.Fatal("markConnected failed")
 			}
 

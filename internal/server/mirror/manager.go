@@ -574,10 +574,6 @@ func (m *Manager) currentAttachTimeout() time.Duration {
 	return m.attachTimeout
 }
 
-func (m *Manager) markConnected(paneID, remotePaneID uint32, link *remote.Link) (uint64, bool) {
-	return m.markConnectedForOwner(paneID, nil, remotePaneID, link)
-}
-
 func (m *Manager) markConnectedForOwner(paneID uint32, owner *mirrorState, remotePaneID uint32, link *remote.Link) (uint64, bool) {
 	var (
 		pane    *mux.Pane
@@ -623,10 +619,6 @@ func (m *Manager) readLoop(paneID uint32, owner *mirrorState, generation uint64,
 			return err
 		}
 	}
-}
-
-func (m *Manager) applyMessage(paneID uint32, generation uint64, msg *proto.Message) error {
-	return m.applyMessageForOwner(paneID, nil, generation, msg)
 }
 
 func (m *Manager) applyMessageForOwner(paneID uint32, owner *mirrorState, generation uint64, msg *proto.Message) error {
@@ -714,10 +706,6 @@ func clonePaneMetaUpdate(src proto.PaneMetaUpdate) proto.PaneMetaUpdate {
 	src.TrackedPRs = proto.CloneTrackedPRs(src.TrackedPRs)
 	src.TrackedIssues = proto.CloneTrackedIssues(src.TrackedIssues)
 	return src
-}
-
-func (m *Manager) markDead(paneID uint32, message string) {
-	m.markDeadForOwner(paneID, nil, message)
 }
 
 func (m *Manager) markDeadForOwner(paneID uint32, owner *mirrorState, message string) {
