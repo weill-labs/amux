@@ -199,8 +199,19 @@ func parseConfig(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	if hasLegacyKeysConfig(md.Undecoded()) {
+	undecoded := md.Undecoded()
+	if hasLegacyKeysConfig(undecoded) {
 		return nil, fmt.Errorf(`unsupported config section "keys"`)
+	}
+	if len(undecoded) > 0 {
+		// A typo such as `[debug] prof = true` would otherwise load silently
+		// and leave the intended setting at its default.
+		names := make([]string, 0, len(undecoded))
+		for _, key := range undecoded {
+			names = append(names, key.String())
+		}
+		sort.Strings(names)
+		return nil, fmt.Errorf("unknown config key(s): %s", strings.Join(names, ", "))
 	}
 
 	if _, err := ResolveScrollbackLines(cfg.ScrollbackLines); err != nil {

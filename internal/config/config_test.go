@@ -396,6 +396,40 @@ s = "split"
 `,
 			wantErr: `unsupported config section "keys"`,
 		},
+		{
+			name: "misspelled key in known section",
+			content: `
+[debug]
+prof = true
+`,
+			wantErr: "unknown config key(s): debug.prof",
+		},
+		{
+			name: "unknown top-level key",
+			content: `
+scrollback_line = 100
+`,
+			wantErr: "unknown config key(s): scrollback_line",
+		},
+		{
+			name: "unknown keys are reported sorted",
+			content: `
+[theme]
+status_stlye = "plain"
+[client]
+echo = "always"
+`,
+			wantErr: "unknown config key(s): client.echo, theme.status_stlye",
+		},
+		{
+			name: "unknown remote host field",
+			content: `
+[remote.hosts.dev]
+ssh = "user@example.test"
+port = 22
+`,
+			wantErr: "unknown config key(s): remote.hosts.dev.port",
+		},
 	}
 
 	for _, tt := range tests {
