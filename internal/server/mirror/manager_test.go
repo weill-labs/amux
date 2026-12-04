@@ -978,3 +978,62 @@ func TestManagerConfigureDuringRetryLoops(t *testing.T) {
 		t.Fatalf("window mirror died during reconfigure: %+v", snap)
 	}
 }
+
+func TestManagerSnapshotsOmitClosedMirrors(t *testing.T) {
+	t.Parallel()
+
+	ref := checkpoint.RemoteRef{Host: "remote", Session: "main", PaneName: "agent"}
+	tests := []struct {
+		name        string
+		remove      func(*Manager, uint32)
+		wantRefKept bool
+	}{
+		{name: "detach keeps the ref for undo", remove: (*Manager).Detach, wantRefKept: true},
+		{name: "forget drops the entry", remove: (*Manager).Forget, wantRefKept: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mgr := NewManager(Config{})
+			t.Cleanup(mgr.Close)
+			link, serverConn := connectedTestLink(t)
+			for id := uint32(1); id <= 2; id++ {
+				if err := mgr.Track(newMirrorTestPane(t, id), ref); err != nil {
+					t.Fatalf("Track(%d): %v", id, err)
+				}
+			}
+			if _, ok := mgr.markConnected(1, 42, link); !ok {
+				t.Fatal("markConnected failed")
+			}
+
+			tt.remove(mgr, 1)
+
+			if snaps := mgr.Snapshots(); len(snaps) != 1 || snaps[0].State != StateConnecting {
+				t.Fatalf("Snapshots = %+v, want only the remaining connecting mirror", snaps)
+			}
+			if _, ok := mgr.RemoteRef(1); ok != tt.wantRefKept {
+				t.Fatalf("RemoteRef kept = %v, want %v", ok, tt.wantRefKept)
+			}
+			_ = serverConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := proto.NewReader(serverConn).ReadMsg(); err == nil {
+				t.Fatal("expected the mirror link to be closed")
+			}
+		})
+	}
+}
+
+func TestManagerForgetIgnoresUnknownPanes(t *testing.T) {
+	t.Parallel()
+
+	var nilMgr *Manager
+	nilMgr.Forget(1)
+
+	mgr := NewManager(Config{})
+	t.Cleanup(mgr.Close)
+	mgr.Forget(0)
+	mgr.Forget(99)
+	if snaps := mgr.Snapshots(); len(snaps) != 0 {
+		t.Fatalf("Snapshots = %+v, want none", snaps)
+	}
+}

@@ -226,6 +226,30 @@ func (m *Manager) Detach(paneID uint32) {
 	}
 }
 
+// Forget stops mirroring paneID and drops its entry. Unlike Detach, which
+// retains the entry so an undone close can re-track the pane via RemoteRef,
+// Forget is for panes that are gone for good.
+func (m *Manager) Forget(paneID uint32) {
+	if m == nil || paneID == 0 {
+		return
+	}
+	m.mu.Lock()
+	ms := m.mirrors[paneID]
+	if ms == nil {
+		m.mu.Unlock()
+		return
+	}
+	ms.state = StateDetached
+	ms.pane = nil
+	link := ms.link
+	ms.link = nil
+	delete(m.mirrors, paneID)
+	m.mu.Unlock()
+	if link != nil {
+		_ = link.Close()
+	}
+}
+
 func (m *Manager) Write(paneID uint32, data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
@@ -323,6 +347,9 @@ func (m *Manager) AgentStatus(paneID uint32) (proto.PaneAgentStatus, bool) {
 	return ms.agentStatus, true
 }
 
+// Snapshots lists the mirrors that are still attached to a pane. Detached
+// entries are retained only so an undone close can recover the RemoteRef;
+// they are not mirrors anymore and are left out.
 func (m *Manager) Snapshots() []Snapshot {
 	if m == nil {
 		return nil
@@ -331,7 +358,7 @@ func (m *Manager) Snapshots() []Snapshot {
 	defer m.mu.Unlock()
 	out := make([]Snapshot, 0, len(m.mirrors))
 	for _, ms := range m.mirrors {
-		if ms == nil {
+		if ms == nil || ms.state == StateDetached {
 			continue
 		}
 		out = append(out, Snapshot{
