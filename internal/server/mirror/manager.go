@@ -433,14 +433,13 @@ func (m *Manager) attachAndRead(paneID uint32, owner *mirrorState, state State) 
 		return false, false
 	}
 
-	attachCtx, cancel := context.WithTimeout(m.ctx, m.attachTimeout)
-	defer cancel()
-
 	link := remote.NewLink(host, m.currentDialer())
-	if err := link.Connect(attachCtx); err != nil {
+	release, err := m.connectLink(link)
+	if err != nil {
 		m.recordAttemptErrorForOwner(paneID, owner, err)
 		return false, false
 	}
+	defer release()
 	if err := link.WriteMsg(&proto.Message{
 		Type:    proto.MsgTypeAttachPane,
 		Session: remoteSession(host, ref),
@@ -470,6 +469,31 @@ func (m *Manager) attachAndRead(paneID uint32, owner *mirrorState, state State) 
 		}
 	}
 	return true, false
+}
+
+// connectLink dials link for a long-lived attach. The attach timeout bounds
+// only the dial: dialers such as remote.SSHDialer tie the connection's
+// lifetime to the dial context, so a context.WithTimeout here would kill a
+// healthy link once the timeout elapsed. The returned release func ends that
+// context and must be called once the link is no longer in use.
+func (m *Manager) connectLink(link *remote.Link) (release context.CancelFunc, err error) {
+	ctx, cancel := context.WithCancel(m.ctx)
+	timer := time.AfterFunc(m.attachTimeout, cancel)
+	err = link.Connect(ctx)
+	timedOut := !timer.Stop()
+	if err == nil && !timedOut {
+		return cancel, nil
+	}
+	cancel()
+	if err == nil {
+		// The timeout fired as the dial completed; the connection's context
+		// is already cancelled, so it cannot be used.
+		_ = link.Close()
+	}
+	if timedOut && (err == nil || errors.Is(err, context.Canceled)) {
+		err = context.DeadlineExceeded
+	}
+	return nil, err
 }
 
 func (m *Manager) prepareAttempt(paneID uint32, owner *mirrorState, state State) (config.Host, checkpoint.RemoteRef, bool) {

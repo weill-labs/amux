@@ -1,7 +1,6 @@
 package mirror
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/weill-labs/amux/internal/config"
@@ -193,14 +192,13 @@ func (m *Manager) attachAndReadWindow(localWindowID uint32, owner *windowMirrorS
 		return false, true
 	}
 
-	attachCtx, cancel := context.WithTimeout(m.ctx, m.attachTimeout)
-	defer cancel()
-
 	link := remote.NewLink(host, m.currentDialer())
-	if err := link.Connect(attachCtx); err != nil {
+	release, err := m.connectLink(link)
+	if err != nil {
 		m.recordWindowError(localWindowID, owner, err)
 		return false, false
 	}
+	defer release()
 	cols, rows := m.windowSize(localWindowID, owner)
 	if err := link.WriteMsg(&proto.Message{
 		Type:       proto.MsgTypeAttachWindow,
@@ -220,7 +218,7 @@ func (m *Manager) attachAndReadWindow(localWindowID uint32, owner *windowMirrorS
 		return true, true
 	}
 
-	err := m.readLoopWindow(localWindowID, owner, generation, link)
+	err = m.readLoopWindow(localWindowID, owner, generation, link)
 	_ = link.Close()
 	if err != nil {
 		m.recordWindowError(localWindowID, owner, err)

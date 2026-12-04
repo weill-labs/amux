@@ -863,3 +863,79 @@ func waitForMirrorState(t *testing.T, mgr *Manager, paneID uint32, want State) {
 	}
 	t.Fatalf("mirror snapshot missing, want state %s", want)
 }
+
+// ctxBoundDialer mimics remote.SSHDialer: every connection it returns is torn
+// down as soon as its dial context ends. Pane-name resolves are answered
+// inline; attach links are handed to the test, after their attach message has
+// been read, on conns.
+type ctxBoundDialer struct {
+	conns chan net.Conn
+}
+
+func (d *ctxBoundDialer) Dial(ctx context.Context, _ config.Host) (net.Conn, error) {
+	serverConn, clientConn := net.Pipe()
+	context.AfterFunc(ctx, func() { _ = clientConn.Close() })
+	go d.serve(serverConn)
+	return clientConn, nil
+}
+
+func (d *ctxBoundDialer) serve(conn net.Conn) {
+	msg, err := proto.NewReader(conn).ReadMsg()
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	if msg.Type == proto.MsgTypeListPanes {
+		_ = proto.NewWriter(conn).WriteMsg(&proto.Message{
+			Type: proto.MsgTypeLayout,
+			Layout: &proto.LayoutSnapshot{
+				Root:  proto.CellSnapshot{IsLeaf: true, PaneID: 42, Dir: -1},
+				Panes: []proto.PaneSnapshot{{ID: 42, Name: "agent"}},
+			},
+		})
+		_ = conn.Close()
+		return
+	}
+	d.conns <- conn
+}
+
+func TestManagerPaneLinkOutlivesAttachTimeout(t *testing.T) {
+	t.Parallel()
+
+	const attachTimeout = 50 * time.Millisecond
+	pane := newMirrorTestPane(t, 1)
+	dialer := &ctxBoundDialer{conns: make(chan net.Conn, 64)}
+	mgr := NewManager(Config{
+		Hosts:         map[string]config.Host{"remote": {SSH: "ignored", Session: "main", SocketPath: "/tmp/amux-test"}},
+		Dialer:        dialer,
+		RetryPolicy:   remoteRetryPolicyForTest(20),
+		AttachTimeout: attachTimeout,
+	})
+	t.Cleanup(mgr.Close)
+
+	if err := mgr.Track(pane, checkpoint.RemoteRef{Host: "remote", Session: "main", PaneName: "agent"}); err != nil {
+		t.Fatalf("Track: %v", err)
+	}
+	serverConn := <-dialer.conns
+	t.Cleanup(func() { _ = serverConn.Close() })
+
+	time.Sleep(3 * attachTimeout)
+
+	go func() { _ = proto.NewWriter(serverConn).WriteMsg(paneOutput("still-alive")) }()
+	waitForPaneScreen(t, pane, "still-alive")
+	if snap, _ := mgr.Snapshot(pane.ID); snap.State != StateConnected || snap.Generation != 1 {
+		t.Fatalf("snapshot = %+v, want connected at generation 1", snap)
+	}
+}
+
+func waitForPaneScreen(t *testing.T, pane *mux.Pane, want string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pane.ScreenContains(want) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("pane screen never contained %q", want)
+}

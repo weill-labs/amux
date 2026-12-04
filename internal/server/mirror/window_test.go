@@ -208,3 +208,44 @@ func TestManagerDetachWindowClosesLink(t *testing.T) {
 		t.Fatal("expected link to be closed after DetachWindow")
 	}
 }
+
+func TestManagerWindowLinkOutlivesAttachTimeout(t *testing.T) {
+	t.Parallel()
+
+	const attachTimeout = 50 * time.Millisecond
+	got := make(chan *proto.LayoutSnapshot, 4)
+	dialer := &ctxBoundDialer{conns: make(chan net.Conn, 64)}
+	mgr := NewManager(Config{
+		Hosts:         map[string]config.Host{"h": {SSH: "x", Session: "main", SocketPath: "/tmp/x"}},
+		Dialer:        dialer,
+		RetryPolicy:   remoteRetryPolicyForTest(2),
+		AttachTimeout: attachTimeout,
+		OnWindowLayout: func(_ uint32, _ WindowRef, layout *proto.LayoutSnapshot) {
+			got <- layout
+		},
+	})
+	t.Cleanup(mgr.Close)
+
+	if err := mgr.TrackWindow(7, WindowRef{Host: "h", Session: "main", WindowName: "amux"}, 80, 24); err != nil {
+		t.Fatalf("TrackWindow: %v", err)
+	}
+	serverConn := <-dialer.conns
+	t.Cleanup(func() { _ = serverConn.Close() })
+
+	time.Sleep(3 * attachTimeout)
+
+	go func() {
+		_ = proto.NewWriter(serverConn).WriteMsg(&proto.Message{
+			Type:   proto.MsgTypeLayout,
+			Layout: &proto.LayoutSnapshot{Windows: []proto.WindowSnapshot{{ID: 1, Name: "amux"}}},
+		})
+	}()
+	select {
+	case <-got:
+	case <-time.After(2 * time.Second):
+		t.Fatal("OnWindowLayout was not called after the attach timeout elapsed")
+	}
+	if snap, _ := mgr.WindowSnapshot(7); snap.State != StateConnected || snap.Generation != 1 {
+		t.Fatalf("snapshot = %+v, want connected at generation 1", snap)
+	}
+}
