@@ -994,3 +994,68 @@ func TestSwapPaneForwardWithLeadOperatesWithinLogicalRoot(t *testing.T) {
 		t.Fatalf("logical child 1 pane = %v, want %v", got, p2)
 	}
 }
+
+func TestSetLeadKeepsLayoutInsideNarrowWindow(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		width     int
+		columns   int
+		lead      uint32
+		wantLeadW int
+	}{
+		// The remaining four columns need 11 cells, leaving 18 for the lead
+		// even though the usual floor is 20.
+		{name: "floor capped by remaining columns", width: 30, columns: 5, lead: 1, wantLeadW: 18},
+		{name: "last column becomes lead", width: 30, columns: 5, lead: 5, wantLeadW: 18},
+		{name: "lead squeezed to minimum", width: 14, columns: 5, lead: 3, wantLeadW: 2},
+		{name: "wide window keeps the floor", width: 80, columns: 5, lead: 1, wantLeadW: 20},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			w := NewWindow(fakePaneID(1), 200, 10)
+			for id := uint32(2); id <= uint32(tt.columns); id++ {
+				mustSplitRootPane(t, w, SplitVertical, fakePaneID(id))
+			}
+			w.Resize(tt.width, 10)
+
+			if err := w.SetLead(tt.lead); err != nil {
+				t.Fatalf("SetLead: %v", err)
+			}
+
+			if !w.hasAnchoredLead() {
+				t.Fatal("expected anchored lead root shape")
+			}
+			if got := w.Root.Children[0].W; got != tt.wantLeadW {
+				t.Errorf("lead width = %d, want %d", got, tt.wantLeadW)
+			}
+			assertGeometryInvariant(t, w, nil)
+		})
+	}
+}
+
+func TestSetLeadFailsWithoutMutatingWhenNoRoomForLeadColumn(t *testing.T) {
+	t.Parallel()
+
+	// pane-1 sits above a [pane-2 | pane-3] row that already needs the full
+	// window width, so there is no column left over for a lead pane.
+	w := NewWindow(fakePaneID(1), 2*PaneMinSize+1, 10)
+	mustSplitRootPane(t, w, SplitHorizontal, fakePaneID(2))
+	mustSplitPane(t, w, 2, SplitVertical, fakePaneID(3))
+	before := layoutSignature(w)
+
+	if err := w.SetLead(1); err == nil {
+		t.Fatal("SetLead() error = nil, want not-enough-space error")
+	}
+	if got := layoutSignature(w); got != before {
+		t.Fatalf("layout changed after failed SetLead:\n got: %s\nwant: %s", got, before)
+	}
+	if w.LeadPaneID != 0 {
+		t.Fatalf("LeadPaneID = %d, want 0", w.LeadPaneID)
+	}
+	assertGeometryInvariant(t, w, nil)
+}

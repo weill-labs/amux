@@ -37,6 +37,7 @@ func (w *Window) SetLead(paneID uint32) error {
 	}
 
 	// Clear any existing lead before restructuring.
+	prevLeadPaneID := w.LeadPaneID
 	w.LeadPaneID = 0
 
 	// Fast path: already in the anchored lead slot.
@@ -46,6 +47,15 @@ func (w *Window) SetLead(paneID uint32) error {
 		w.Root.Children[0].Pane.ID == paneID {
 		w.LeadPaneID = paneID
 		return nil
+	}
+
+	// The lead column can only take what the rest of the layout can give up.
+	// Check that before extracting the pane so a window with no room is left
+	// untouched.
+	maxLeadW := w.Width - 1 - w.minWidthWithoutPane(paneID)
+	if maxLeadW < PaneMinSize {
+		w.LeadPaneID = prevLeadPaneID
+		return fmt.Errorf("not enough space for lead pane (%d < %d)", maxLeadW, PaneMinSize)
 	}
 
 	// Save the pane's current width for sizing the lead column.
@@ -66,15 +76,13 @@ func (w *Window) SetLead(paneID uint32) error {
 	// Redistribute space in the remaining tree.
 	w.Root.ResizeAll(w.Width, w.Height)
 
-	// Clamp lead width to [20%, 80%] of window.
+	// Clamp lead width to [20%, 80%] of window, then cap it so the remaining
+	// tree keeps its minimum width. Without the cap the 20-column floor makes
+	// ResizeSubtree push the right side past the window edge in narrow windows.
 	minW := max(20, w.Width/5)
 	maxW := w.Width * 4 / 5
-	leadW := max(min(savedW, maxW), minW)
+	leadW := min(max(min(savedW, maxW), minW), maxLeadW)
 	rightW := w.Width - leadW - 1 // -1 for separator
-	if rightW < 1 {
-		rightW = 1
-		leadW = w.Width - 1 - rightW
-	}
 
 	// Create the lead leaf.
 	leadLeaf := NewLeaf(cell.Pane, 0, 0, leadW, w.Height)
@@ -97,6 +105,16 @@ func (w *Window) SetLead(paneID uint32) error {
 
 	w.LeadPaneID = paneID
 	return nil
+}
+
+// minWidthWithoutPane returns the minimum width the layout needs once paneID
+// has been extracted, without modifying the live tree.
+func (w *Window) minWidthWithoutPane(paneID uint32) int {
+	sim, _ := w.layoutRehearsal()
+	if result := sim.Root.FindPane(paneID).Close(); result != nil && result.Parent == nil {
+		sim.Root = result
+	}
+	return sim.Root.minSubtreeSize(SplitVertical)
 }
 
 // UnsetLead removes the lead pane designation. The layout stays as-is.
