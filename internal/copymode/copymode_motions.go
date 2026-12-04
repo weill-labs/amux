@@ -282,6 +282,9 @@ func (cm *CopyMode) scrollToMatch() {
 	firstVisible := cm.TotalLines() - cm.height - cm.oy
 	cm.cy = clamp(m.LineIdx-firstVisible, 0, cm.height-1)
 	cm.cx = m.Col
+	// A search jump is a cursor motion: extend an active selection to the
+	// match like every other motion does. No-op when nothing is selected.
+	cm.updateSelection()
 }
 
 func (cm *CopyMode) repeatMotion(count int, move func() bool) Action {

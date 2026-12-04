@@ -2018,3 +2018,56 @@ func TestSelectedTextMultiLineSelectionUsesRuneColumns(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchJumpExtendsActiveSelection(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		cx, cy int
+		keys   string
+		want   string
+	}{
+		{name: "search prompt enter", keys: " /foo\r", want: "start here\nmid f"},
+		{name: "backward search prompt enter", cy: 2, cx: 3, keys: " ?mid\r", want: "mid foo\ntail"},
+		{name: "n jumps to next match", keys: " /foo\rn", want: "start here\nmid foo\ntail f"},
+		{name: "N jumps to previous match", keys: " /foo\rN", want: "start here\nmid foo\ntail f"},
+		{name: "star searches word after cursor", cy: 1, cx: 3, keys: " *", want: " f"},
+		{name: "hash searches word after cursor", cy: 1, cx: 3, keys: " #", want: " foo\ntail f"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			emu := newFakeEmulator(20, 3)
+			emu.screen = []string{"start here", "mid foo", "tail foo"}
+			cm := New(emu, 20, 3, 0)
+			cm.cx, cm.cy = tt.cx, tt.cy
+
+			cm.HandleInput([]byte(tt.keys))
+
+			if got := cm.SelectedText(); got != tt.want {
+				t.Errorf("SelectedText() after %q = %q, want %q", tt.keys, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSearchJumpWithoutSelectionDoesNotStartOne(t *testing.T) {
+	t.Parallel()
+
+	emu := newFakeEmulator(20, 3)
+	emu.screen = []string{"start here", "mid foo", "tail foo"}
+	cm := New(emu, 20, 3, 0)
+	cm.cx, cm.cy = 0, 0
+
+	cm.HandleInput([]byte("/foo\rn"))
+
+	if cm.selecting {
+		t.Fatal("search jump started a selection")
+	}
+	if cx, cy := cm.CursorPos(); cx != 5 || cy != 2 {
+		t.Fatalf("cursor = (%d,%d), want (5,2)", cx, cy)
+	}
+}
