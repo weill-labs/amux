@@ -114,9 +114,7 @@ check_visible_capture() {
   local clients output rc
   clients=$(list_clients)
   rc=0
-  if ! output=$("$AMUX_BIN" -s "$SESSION" capture "$PANE" 2>&1); then
-    rc=$?
-  fi
+  output=$("$AMUX_BIN" -s "$SESSION" capture "$PANE" 2>&1) || rc=$?
   printf '%s\n' "$output"
   if [ "$rc" -ne 0 ] && ! printf '%s\n' "$clients" | grep -q '^No clients attached\.$'; then
     warn "plain capture failed even though a client is still attached"

@@ -103,8 +103,8 @@ trap cleanup_generated_outputs EXIT
 if [[ "$RUN_COVERAGE" == true ]]; then
   echo "Running merged coverage before diff coverage check..."
   coverage_rc=0
-  if ! bash scripts/coverage.sh --keep-files; then
-    coverage_rc=$?
+  bash scripts/coverage.sh --keep-files || coverage_rc=$?
+  if [[ "$coverage_rc" -ne 0 ]]; then
     if [[ ! -f "$PROFILE" ]]; then
       echo "coverage generation failed and did not produce $PROFILE" >&2
       exit "$coverage_rc"
