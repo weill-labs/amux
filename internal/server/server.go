@@ -967,25 +967,25 @@ func (s *Server) handleAttachPane(cc *clientConn, msg *Message) {
 		cc.Close()
 		return
 	}
+	bootstrapped := false
+	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
 	if len(res.snapshot.styledHistory) > 0 {
 		messages, err := chunkPaneHistoryMessages(res.snapshot.paneID, res.snapshot.styledHistory, paneHistoryChunkThreshold, false)
 		if err != nil {
 			cc.sendProtocolError(err.Error())
-			cc.Close()
 			return
 		}
 		for _, historyMsg := range messages {
 			if err := cc.Send(historyMsg); err != nil {
-				cc.Close()
 				return
 			}
 		}
 	}
 	if err := cc.Send(&Message{Type: MsgTypePaneOutput, PaneID: res.snapshot.paneID, PaneData: res.snapshot.screen}); err != nil {
-		cc.Close()
 		return
 	}
 	cc.finishBootstrap(map[uint32]uint64{res.snapshot.paneID: res.snapshot.outputSeq})
+	bootstrapped = true
 	cc.readLoop(s, sess)
 }
 
@@ -1010,11 +1010,13 @@ func (s *Server) handleAttachWindow(cc *clientConn, msg *Message) {
 		cc.Close()
 		return
 	}
+	bootstrapped := false
+	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
 	if err := cc.Send(&Message{Type: MsgTypeLayout, Layout: res.layout}); err != nil {
-		cc.Close()
 		return
 	}
 	cc.finishBootstrap(nil)
+	bootstrapped = true
 	cc.readLoop(s, sess)
 }
 
@@ -1052,9 +1054,10 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 		cc.Close()
 		return
 	}
+	bootstrapped := false
+	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
 
 	if err := cc.Send(&Message{Type: MsgTypeLayout, Layout: res.snap}); err != nil {
-		cc.Close()
 		return
 	}
 	bootstrapSeqs := make(map[uint32]uint64, len(res.paneSnapshots))
@@ -1062,18 +1065,15 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 		if len(ps.styledHistory) > 0 {
 			messages, err := chunkPaneHistoryMessagesWithCache(ps.paneID, ps.styledHistory, paneHistoryChunkThreshold, cc.capabilities.BinaryPaneHistory, ps.historyCache, ps.historyVersion)
 			if err != nil {
-				cc.Close()
 				return
 			}
 			for _, historyMsg := range messages {
 				if err := cc.Send(historyMsg); err != nil {
-					cc.Close()
 					return
 				}
 			}
 		}
 		if err := cc.Send(&Message{Type: MsgTypePaneOutput, PaneID: ps.paneID, PaneData: ps.screen}); err != nil {
-			cc.Close()
 			return
 		}
 		bootstrapSeqs[ps.paneID] = ps.outputSeq
@@ -1087,7 +1087,21 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 		sess.broadcastLayout()
 	}
 
+	bootstrapped = true
 	cc.readLoop(s, sess)
+}
+
+// abortAttachBootstrap unregisters and closes a client whose attach was
+// registered with the session but whose bootstrap replay did not complete.
+// Without the detach the dead connection stays in the client list: it keeps
+// counting toward size negotiation and exit-unattached, and is offered to
+// capture forwarding. Once bootstrapped, readLoop owns the detach.
+func abortAttachBootstrap(sess *Session, cc *clientConn, bootstrapped bool) {
+	if bootstrapped {
+		return
+	}
+	sess.enqueueDetachClient(cc, DisconnectReasonSocketError)
+	cc.Close()
 }
 
 func (s *Server) handleOneShot(cc *clientConn, msg *Message) {
