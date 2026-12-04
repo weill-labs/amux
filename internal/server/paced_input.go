@@ -136,6 +136,19 @@ func (q *pacedInputQueue) close() {
 	})
 }
 
+// isClosed reports whether the queue has stopped accepting input, either
+// because it was closed or because a write failed.
+func (q *pacedInputQueue) isClosed() bool {
+	select {
+	case <-q.stop:
+		return true
+	case <-q.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (q *pacedInputQueue) loop() {
 	defer close(q.done)
 
@@ -154,6 +167,11 @@ func (q *pacedInputQueue) loop() {
 			}
 
 			err := q.writeBatch(req)
+			if err != nil {
+				// Close before replying so a caller that saw the error also
+				// sees the queue as closed and can replace it.
+				q.close()
+			}
 			if req.reply != nil {
 				req.reply <- err
 			}
@@ -165,7 +183,6 @@ func (q *pacedInputQueue) loop() {
 						"error", err,
 					)
 				}
-				q.close()
 				return
 			}
 		}

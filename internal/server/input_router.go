@@ -120,15 +120,29 @@ func (r *inputRouter) livePaneQueue(sess *Session, pane *mux.Pane) (*paneInputQu
 }
 
 func (r *inputRouter) paneQueueLocked(sess *Session, pane *mux.Pane) *paneInputQueue {
-	if queue := r.paneQueues[pane.ID]; queue != nil {
-		queue.setPane(pane)
-		return queue
-	}
 	paneID := pane.ID
 	paneName := pane.Meta.Name
+	if queue := r.paneQueues[pane.ID]; queue != nil {
+		if !queue.queue.isClosed() {
+			queue.setPane(pane)
+			return queue
+		}
+		// A paced queue closes itself after a failed write. Left in place it
+		// would reject every later keystroke with errPacedInputClosed, which
+		// live input treats as a routine drop, so the pane would go silently
+		// deaf. Start over with a fresh queue instead.
+		delete(r.paneQueues, pane.ID)
+		if sess.logger != nil {
+			sess.logger.Warn("replacing closed pane input queue",
+				"event", "paced_input",
+				"pane_id", paneID,
+				"pane_name", paneName,
+			)
+		}
+	}
 	queue := &paneInputQueue{}
 	queue.setPane(pane)
-	queue.queue = newPacedInputQueue("pane "+paneName, nil, func(_ uint32, data []byte) error {
+	queue.queue = newPacedInputQueue("pane "+paneName, sess.logger, func(_ uint32, data []byte) error {
 		return queue.write(sess, paneID, paneName, data)
 	})
 	r.paneQueues[pane.ID] = queue
