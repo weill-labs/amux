@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/server"
@@ -65,6 +66,27 @@ func ResolveSessionName(explicit string, explicitSet bool) string {
 		return envSession
 	}
 	return DefaultSessionName
+}
+
+// ValidateSessionName rejects names that would escape the per-user socket
+// directory or be mistaken for a flag. The session name is joined into the
+// socket, lock, and log paths, and the server removes the socket path on
+// startup, so it must stay a single plain path component.
+func ValidateSessionName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("invalid session name: must not be empty")
+	case strings.HasPrefix(name, "."), strings.HasPrefix(name, "-"):
+		return fmt.Errorf("invalid session name %q: must not start with %q", name, name[:1])
+	case strings.Contains(name, ".."):
+		return fmt.Errorf("invalid session name %q: must not contain %q", name, "..")
+	}
+	for _, r := range name {
+		if r == '/' || r == '\\' || unicode.IsControl(r) {
+			return fmt.Errorf("invalid session name %q: must not contain path separators or control characters", name)
+		}
+	}
+	return nil
 }
 
 func ResolveInvocationSession(args []string) (string, []string) {

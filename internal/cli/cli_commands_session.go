@@ -27,17 +27,17 @@ func sessionCLICommands() map[string]commandHandler {
 			return 0
 		},
 		"_server": func(inv invocation, args []string) int {
-			name := inv.sessionName
-			if len(args) > 0 {
-				name = args[0]
+			name, ok := inv.sessionNameArg(args)
+			if !ok {
+				return 1
 			}
 			inv.runtime.RunServer(name, false)
 			return 0
 		},
 		"new": func(inv invocation, args []string) int {
-			name := inv.sessionName
-			if len(args) > 0 {
-				name = args[0]
+			name, ok := inv.sessionNameArg(args)
+			if !ok {
+				return 1
 			}
 			inv.runtime.CheckNesting(name)
 			if err := inv.runtime.AttachSession(name); err != nil {
@@ -51,4 +51,18 @@ func sessionCLICommands() map[string]commandHandler {
 			return 0
 		},
 	}
+}
+
+// sessionNameArg returns the optional positional session name, falling back to
+// the invocation's session. It reports false after printing an error when the
+// positional name is invalid.
+func (inv invocation) sessionNameArg(args []string) (string, bool) {
+	if len(args) == 0 {
+		return inv.sessionName, true
+	}
+	if err := ValidateSessionName(args[0]); err != nil {
+		fmt.Fprintf(inv.runtime.Stderr, "amux: %v\n", err)
+		return "", false
+	}
+	return args[0], true
 }

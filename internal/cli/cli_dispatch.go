@@ -69,6 +69,10 @@ func addCLICommands(dst, src map[string]commandHandler) {
 
 func runCLI(runtime Runtime, rawArgs []string) int {
 	sessionName, args := ResolveInvocationSession(rawArgs)
+	if err := ValidateSessionName(sessionName); err != nil {
+		fmt.Fprintf(runtime.Stderr, "amux: %v\n", err)
+		return 1
+	}
 	invocation := invocation{runtime: runtime, sessionName: sessionName}
 
 	if os.Getenv("AMUX_CHECKPOINT") != "" {
