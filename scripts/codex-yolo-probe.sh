@@ -131,8 +131,8 @@ check_visible_capture
 
 step "Launch codex --yolo and confirm the pane becomes busy"
 run "$AMUX_BIN" -s "$SESSION" send-keys "$PANE" "codex --yolo" Enter
-if ! run "$AMUX_BIN" -s "$SESSION" wait-busy "$PANE" --timeout 5s; then
-  warn "wait-busy timed out after launching codex --yolo"
+if ! run "$AMUX_BIN" -s "$SESSION" wait busy "$PANE" --timeout 5s; then
+  warn "wait busy timed out after launching codex --yolo"
   suspicious=1
 fi
 ensure_client_attached
@@ -144,13 +144,13 @@ run "$AMUX_BIN" -s "$SESSION" send-keys "$PANE" "/help" Enter
 sleep 2
 capture_state
 
-step "Send Ctrl-C, then compare wait-idle against the JSON exited state"
+step "Send Ctrl-C, then compare wait idle against the JSON exited state"
 run "$AMUX_BIN" -s "$SESSION" send-keys "$PANE" C-c
 sleep 1
-if run "$AMUX_BIN" -s "$SESSION" wait-idle "$PANE" --timeout 3s; then
+if run "$AMUX_BIN" -s "$SESSION" wait idle "$PANE" --timeout 3s; then
   capture_state
   if pane_has_foreground_job; then
-    warn "wait-idle returned but the pane still reports an active foreground process"
+    warn "wait idle returned but the pane still reports an active foreground process"
     suspicious=1
   fi
 else
@@ -159,13 +159,13 @@ else
     note "Codex is still running after the first Ctrl-C; retrying once"
     run "$AMUX_BIN" -s "$SESSION" send-keys "$PANE" C-c
     sleep 1
-    if ! run "$AMUX_BIN" -s "$SESSION" wait-idle "$PANE" --timeout 3s; then
-      warn "wait-idle timed out after the second Ctrl-C"
+    if ! run "$AMUX_BIN" -s "$SESSION" wait idle "$PANE" --timeout 3s; then
+      warn "wait idle timed out after the second Ctrl-C"
       suspicious=1
     fi
     capture_state
   else
-    warn "wait-idle timed out after Ctrl-C even though the pane no longer reports a foreground process"
+    warn "wait idle timed out after Ctrl-C even though the pane no longer reports a foreground process"
     suspicious=1
   fi
 fi

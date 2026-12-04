@@ -101,14 +101,14 @@ if (( ${#issue_ids[@]} > 0 )); then
     tracked_issues_json="$(printf '%s\n' "${issue_entries[@]}" | jq -cs '.')"
 fi
 
-args=("set-kv" "$pane")
+args=("meta" "set" "$pane")
 if (( ${#pr_numbers[@]} > 0 )); then
     args+=("tracked_prs=$tracked_prs_json")
 fi
 if (( ${#issue_ids[@]} > 0 )); then
     args+=("tracked_issues=$tracked_issues_json")
 fi
-if (( ${#args[@]} == 2 )); then
+if (( ${#args[@]} == 3 )); then
     exit 0
 fi
 

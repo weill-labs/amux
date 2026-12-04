@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestSyncPaneMetaScriptRefreshesTrackedRefsViaSetKV(t *testing.T) {
+func TestSyncPaneMetaScriptRefreshesTrackedRefsViaMetaSet(t *testing.T) {
 	t.Parallel()
 
 	tempDir := t.TempDir()
@@ -72,7 +72,7 @@ printf '2026-03-28T12:34:56Z\n'
 		t.Fatalf("read fake amux log: %v", err)
 	}
 	log := strings.TrimSpace(string(got))
-	for _, want := range []string{"set-kv 7", `tracked_prs=[{"number":422,"status":"completed","checked_at":"2026-03-28T12:34:56Z"}]`, `tracked_issues=[{"id":"LAB-445","status":"completed","checked_at":"2026-03-28T12:34:56Z"}]`} {
+	for _, want := range []string{"meta set 7", `tracked_prs=[{"number":422,"status":"completed","checked_at":"2026-03-28T12:34:56Z"}]`, `tracked_issues=[{"id":"LAB-445","status":"completed","checked_at":"2026-03-28T12:34:56Z"}]`} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("amux log missing %q:\n%s", want, log)
 		}
