@@ -9,7 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/weill-labs/amux/internal/mailbox"
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -74,8 +73,6 @@ type ServerCheckpoint struct {
 	SessionLockFd int
 	Layout        proto.LayoutSnapshot
 	Panes         []PaneCheckpoint
-	Mailbox       *mailbox.Snapshot
-	MailboxSeq    uint64
 	// WindowMirrors maps local window ID -> mirrored remote window, so window
 	// layout subscriptions resume after reload.
 	WindowMirrors map[uint32]RemoteWindowRef

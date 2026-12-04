@@ -81,8 +81,6 @@ func (s *Session) buildWatchdogRecoveryCheckpoint() (*checkpoint.ServerCheckpoin
 		WindowCounter: s.windowCounter.Load(),
 		Generation:    s.generation.Load(),
 		Layout:        *snap,
-		Mailbox:       mailboxCheckpointSnapshot(s.mailbox),
-		MailboxSeq:    s.mailboxEventSeq,
 	}
 
 	cp.Panes = make([]checkpoint.PaneCheckpoint, len(s.Panes))
@@ -302,8 +300,6 @@ func crashCheckpointFromReloadCheckpoint(cp *checkpoint.ServerCheckpoint) *check
 		WindowCounter: cp.WindowCounter,
 		Generation:    cp.Generation,
 		Layout:        cp.Layout,
-		Mailbox:       cp.Mailbox,
-		MailboxSeq:    cp.MailboxSeq,
 		Timestamp:     time.Now(),
 		PaneStates:    make([]checkpoint.CrashPaneState, len(cp.Panes)),
 	}

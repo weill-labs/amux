@@ -7,10 +7,6 @@
           {
             "type": "command",
             "command": ".claude/hooks/session-start.sh"
-          },
-          {
-            "type": "command",
-            "command": ".claude/hooks/mailbox-wake-opt-in.sh"
           }
         ]
       }
@@ -19,16 +15,6 @@
       {
         "matcher": "",
         "hooks": [
-          {
-            "type": "command",
-            "command": ".claude/hooks/mailbox-drain.sh"
-          },
-          {
-            "type": "command",
-            "command": ".claude/hooks/mailbox-rewake.sh",
-            "asyncRewake": true,
-            "timeout": 86400
-          },
           {
             "type": "command",
             "command": ".claude/hooks/stop-checks.sh"

@@ -299,7 +299,7 @@ func TestResolveCanonicalSessionCommand(t *testing.T) {
 			name:        "wait needs a kind",
 			args:        []string{"wait"},
 			wantHandled: true,
-			wantErrText: "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui|msg> ...",
+			wantErrText: "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ...",
 		},
 		{
 			name:        "rename needs pane and new name",
@@ -663,7 +663,7 @@ func TestMaybePrintCommandHelp(t *testing.T) {
 			name:        "wait long help reflects idle rename",
 			args:        []string{"wait", "--help"},
 			wantHandled: true,
-			wantStdout:  "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui|msg> ...\n",
+			wantStdout:  "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ...\n",
 		},
 		{
 			name:        "last-window help",

@@ -17,7 +17,6 @@ type capturePaneTarget struct {
 	active      bool
 	zoomed      bool
 	lead        bool
-	mailbox     *proto.CaptureMailbox
 	mirror      *proto.CaptureMirror
 }
 
@@ -41,7 +40,6 @@ func (s *Session) resolveCapturePaneTargetForActor(actorPaneID uint32, ref strin
 			active:      activeWindow != nil && activeWindow.ActivePane != nil && activeWindow.ActivePane.ID == pane.ID,
 			zoomed:      activeWindow != nil && activeWindow.ZoomedPaneID == pane.ID,
 			lead:        activeWindow != nil && activeWindow.LeadPaneID == pane.ID,
-			mailbox:     s.mailboxCaptureSummary(pane.ID),
 			mirror:      s.captureMirrorForPane(pane.ID),
 		}, nil
 	})
@@ -97,7 +95,6 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 		KV:            mux.CloneMetaKV(mux.NormalizedMetaKV(target.pane.Meta)),
 		TrackedPRs:    target.pane.Meta.TrackedPRs,
 		TrackedIssues: target.pane.Meta.TrackedIssues,
-		Mailbox:       target.mailbox,
 		Mirror:        target.mirror,
 		Cursor:        cursor,
 		Terminal:      caputil.TerminalFromState(textSnap.Terminal),

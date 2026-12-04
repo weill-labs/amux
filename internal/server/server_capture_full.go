@@ -92,7 +92,6 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 			KV:            pane.info.KV,
 			TrackedPRs:    pane.info.TrackedPRs,
 			TrackedIssues: pane.info.TrackedIssues,
-			Mailbox:       pane.info.Mailbox,
 			Mirror:        pane.mirror,
 			Cursor: caputil.CursorFromState(
 				pane.render.CursorCol,
@@ -177,17 +176,11 @@ func (p *serverPaneData) Issue() string {
 	}
 	return p.pane.info.KV["issue"]
 }
-func (p *serverPaneData) Host() string  { return p.pane.info.Host }
-func (p *serverPaneData) Task() string  { return p.pane.info.Task }
-func (p *serverPaneData) Color() string { return p.pane.info.Color }
-func (p *serverPaneData) Idle() bool    { return p.pane.info.Idle }
-func (p *serverPaneData) IsLead() bool  { return p.pane.info.Lead }
-func (p *serverPaneData) MailboxUnreadCount() int {
-	if p.pane.info.Mailbox == nil {
-		return 0
-	}
-	return p.pane.info.Mailbox.Unread
-}
+func (p *serverPaneData) Host() string           { return p.pane.info.Host }
+func (p *serverPaneData) Task() string           { return p.pane.info.Task }
+func (p *serverPaneData) Color() string          { return p.pane.info.Color }
+func (p *serverPaneData) Idle() bool             { return p.pane.info.Idle }
+func (p *serverPaneData) IsLead() bool           { return p.pane.info.Lead }
 func (p *serverPaneData) InCopyMode() bool       { return false }
 func (p *serverPaneData) CopyModeSearch() string { return "" }
 
@@ -206,7 +199,6 @@ func (s *Session) captureFullSessionSnapshot() (serverFullSessionCapture, error)
 			}
 		}
 		windowSnap := w.SnapshotWindow(windowIndex)
-		s.applyMailboxSummariesToPaneSnapshots(windowSnap.Panes)
 		idleSnap := s.snapshotIdleState()
 		paneInfo := make(map[uint32]proto.PaneSnapshot, len(windowSnap.Panes))
 		for _, pane := range windowSnap.Panes {

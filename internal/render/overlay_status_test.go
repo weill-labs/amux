@@ -32,7 +32,6 @@ type statusPaneData struct {
 	remotePane    string
 	reconnectIn   int
 	mirrorLastErr string
-	mailboxUnread int
 }
 
 func (p *statusPaneData) RenderScreen(bool) string { return p.screen }
@@ -54,7 +53,6 @@ func (p *statusPaneData) Idle() bool                          { return p.idle }
 func (p *statusPaneData) IsLead() bool                        { return p.lead }
 func (p *statusPaneData) InCopyMode() bool                    { return p.copyMode }
 func (p *statusPaneData) CopyModeSearch() string              { return p.copySearch }
-func (p *statusPaneData) MailboxUnreadCount() int             { return p.mailboxUnread }
 func (p *statusPaneData) HasCursorBlock() bool                { return false }
 func (p *statusPaneData) CopyModeOverlay() *proto.ViewportOverlay {
 	return nil
@@ -829,84 +827,6 @@ func TestBuildPowerlineStatusCellsUsesSeparatorColorTransitions(t *testing.T) {
 	assertCellColors(t, separators[0], config.AccentColor(0), config.Surface1Hex)
 	assertCellColors(t, separators[1], config.Surface1Hex, config.GreenHex)
 	assertCellColors(t, separators[2], config.GreenHex, config.Surface1Hex)
-}
-
-func TestBuildStatusCellsUnreadBadgeUsesYellow(t *testing.T) {
-	t.Parallel()
-
-	cell := mux.NewLeaf(&mux.Pane{ID: 1}, 0, 0, 40, 4)
-	grid := NewScreenGrid(40, 4)
-	buildStatusCells(grid, cell, true, &statusPaneData{
-		id:            1,
-		name:          "pane-1",
-		color:         config.TextColorHex,
-		mailboxUnread: 3,
-	})
-
-	start := findRowLabel(grid, 0, cell.W, "msg:3")
-	if start < 0 {
-		t.Fatalf("status row %q missing unread badge", gridRowText(grid, 0, cell.W))
-	}
-	for offset := 0; offset < len("msg:3"); offset++ {
-		assertCellColors(t, grid.Get(start+offset, 0), config.YellowHex, config.Surface0Hex)
-	}
-}
-
-func TestPaneStatusUnreadBadgeEdges(t *testing.T) {
-	t.Parallel()
-
-	if got := paneStatusMailboxBadgeText(0); got != "" {
-		t.Fatalf("zero unread badge = %q, want empty", got)
-	}
-	if got := paneStatusMailboxBadgeText(10); got != "msg:9+" {
-		t.Fatalf("capped unread badge = %q, want msg:9+", got)
-	}
-	if got := paneStatusMailboxUnreadCount(&statusPaneData{mailboxUnread: -1}); got != 0 {
-		t.Fatalf("negative unread count = %d, want 0", got)
-	}
-
-	cell := mux.NewLeaf(&mux.Pane{ID: 1}, 0, 0, 12, 4)
-	grid := NewScreenGrid(12, 4)
-	buildStatusCells(grid, cell, true, &statusPaneData{
-		id:            1,
-		name:          "pane-1",
-		color:         config.TextColorHex,
-		mailboxUnread: 4,
-	})
-	row := gridRowText(grid, 0, cell.W)
-	if strings.Contains(row, "msg:") {
-		t.Fatalf("narrow status row %q should hide unread badge", row)
-	}
-	if !strings.Contains(row, "[pane-1]") {
-		t.Fatalf("narrow status row %q should keep pane identity", row)
-	}
-}
-
-func TestRenderPaneStatusUnreadBadgeDoesNotOverlapMetadata(t *testing.T) {
-	t.Parallel()
-
-	cell := mux.NewLeaf(&mux.Pane{ID: 1}, 0, 0, 64, 4)
-	buf := strings.Builder{}
-	renderPaneStatus(&buf, cell, true, &statusPaneData{
-		id:            1,
-		name:          "pane-1",
-		color:         config.TextColorHex,
-		mailboxUnread: 3,
-		trackedPRs: []proto.TrackedPR{
-			{Number: 42},
-		},
-		trackedIssues: []proto.TrackedIssue{
-			{ID: "LAB-1993"},
-		},
-		host: "gpu",
-		task: "build",
-	})
-
-	line := strings.TrimRight(MaterializeGrid(buf.String(), cell.W, 1), " ")
-	want := "● [pane-1] msg:3 #42, LAB-1993 @gpu build"
-	if line != want {
-		t.Fatalf("status line = %q, want %q", line, want)
-	}
 }
 
 func TestRenderPaneStatusPowerlineFullANSI(t *testing.T) {

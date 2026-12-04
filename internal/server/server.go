@@ -17,7 +17,6 @@ import (
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/debugowner"
-	"github.com/weill-labs/amux/internal/mailbox"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/remote"
@@ -72,10 +71,6 @@ type Session struct {
 	// Latest emitted pane terminal metadata snapshot, used to suppress
 	// duplicate terminal events.
 	terminalEventState map[uint32]paneTerminalEventState
-
-	// Mailbox is server-owned and mutated only on the session event loop.
-	mailbox         *mailbox.Store
-	mailboxEventSeq uint64
 
 	undo *UndoManager
 
@@ -302,21 +297,18 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 			WindowCounter: s.windowCounter.Load(),
 			Generation:    s.generation.Load(),
 			Layout:        *layout,
-			MailboxSeq:    s.mailboxEventSeq,
 			Timestamp:     time.Now(),
 		}
 
 		return crashCheckpointWork{
-			cp:      cp,
-			panes:   s.collectCheckpointPaneWork(),
-			mailbox: mailboxCheckpointSnapshotSource(s.mailbox),
+			cp:    cp,
+			panes: s.collectCheckpointPaneWork(),
 		}, nil
 	})
 	if err != nil || snap.cp == nil {
 		return nil
 	}
 
-	snap.cp.Mailbox = materializeMailboxCheckpointSnapshot(snap.mailbox)
 	paneSnapshots, err := snapshotPaneHistoryScreensContext(ctx, checkpointPaneRefs(snap.panes), snapshotFn)
 	if err != nil {
 		return nil
@@ -519,7 +511,6 @@ func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConf
 		paneLog:            newPaneLog(defaultPaneLogSize),
 	}
 	sess.idle = NewIdleTracker(sess.clock)
-	sess.mailbox = mailbox.NewStore(mailbox.Options{Now: func() time.Time { return sess.clock().Now() }})
 	sess.terminalEventState = make(map[uint32]paneTerminalEventState)
 	sess.waiters = newWaiterManager()
 	sess.capture = newCaptureForwarder()
@@ -613,11 +604,6 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 	sess.counter.Store(cp.Counter)
 	sess.windowCounter.Store(cp.WindowCounter)
 	sess.generation.Store(cp.Generation)
-	if err := sess.restoreMailbox(cp.Mailbox, cp.MailboxSeq); err != nil {
-		listener.Close()
-		closeSessionLock(sessionLock)
-		return nil, fmt.Errorf("restoring mailbox: %w", err)
-	}
 
 	s := &Server{
 		listener:     listener,

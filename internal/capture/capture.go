@@ -153,7 +153,6 @@ type PaneInput struct {
 	KV            map[string]string
 	TrackedPRs    []proto.TrackedPR
 	TrackedIssues []proto.TrackedIssue
-	Mailbox       *proto.CaptureMailbox
 	Mirror        *proto.CaptureMirror
 	Cursor        proto.CaptureCursor
 	Terminal      *proto.CaptureTerminal
@@ -261,9 +260,6 @@ func BuildPane(input PaneInput, agentStatus map[uint32]proto.PaneAgentStatus) pr
 		Terminal:  cloneTerminal(input.Terminal),
 		Content:   append([]string(nil), input.Content...),
 		History:   append([]string(nil), input.History...),
-	}
-	if input.Mailbox != nil {
-		cp.Mailbox = proto.CloneCaptureMailbox(input.Mailbox)
 	}
 	cp.Mirror = proto.CloneCaptureMirror(input.Mirror)
 	cp.ApplyAgentStatus(agentStatus)

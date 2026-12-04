@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/checkpoint"
-	"github.com/weill-labs/amux/internal/mailbox"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -12,15 +11,13 @@ import (
 type paneHistoryScreenSnapshotFunc func(*mux.Pane) ([]string, string, uint64)
 
 type reloadCheckpointWork struct {
-	cp      *checkpoint.ServerCheckpoint
-	panes   []checkpointPaneWork
-	mailbox mailbox.SnapshotSource
+	cp    *checkpoint.ServerCheckpoint
+	panes []checkpointPaneWork
 }
 
 type crashCheckpointWork struct {
-	cp      *checkpoint.CrashCheckpoint
-	panes   []checkpointPaneWork
-	mailbox mailbox.SnapshotSource
+	cp    *checkpoint.CrashCheckpoint
+	panes []checkpointPaneWork
 }
 
 type checkpointPaneWork struct {
@@ -121,19 +118,4 @@ func cloneCheckpointPaneMeta(meta mux.PaneMeta) mux.PaneMeta {
 	meta.TrackedPRs = proto.CloneTrackedPRs(meta.TrackedPRs)
 	meta.TrackedIssues = proto.CloneTrackedIssues(meta.TrackedIssues)
 	return meta
-}
-
-func mailboxCheckpointSnapshotSource(store *mailbox.Store) mailbox.SnapshotSource {
-	if store == nil || store.Len() == 0 {
-		return mailbox.SnapshotSource{}
-	}
-	return store.SnapshotSource()
-}
-
-func materializeMailboxCheckpointSnapshot(source mailbox.SnapshotSource) *mailbox.Snapshot {
-	if source.Empty() {
-		return nil
-	}
-	snapshot := source.Snapshot()
-	return &snapshot
 }
