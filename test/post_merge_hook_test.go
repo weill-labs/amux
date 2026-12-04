@@ -194,6 +194,67 @@ func TestPostMergeMainSyncScriptLeavesConflictedStashForUser(t *testing.T) {
 	}
 }
 
+func TestPostMergeMainSyncScriptFailsWhenSyncFails(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		env         []string
+		wantOutput  []string
+		wantStashed bool
+	}{
+		{
+			name:       "checkout fails with clean worktree",
+			env:        []string{"FAKE_GIT_CHECKOUT_FAIL=error: pathspec 'main' did not match"},
+			wantOutput: []string{"error: pathspec 'main' did not match"},
+		},
+		{
+			name:       "pull fails with clean worktree",
+			env:        []string{"FAKE_GIT_PULL_FAIL=fatal: Not possible to fast-forward, aborting."},
+			wantOutput: []string{"fatal: Not possible to fast-forward, aborting."},
+		},
+		{
+			name: "pull fails after auto-stash",
+			env: []string{
+				"FAKE_GIT_STATUS=?? scratch.txt",
+				"FAKE_GIT_PULL_FAIL=fatal: Not possible to fast-forward, aborting.",
+			},
+			wantOutput: []string{
+				"Restored auto-stashed benign changes after sync failed.",
+				"fatal: Not possible to fast-forward, aborting.",
+			},
+			wantStashed: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tempDir := t.TempDir()
+			gitLogPath := filepath.Join(tempDir, "git.log")
+			writeFakeGit(t, tempDir)
+
+			env := append([]string{"FAKE_GIT_LOG=" + gitLogPath}, tt.env...)
+			out, exitCode := runBashScriptWithInput(t, "scripts/post-merge-main-sync.sh", "", postMergeHookEnv(tempDir, env...))
+			if exitCode != 1 {
+				t.Fatalf("exit code = %d, want 1\n%s", exitCode, out)
+			}
+			for _, want := range tt.wantOutput {
+				if !strings.Contains(out, want) {
+					t.Fatalf("output = %q, want %q", out, want)
+				}
+			}
+			if strings.Contains(out, "pulled latest origin/main") {
+				t.Fatalf("output = %q, should not report a successful sync", out)
+			}
+			if got := strings.Contains(readTrimmedFile(t, gitLogPath), "stash pop"); got != tt.wantStashed {
+				t.Fatalf("stash pop attempted = %v, want %v", got, tt.wantStashed)
+			}
+		})
+	}
+}
+
 func TestPostMergeHookSyncsMainWithoutPaneRefresh(t *testing.T) {
 	t.Parallel()
 

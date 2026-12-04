@@ -13,15 +13,16 @@ is_ignored_tracked_path() {
 }
 
 restore_auto_stash_after_failed_sync() {
-    [[ "$stashed_benign_changes" -eq 1 ]] || return 0
-
     local sync_failure_output="$1"
     local restore_output
-    if restore_output=$(git stash pop 2>&1); then
-        echo "Restored auto-stashed benign changes after sync failed." >&2
-    else
-        echo "Sync failed and restoring auto-stashed benign changes also hit conflicts; stash entry was kept for manual recovery." >&2
-        echo "$restore_output" >&2
+
+    if [[ "$stashed_benign_changes" -eq 1 ]]; then
+        if restore_output=$(git stash pop 2>&1); then
+            echo "Restored auto-stashed benign changes after sync failed." >&2
+        else
+            echo "Sync failed and restoring auto-stashed benign changes also hit conflicts; stash entry was kept for manual recovery." >&2
+            echo "$restore_output" >&2
+        fi
     fi
 
     echo "$sync_failure_output" >&2
