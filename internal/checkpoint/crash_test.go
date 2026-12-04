@@ -302,6 +302,48 @@ func TestFindCrashCheckpointsNewestFirst(t *testing.T) {
 	}
 }
 
+func TestFindCrashCheckpointsMatchesExactSessionName(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	checkpointDir := CrashCheckpointDir()
+	if err := os.MkdirAll(checkpointDir, 0700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	files := []string{
+		"20260321-123454_work.json",
+		"20260321-123455_my_work.json",
+		"20260321-123456_team_my_work.json",
+		"notes_work.json",
+		"_work.json",
+	}
+	for _, name := range files {
+		if err := os.WriteFile(filepath.Join(checkpointDir, name), []byte("{}"), 0600); err != nil {
+			t.Fatalf("WriteFile(%q): %v", name, err)
+		}
+	}
+
+	tests := []struct {
+		session string
+		want    []string
+	}{
+		{session: "work", want: []string{"20260321-123454_work.json"}},
+		{session: "my_work", want: []string{"20260321-123455_my_work.json"}},
+		{session: "team_my_work", want: []string{"20260321-123456_team_my_work.json"}},
+		{session: "absent", want: []string{}},
+	}
+
+	// No subtests: t.Setenv above rules out t.Parallel for this test tree.
+	for _, tt := range tests {
+		got := []string{}
+		for _, path := range FindCrashCheckpoints(tt.session) {
+			got = append(got, filepath.Base(path))
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("FindCrashCheckpoints(%q) = %v, want %v", tt.session, got, tt.want)
+		}
+	}
+}
+
 func TestCrashRemoveFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)

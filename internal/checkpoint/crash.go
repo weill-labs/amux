@@ -17,6 +17,10 @@ import (
 // Older JSON checkpoints remain readable when the format change is additive.
 const CrashVersion = 2
 
+// crashTimestampLayout is the session start time prefix of crash checkpoint
+// filenames.
+const crashTimestampLayout = "20060102-150405"
+
 // CrashCheckpoint captures the full server state for crash recovery.
 // Unlike ServerCheckpoint (gob, ephemeral, includes FDs/PIDs), this is
 // JSON-encoded and persists across crashes. FDs and PIDs are omitted
@@ -66,7 +70,7 @@ func CrashCheckpointDir() string {
 func CrashCheckpointPathTimestamped(session string, startTime time.Time) string {
 	return filepath.Join(
 		CrashCheckpointDir(),
-		fmt.Sprintf("%s_%s.json", startTime.Format("20060102-150405"), session),
+		fmt.Sprintf("%s_%s.json", startTime.Format(crashTimestampLayout), session),
 	)
 }
 
@@ -140,19 +144,31 @@ func FindCrashCheckpoints(session string) []string {
 		return nil
 	}
 
-	suffix := "_" + session + ".json"
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
-		if !strings.HasSuffix(entry.Name(), suffix) {
+		if !isCrashCheckpointName(entry.Name(), session) {
 			continue
 		}
 		paths = append(paths, filepath.Join(dir, entry.Name()))
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(paths)))
 	return paths
+}
+
+// isCrashCheckpointName reports whether name is exactly
+// "<timestamp>_<session>.json". A plain suffix match is not enough: session
+// names may contain underscores, so "work" would also claim the checkpoints of
+// a session named "my_work".
+func isCrashCheckpointName(name, session string) bool {
+	stamp, ok := strings.CutSuffix(name, "_"+session+".json")
+	if !ok {
+		return false
+	}
+	_, err := time.Parse(crashTimestampLayout, stamp)
+	return err == nil
 }
 
 // RemoveCrashFile deletes the crash checkpoint file at the given path.
