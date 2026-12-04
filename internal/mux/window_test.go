@@ -2304,3 +2304,79 @@ func TestFirstPaneInSubtree(t *testing.T) {
 		t.Fatalf("firstPaneInSubtree(root) = %#v, want %#v", got, p1)
 	}
 }
+
+// newColumnsWindow builds a window whose root is a vertical split of leaf
+// columns with the given widths (pane IDs 1..n, separators included in the
+// window width).
+func newColumnsWindow(height int, widths ...int) *Window {
+	root := &LayoutCell{Dir: SplitVertical, H: height}
+	var active *Pane
+	x := 0
+	for i, width := range widths {
+		pane := fakePaneID(uint32(i + 1))
+		if active == nil {
+			active = pane
+		}
+		leaf := NewLeaf(pane, x, 0, width, height)
+		leaf.Parent = root
+		root.Children = append(root.Children, leaf)
+		x += width + 1
+	}
+	root.W = x - 1
+	return &Window{Root: root, ActivePane: active, Width: root.W, Height: height}
+}
+
+func layoutSignature(w *Window) string {
+	var parts []string
+	w.Root.Walk(func(c *LayoutCell) {
+		parts = append(parts, fmt.Sprintf("%d@(%d,%d %dx%d)", c.CellPaneID(), c.X, c.Y, c.W, c.H))
+	})
+	return strings.Join(parts, " ")
+}
+
+func TestMovePaneIntoSplitIsAtomicWhenCloseShrinksTarget(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		widths      []int
+		source      uint32
+		target      uint32
+		insertFirst bool
+	}{
+		// Closing the source re-equalizes the row to 4-wide columns, so the
+		// 5-wide target can no longer be split.
+		{name: "target shrinks below split minimum", widths: []int{5, 2, 2, 2}, source: 2, target: 1},
+		{name: "target shrinks below split minimum insert first", widths: []int{5, 2, 2, 2}, source: 3, target: 1, insertFirst: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			w := newColumnsWindow(10, tt.widths...)
+			before := layoutSignature(w)
+
+			if err := w.MovePaneIntoSplit(tt.source, tt.target, SplitVertical, tt.insertFirst); err == nil {
+				t.Fatal("MovePaneIntoSplit() error = nil, want not-enough-space error")
+			}
+			if got := layoutSignature(w); got != before {
+				t.Fatalf("layout changed after failed move:\n got: %s\nwant: %s", got, before)
+			}
+			assertGeometryInvariant(t, w, nil)
+		})
+	}
+}
+
+func TestMovePaneIntoSplitStillSucceedsWhenCloseGrowsTarget(t *testing.T) {
+	t.Parallel()
+
+	w := newColumnsWindow(10, 5, 2, 2, 2, 2, 2)
+	if err := w.MovePaneIntoSplit(2, 1, SplitHorizontal, false); err != nil {
+		t.Fatalf("MovePaneIntoSplit: %v", err)
+	}
+	if got := w.PaneCount(); got != 6 {
+		t.Fatalf("pane count = %d, want 6", got)
+	}
+	assertGeometryInvariant(t, w, nil)
+}

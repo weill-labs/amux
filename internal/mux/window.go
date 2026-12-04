@@ -305,6 +305,14 @@ func (w *Window) MovePaneIntoSplit(paneID, targetPaneID uint32, dir SplitDir, in
 	}
 
 	sourcePane := sourceCell.Pane
+	// Closing the source re-equalizes its siblings, so the target can end up
+	// too small to split even though it fits today. Rehearse the whole move on
+	// a detached copy first so a failure cannot strand the source pane outside
+	// the layout.
+	if err := w.rehearseMovePaneIntoSplit(sourcePane, targetPaneID, dir, insertFirst); err != nil {
+		return err
+	}
+
 	activePaneID := uint32(0)
 	if w.ActivePane != nil {
 		activePaneID = w.ActivePane.ID
@@ -397,9 +405,38 @@ func (w *Window) MovePaneToRootEdge(paneID uint32, dir SplitDir, insertFirst boo
 // If the closed pane was zoomed, zoom is automatically cleared.
 func (w *Window) ClosePane(paneID uint32) error {
 	w.assertOwner("ClosePane")
-	cell, err := w.mustFindPane(paneID)
+	result, err := w.closePaneLayout(paneID)
 	if err != nil {
 		return err
+	}
+
+	// Update active pane if the closed pane was active
+	if w.ActivePane.ID == paneID {
+		if result != nil && result.IsLeaf() && result.Pane != nil {
+			w.setActive(result.Pane)
+		} else {
+			// Find any leaf
+			w.Root.Walk(func(c *LayoutCell) {
+				if w.ActivePane.ID == paneID && c.Pane != nil {
+					w.setActive(c.Pane)
+				}
+			})
+		}
+	}
+
+	w.resizePTYs()
+
+	return nil
+}
+
+// closePaneLayout applies the layout half of ClosePane: it removes the leaf,
+// reclaims its space, and clears lead/zoom bookkeeping, but does not touch
+// pane PTYs or focus. It returns the cell that received the closed pane's
+// space.
+func (w *Window) closePaneLayout(paneID uint32) (*LayoutCell, error) {
+	cell, err := w.mustFindPane(paneID)
+	if err != nil {
+		return nil, err
 	}
 	prevAnchoredColumnCount := len(w.anchoredLeadWidthColumns())
 	prevAnchoredEqual := prevAnchoredColumnCount > 0 && !w.anchoredLeadColumnsWidthChanged()
@@ -408,7 +445,7 @@ func (w *Window) ClosePane(paneID uint32) error {
 	count := 0
 	w.Root.Walk(func(_ *LayoutCell) { count++ })
 	if count <= 1 {
-		return fmt.Errorf("cannot close last pane")
+		return nil, fmt.Errorf("cannot close last pane")
 	}
 
 	// Clear lead if closing the lead pane
@@ -445,23 +482,75 @@ func (w *Window) ClosePane(paneID uint32) error {
 	// collapses back to one pane. The next split rematerializes the anchored
 	// left-column layout.
 
-	// Update active pane if the closed pane was active
-	if w.ActivePane.ID == paneID {
-		if result != nil && result.IsLeaf() && result.Pane != nil {
-			w.setActive(result.Pane)
-		} else {
-			// Find any leaf
-			w.Root.Walk(func(c *LayoutCell) {
-				if w.ActivePane.ID == paneID && c.Pane != nil {
-					w.setActive(c.Pane)
-				}
-			})
-		}
-	}
-
 	w.Root.FixOffsets()
-	w.resizePTYs()
+	return result, nil
+}
 
+// layoutRehearsal returns a detached window that shares this window's panes
+// but owns a copy of the layout tree, plus the original-to-copy cell mapping.
+// Layout-only helpers can run on it to learn whether a multi-step mutation
+// fits before the live tree is touched.
+func (w *Window) layoutRehearsal() (*Window, map[*LayoutCell]*LayoutCell) {
+	cells := make(map[*LayoutCell]*LayoutCell)
+	var clone func(cell, parent *LayoutCell) *LayoutCell
+	clone = func(cell, parent *LayoutCell) *LayoutCell {
+		copied := *cell
+		copied.Parent = parent
+		copied.Children = nil
+		for _, child := range cell.Children {
+			copied.Children = append(copied.Children, clone(child, &copied))
+		}
+		cells[cell] = &copied
+		return &copied
+	}
+	return &Window{
+		Root:       clone(w.Root, nil),
+		Width:      w.Width,
+		Height:     w.Height,
+		LeadPaneID: w.LeadPaneID,
+	}, cells
+}
+
+// subtreeFits reports whether every cell under c tiles its parent exactly and
+// every leaf meets PaneMinSize. Sizing helpers such as distributeEqual and
+// ResizeSubtree do not report failure, so this is how a rehearsal detects that
+// a mutation ran out of room.
+func (c *LayoutCell) subtreeFits() bool {
+	if c.IsLeaf() {
+		return c.W >= PaneMinSize && c.H >= PaneMinSize
+	}
+	total := len(c.Children) - 1
+	for _, child := range c.Children {
+		if !child.subtreeFits() {
+			return false
+		}
+		if c.Dir == SplitVertical && child.H != c.H {
+			return false
+		}
+		if c.Dir == SplitHorizontal && child.W != c.W {
+			return false
+		}
+		total += child.axisSize(c.Dir)
+	}
+	return total == c.axisSize(c.Dir)
+}
+
+func (w *Window) rehearseMovePaneIntoSplit(sourcePane *Pane, targetPaneID uint32, dir SplitDir, insertFirst bool) error {
+	sim, _ := w.layoutRehearsal()
+	if _, err := sim.closePaneLayout(sourcePane.ID); err != nil {
+		return err
+	}
+	targetCell, err := sim.mustFindPane(targetPaneID)
+	if err != nil {
+		return err
+	}
+	newCell, err := targetCell.splitWithOrder(dir, sourcePane, insertFirst)
+	if err != nil {
+		return err
+	}
+	if !newCell.Parent.subtreeFits() {
+		return fmt.Errorf("not enough space to split pane %d after moving pane %d", targetPaneID, sourcePane.ID)
+	}
 	return nil
 }
 
