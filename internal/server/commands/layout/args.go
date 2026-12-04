@@ -158,7 +158,7 @@ func parseCreatePaneArgs(mode createPaneMode, args []string) (createPaneArgs, er
 func ParseRemoteAttachRef(value string) (RemoteAttachRef, error) {
 	ref, err := remoteref.Parse(value)
 	if err != nil || ref.Kind != remoteref.KindPane {
-		return RemoteAttachRef{}, fmt.Errorf(remoteAttachUsage)
+		return RemoteAttachRef{}, fmt.Errorf("%s", remoteAttachUsage)
 	}
 	return RemoteAttachRef{Ref: ref}, nil
 }

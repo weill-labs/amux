@@ -1,19 +1,32 @@
+version: "2"
+
 linters:
-  disable-all: true
+  default: none
   enable:
     - errcheck
     - errorlint
     - govet
+    - ineffassign
     - staticcheck
     - unused
-    - gosimple
-    - ineffassign
-
-linters-settings:
-  errorlint:
-    errorf: true
-    asserts: true
-    comparison: true
+  settings:
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+    staticcheck:
+      # v2 folds gosimple (S1*) and stylecheck (ST*, QF*) into staticcheck.
+      # Keep the v1 set: staticcheck (SA*) plus gosimple (S1*).
+      checks:
+        - SA*
+        - S1*
+  exclusions:
+    # v1 applied these exclusions by default; v2 makes them opt-in.
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
 
 issues:
   max-issues-per-linter: 0

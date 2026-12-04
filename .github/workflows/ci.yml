@@ -49,9 +49,9 @@ jobs:
 
       - name: Lint
         if: steps.changes.outputs.code_changed == 'true'
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v8
         with:
-          version: latest
+          version: v2.5.0
           install-mode: goinstall
           args: ./...
 
