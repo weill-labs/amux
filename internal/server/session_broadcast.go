@@ -237,15 +237,9 @@ func (s *Session) trackPaneActivity(paneID uint32) {
 		wasIdle = s.ensureIdleTracker().PaneStatus(paneID, pane.CreatedAt(), s.clock().Now()).idle
 	}
 
-	s.ensureIdleTracker().TrackOutput(
-		paneID,
-		func() {
-			s.enqueueIdleTimeout(paneID)
-		},
-		func(lastOutput time.Time) {
-			s.enqueueVTIdleTimeout(paneID, lastOutput)
-		},
-	)
+	s.ensureIdleTracker().TrackOutput(paneID, func() {
+		s.enqueueIdleTimeout(paneID)
+	})
 
 	if wasIdle {
 		s.emitEvent(Event{

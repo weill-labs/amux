@@ -326,8 +326,8 @@ func TestEnqueueLiveInputPaneResolvesFreshSessionPane(t *testing.T) {
 	sess.Panes = []*mux.Pane{pane}
 	sess.refreshInputTarget()
 
-	if ok := sess.enqueueLiveInputPane(pane.ID, []byte("hello")); !ok {
-		t.Fatal("enqueueLiveInputPane returned false")
+	if ok := sess.enqueueLiveInputPaneFromClient(nil, pane.ID, []byte("hello"), 0); !ok {
+		t.Fatal("enqueueLiveInputPaneFromClient returned false")
 	}
 
 	select {
@@ -2120,54 +2120,6 @@ func TestIdleTimeoutEventEmitsExitedAsyncWithoutBlockingLoop(t *testing.T) {
 	}
 	if events[1].PaneID != pane.ID || events[1].PaneName != "pane-1" {
 		t.Fatalf("exited event pane mismatch: %+v", events[1])
-	}
-}
-
-func TestIdleTimeoutEventSkipsExitedWhenPaneIsBusy(t *testing.T) {
-	t.Parallel()
-
-	sess := newSession("test-idle-timeout-busy")
-	stopCrashCheckpointLoop(t, sess)
-	defer stopSessionBackgroundLoops(t, sess)
-
-	// Test the result-event path directly: enqueue a non-idle result
-	// instead of going through AgentStatus (which needs a real process).
-	pane := newProxyPane(1, mux.PaneMeta{
-		Name:  "pane-1",
-		Host:  mux.DefaultHost,
-		Color: "f5e0dc",
-	}, 80, 23, nil, nil, nil)
-	w := mux.NewWindow(pane, 80, 23)
-	w.ID = 1
-	w.Name = "window-1"
-	sess.Windows = []*mux.Window{w}
-	sess.ActiveWindowID = w.ID
-	sess.Panes = []*mux.Pane{pane}
-
-	res := sess.enqueueEventSubscribe(sess.context(), eventFilter{Types: []string{EventExited}}, false)
-	if res.sub == nil {
-		t.Fatal("subscribe returned nil")
-	}
-	defer sess.enqueueEventUnsubscribe(res.sub)
-
-	// Directly enqueue a non-idle result — this simulates AgentStatus
-	// reporting the pane as busy.
-	sess.enqueueEvent(sess.context(), agentIdleCheckResultEvent{
-		paneID:   pane.ID,
-		paneName: "pane-1",
-		host:     mux.DefaultHost,
-		idle:     false,
-	})
-
-	// Enqueue a no-op event after to ensure the result was processed.
-	sess.enqueueEvent(sess.context(), crashCheckpointWrittenEvent{path: ""})
-
-	// No EventExited should arrive.
-	select {
-	case data := <-res.sub.Ch:
-		t.Fatalf("unexpected exited event: %s", data)
-	case <-time.After(50 * time.Millisecond):
-		// Expected: no exited event for a busy pane.
 	}
 }
 

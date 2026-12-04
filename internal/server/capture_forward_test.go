@@ -161,7 +161,7 @@ func TestForwardCaptureJSONIncludesIdleStatus(t *testing.T) {
 			setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
 
 			mustSessionMutation(t, sess, func(sess *Session) {
-				sess.ensureIdleTracker().TrackOutput(pane.ID, func() {}, func(time.Time) {})
+				sess.ensureIdleTracker().TrackOutput(pane.ID, func() {})
 			})
 			clk.AwaitTimers(1)
 			if tt.advance > 0 {
@@ -337,7 +337,7 @@ func TestForwardCaptureJSONNoClientReturnsErrorObject(t *testing.T) {
 
 	sess.captureTiming.attachMaxRetries = 1
 
-	resp := sess.forwardCapture([]string{"--format", "json"})
+	resp := sess.forwardCaptureForActor(0, []string{"--format", "json"})
 	if resp.CmdErr != "" {
 		t.Fatalf("forwardCapture error: %s", resp.CmdErr)
 	}
@@ -353,7 +353,7 @@ func TestForwardCaptureJSONNoClientRetriesBeforeErrorObject(t *testing.T) {
 	sess.captureTiming.attachMaxRetries = 2
 	sess.captureTiming.attachRetryDelay = time.Nanosecond
 
-	resp := sess.forwardCapture([]string{"--format", "json"})
+	resp := sess.forwardCaptureForActor(0, []string{"--format", "json"})
 	if resp.CmdErr != "" {
 		t.Fatalf("forwardCapture error: %s", resp.CmdErr)
 	}
@@ -708,7 +708,7 @@ func TestForwardCaptureJSONReturnsSessionShuttingDownBeforeAttach(t *testing.T) 
 		sessionEventDone: done,
 	}
 
-	resp := sess.forwardCapture([]string{"--format", "json"})
+	resp := sess.forwardCaptureForActor(0, []string{"--format", "json"})
 	if resp.CmdErr != "" {
 		t.Fatalf("forwardCapture error: %s", resp.CmdErr)
 	}
@@ -827,7 +827,7 @@ func TestForwardCaptureJSONReturnsSessionShuttingDownWhileWaiting(t *testing.T) 
 
 	respCh := make(chan *Message, 1)
 	go func() {
-		respCh <- sess.forwardCapture([]string{"--format", "json"})
+		respCh <- sess.forwardCaptureForActor(0, []string{"--format", "json"})
 	}()
 
 	msg := readCaptureRequestForTest(t, clientEnd)
@@ -1002,7 +1002,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 			cmdErr string
 		}, 1)
 		go func() {
-			resp := sess.forwardCapture([]string{"--format", "json"})
+			resp := sess.forwardCaptureForActor(0, []string{"--format", "json"})
 			results <- struct {
 				output string
 				cmdErr string
@@ -1094,7 +1094,7 @@ func startCaptureCallForTest(t *testing.T, sess *Session, call func() *Message) 
 func startForwardCaptureForTest(t *testing.T, sess *Session, args []string) (*Message, <-chan *Message) {
 	t.Helper()
 	return startCaptureCallForTest(t, sess, func() *Message {
-		return sess.forwardCapture(args)
+		return sess.forwardCaptureForActor(0, args)
 	})
 }
 

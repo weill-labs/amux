@@ -46,10 +46,7 @@ func TestIdleTrackerTrackOutputTransitionsAndCallbacks(t *testing.T) {
 	}
 
 	idleTimeouts := 0
-	var settled []time.Time
-	if wasIdle := tracker.TrackOutput(7, func() { idleTimeouts++ }, func(lastOutput time.Time) {
-		settled = append(settled, lastOutput)
-	}); !wasIdle {
+	if wasIdle := tracker.TrackOutput(7, func() { idleTimeouts++ }); !wasIdle {
 		t.Fatal("TrackOutput should report an idle->busy transition")
 	}
 	if tracker.IsIdle(7) {
@@ -61,45 +58,11 @@ func TestIdleTrackerTrackOutputTransitionsAndCallbacks(t *testing.T) {
 		t.Fatalf("LastOutput() = (%v, %v), want (%v, true)", lastOutput, ok, clk.Now())
 	}
 
-	clk.AwaitTimers(2)
+	clk.AwaitTimers(1)
 	clk.Advance(100 * time.Millisecond)
 
 	if idleTimeouts != 1 {
 		t.Fatalf("idle timeout callbacks = %d, want 1", idleTimeouts)
-	}
-	if len(settled) != 1 || !settled[0].Equal(lastOutput) {
-		t.Fatalf("settled callbacks = %v, want [%v]", settled, lastOutput)
-	}
-}
-
-func TestIdleTrackerHandleVTIdleTimeoutRejectsStaleOutput(t *testing.T) {
-	t.Parallel()
-
-	clk := NewFakeClock(time.Date(2026, 4, 5, 12, 0, 0, 0, time.UTC))
-	tracker := NewIdleTracker(testClockFn(clk))
-	tracker.VTIdleSettle = 100 * time.Millisecond
-
-	tracker.TrackOutput(9, func() {}, func(time.Time) {})
-	first, ok := tracker.LastOutput(9)
-	if !ok {
-		t.Fatal("missing first last-output edge")
-	}
-
-	clk.Advance(50 * time.Millisecond)
-	tracker.TrackOutput(9, func() {}, func(time.Time) {})
-	second, ok := tracker.LastOutput(9)
-	if !ok {
-		t.Fatal("missing second last-output edge")
-	}
-
-	if tracker.HandleVTIdleTimeout(9, first) {
-		t.Fatal("stale vt-idle timeout should be ignored")
-	}
-	if !tracker.HandleVTIdleTimeout(9, second) {
-		t.Fatal("fresh vt-idle timeout should settle the pane")
-	}
-	if tracker.HandleVTIdleTimeout(9, second) {
-		t.Fatal("duplicate vt-idle timeout should not settle twice")
 	}
 }
 
@@ -118,7 +81,7 @@ func TestIdleTrackerSnapshotStateAndStopPane(t *testing.T) {
 	})
 	pane1.SetCreatedAt(clk.Now().Add(-5 * time.Second))
 	pane2.SetCreatedAt(clk.Now())
-	tracker.TrackOutput(pane2.ID, func() {}, func(time.Time) {})
+	tracker.TrackOutput(pane2.ID, func() {})
 
 	snap := tracker.SnapshotState([]*mux.Pane{pane1, pane2}, clk.Now())
 	if !snap[pane1.ID] {

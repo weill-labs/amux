@@ -384,7 +384,7 @@ func TestWaitReadyRestartsSettleTimerAfterExpiredWindowSeesNewOutput(t *testing.
 	// Hold the session query so the old settle tick can fire, then inject a
 	// fresh VT output sample before syncReady re-reads state.
 	clk.Advance(100 * time.Millisecond)
-	sess.ensureIdleTracker().TrackOutput(pane.ID, func() {}, func(time.Time) {})
+	sess.ensureIdleTracker().TrackOutput(pane.ID, func() {})
 	close(mutationRelease)
 
 	select {
@@ -394,9 +394,9 @@ func TestWaitReadyRestartsSettleTimerAfterExpiredWindowSeesNewOutput(t *testing.
 	}
 
 	// Initial wait-start work creates 3 timer ops. The replacement output adds
-	// vt-idle and input-idle tracker timers (+2), and syncReady re-arms the
-	// command settle timer (+1).
-	clk.AwaitTimers(6)
+	// the input-idle tracker timer (+1), and syncReady re-arms the command
+	// settle timer (+1).
+	clk.AwaitTimers(5)
 
 	select {
 	case <-done:

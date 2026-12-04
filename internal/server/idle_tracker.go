@@ -73,12 +73,12 @@ func (t *IdleTracker) SnapshotFull() (map[uint32]bool, map[uint32]time.Time) {
 	return t.input.SnapshotFull()
 }
 
-func (t *IdleTracker) TrackOutput(paneID uint32, onIdle func(), onSettled func(time.Time)) bool {
+func (t *IdleTracker) TrackOutput(paneID uint32, onIdle func()) bool {
 	if t == nil {
 		return false
 	}
 	if t.vt != nil {
-		t.vt.TrackOutput(paneID, t.Settle(), onSettled)
+		t.vt.TrackOutput(paneID)
 	}
 	if t.input == nil {
 		return false
@@ -91,13 +91,6 @@ func (t *IdleTracker) HandleIdleTimeout(paneID uint32) {
 		return
 	}
 	t.input.MarkIdle(paneID)
-}
-
-func (t *IdleTracker) HandleVTIdleTimeout(paneID uint32, expected time.Time) bool {
-	if t == nil || t.vt == nil {
-		return false
-	}
-	return t.vt.MarkSettled(paneID, expected)
 }
 
 func (t *IdleTracker) PrimeSettling(paneID uint32, at time.Time) {
@@ -115,7 +108,7 @@ func (t *IdleTracker) StopPane(paneID uint32) {
 		t.input.StopTimer(paneID)
 	}
 	if t.vt != nil {
-		t.vt.StopTimer(paneID)
+		t.vt.Forget(paneID)
 	}
 }
 
@@ -263,9 +256,7 @@ func (t *inputIdleTracker) publish() {
 // Event-loop only.
 type VTIdleTracker struct {
 	clock      func() Clock
-	timers     map[uint32]Timer
 	lastOutput map[uint32]time.Time
-	settled    map[uint32]bool
 	snap       atomic.Pointer[vtIdleSnapshot]
 }
 
@@ -276,57 +267,28 @@ type vtIdleSnapshot struct {
 func newVTIdleTracker(clock func() Clock) *VTIdleTracker {
 	t := &VTIdleTracker{
 		clock:      normalizeClockFunc(clock),
-		timers:     make(map[uint32]Timer),
 		lastOutput: make(map[uint32]time.Time),
-		settled:    make(map[uint32]bool),
 	}
 	t.publish()
 	return t
 }
 
-// TrackOutput records fresh output and schedules a screen-quiet callback for
-// the settle window.
-func (t *VTIdleTracker) TrackOutput(paneID uint32, settle time.Duration, onSettled func(time.Time)) {
-	now := t.clock().Now()
-	t.lastOutput[paneID] = now
-	t.settled[paneID] = false
+// TrackOutput records fresh output. Quiescence is derived from the recorded
+// time, so no timer is needed.
+func (t *VTIdleTracker) TrackOutput(paneID uint32) {
+	t.lastOutput[paneID] = t.clock().Now()
 	t.publish()
-
-	if timer := t.timers[paneID]; timer != nil {
-		timer.Stop()
-	}
-
-	expected := now
-	t.timers[paneID] = t.clock().AfterFunc(settle, func() {
-		onSettled(expected)
-	})
 }
 
-// PrimeSettling marks a pane as having recent activity without scheduling a
-// synthetic settled callback. Restores use this when a fresh runtime replaces
-// an older pane but the pane keeps its historical CreatedAt for display.
+// PrimeSettling marks a pane as having recent activity at the given time.
+// Restores use this when a fresh runtime replaces an older pane but the pane
+// keeps its historical CreatedAt for display.
 func (t *VTIdleTracker) PrimeSettling(paneID uint32, at time.Time) {
 	if at.IsZero() {
 		at = t.clock().Now()
 	}
-	if timer := t.timers[paneID]; timer != nil {
-		timer.Stop()
-		delete(t.timers, paneID)
-	}
 	t.lastOutput[paneID] = at
-	t.settled[paneID] = false
 	t.publish()
-}
-
-// MarkSettled records that the quiet timer still matches the most recent output
-// edge. Stale callbacks return false.
-func (t *VTIdleTracker) MarkSettled(paneID uint32, expected time.Time) bool {
-	last, ok := t.lastOutput[paneID]
-	if !ok || !last.Equal(expected) || t.settled[paneID] {
-		return false
-	}
-	t.settled[paneID] = true
-	return true
 }
 
 func (t *VTIdleTracker) LastOutput(paneID uint32) (time.Time, bool) {
@@ -350,13 +312,9 @@ func (t *VTIdleTracker) IsSettled(paneID uint32, createdAt time.Time, settle tim
 	return t.Remaining(paneID, createdAt, settle, now) == 0
 }
 
-func (t *VTIdleTracker) StopTimer(paneID uint32) {
-	if timer := t.timers[paneID]; timer != nil {
-		timer.Stop()
-		delete(t.timers, paneID)
-	}
+// Forget drops the pane's recorded output time.
+func (t *VTIdleTracker) Forget(paneID uint32) {
 	delete(t.lastOutput, paneID)
-	delete(t.settled, paneID)
 	t.publish()
 }
 

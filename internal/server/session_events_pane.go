@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
 )
@@ -159,36 +158,6 @@ func (e idleTimeoutEvent) handle(_ context.Context, s *Session) {
 	s.broadcastLayoutNow()
 }
 
-type vtIdleTimeoutEvent struct {
-	paneID     uint32
-	lastOutput time.Time
-}
-
-func (e vtIdleTimeoutEvent) handle(_ context.Context, s *Session) {
-	if !s.ensureIdleTracker().HandleVTIdleTimeout(e.paneID, e.lastOutput) {
-		return
-	}
-}
-
-type agentIdleCheckResultEvent struct {
-	paneID   uint32
-	paneName string
-	host     string
-	idle     bool
-}
-
-func (e agentIdleCheckResultEvent) handle(_ context.Context, s *Session) {
-	if !e.idle {
-		return
-	}
-	s.emitEvent(Event{
-		Type:     EventExited,
-		PaneID:   e.paneID,
-		PaneName: e.paneName,
-		Host:     e.host,
-	})
-}
-
 type cwdBranchResultEvent struct {
 	paneID uint32
 	cwd    string
@@ -310,10 +279,6 @@ func (s *Session) enqueueClipboard(paneID uint32, data []byte) {
 
 func (s *Session) enqueueIdleTimeout(paneID uint32) {
 	s.enqueueEvent(s.context(), idleTimeoutEvent{paneID: paneID})
-}
-
-func (s *Session) enqueueVTIdleTimeout(paneID uint32, lastOutput time.Time) {
-	s.enqueueEvent(s.context(), vtIdleTimeoutEvent{paneID: paneID, lastOutput: lastOutput})
 }
 
 // --- Pane output subscribe/unsubscribe through the event loop ---

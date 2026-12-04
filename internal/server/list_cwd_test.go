@@ -196,13 +196,13 @@ func TestCmdListIncludesIdleColumnAndState(t *testing.T) {
 	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, p1, p2)
 
 	mustSessionMutation(t, sess, func(sess *Session) {
-		sess.ensureIdleTracker().TrackOutput(p1.ID, func() {}, func(time.Time) {})
+		sess.ensureIdleTracker().TrackOutput(p1.ID, func() {})
 	})
 	clk.AwaitTimers(1)
 	clk.Advance(3 * time.Second)
 
 	mustSessionMutation(t, sess, func(sess *Session) {
-		sess.ensureIdleTracker().TrackOutput(p2.ID, func() {}, func(time.Time) {})
+		sess.ensureIdleTracker().TrackOutput(p2.ID, func() {})
 	})
 	clk.AwaitTimers(2)
 
