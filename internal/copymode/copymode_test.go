@@ -2071,3 +2071,44 @@ func TestSearchJumpWithoutSelectionDoesNotStartOne(t *testing.T) {
 		t.Fatalf("cursor = (%d,%d), want (5,2)", cx, cy)
 	}
 }
+
+func TestCharSearchTillRepeatSkipsAdjacentTarget(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		startCX int
+		keys    string
+		wantCX  int
+	}{
+		{name: "t lands before first target", keys: "t,", wantCX: 1},
+		{name: "semicolon advances to next target", keys: "t,;", wantCX: 4},
+		{name: "semicolon advances twice", keys: "t,;;", wantCX: 7},
+		{name: "semicolon stays when no further target", keys: "t,;;;", wantCX: 7},
+		{name: "counted semicolon", keys: "t,2;", wantCX: 7},
+		{name: "counted t", keys: "2t,", wantCX: 4},
+		{name: "comma reverses past adjacent target", keys: "t,;;,", wantCX: 6},
+		{name: "T lands after last target", startCX: 10, keys: "T,", wantCX: 9},
+		{name: "semicolon repeats T", startCX: 10, keys: "T,;", wantCX: 6},
+		{name: "semicolon repeats T twice", startCX: 10, keys: "T,;;", wantCX: 3},
+		{name: "comma reverses T past adjacent target", startCX: 10, keys: "T,;;,", wantCX: 4},
+		{name: "f repeat is unchanged", keys: "f,;", wantCX: 5},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			emu := newFakeEmulator(40, 3)
+			emu.screen = []string{"ab,cd,ef,gh", "test", "end"}
+			cm := New(emu, 40, 3, 0)
+			cm.cx, cm.cy = tt.startCX, 0
+
+			cm.HandleInput([]byte(tt.keys))
+
+			if cx, _ := cm.CursorPos(); cx != tt.wantCX {
+				t.Errorf("cx after %q = %d, want %d", tt.keys, cx, tt.wantCX)
+			}
+		})
+	}
+}

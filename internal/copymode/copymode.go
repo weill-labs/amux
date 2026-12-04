@@ -178,7 +178,7 @@ func (cm *CopyMode) handleInputChunk(data []byte) (Action, int) {
 			cm.pendingCharSearchCount = 0
 			return ActionNone, consumed
 		}
-		action := cm.executeCharSearch(cm.pendingCharSearch, byte(key), cm.consumePendingCharCount())
+		action := cm.executeCharSearch(cm.pendingCharSearch, byte(key), cm.consumePendingCharCount(), false)
 		cm.pendingCharSearch = 0
 		return action, consumed
 	}
