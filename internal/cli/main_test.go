@@ -226,120 +226,6 @@ func TestResolveInvocationSession(t *testing.T) {
 	}
 }
 
-func TestResolveCanonicalSessionCommand(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		args        []string
-		wantCmd     string
-		wantArgs    []string
-		wantHandled bool
-		wantErrText string
-	}{
-		{
-			name:        "unknown command falls through",
-			args:        []string{"spawn"},
-			wantHandled: false,
-		},
-		{
-			name:        "status ignores extra args",
-			args:        []string{"status", "ignored"},
-			wantCmd:     "status",
-			wantHandled: true,
-		},
-		{
-			name:        "last-window uses no-arg session command",
-			args:        []string{"last-window"},
-			wantCmd:     "last-window",
-			wantHandled: true,
-		},
-		{
-			name:        "close-window uses no-arg session command",
-			args:        []string{"close-window"},
-			wantCmd:     "close-window",
-			wantHandled: true,
-		},
-		{
-			name:        "rename forwards pane and new name",
-			args:        []string{"rename", "pane-1", "logs"},
-			wantCmd:     "rename",
-			wantArgs:    []string{"pane-1", "logs"},
-			wantHandled: true,
-		},
-		{
-			name:        "list forwards args",
-			args:        []string{"list", "--no-cwd"},
-			wantCmd:     "list",
-			wantArgs:    []string{"--no-cwd"},
-			wantHandled: true,
-		},
-		{
-			name:        "cursor forwards args after minimum",
-			args:        []string{"cursor", "layout"},
-			wantCmd:     "cursor",
-			wantArgs:    []string{"layout"},
-			wantHandled: true,
-		},
-		{
-			name:        "reset narrows to pane arg",
-			args:        []string{"reset", "pane-1", "ignored"},
-			wantCmd:     "reset",
-			wantArgs:    []string{"pane-1"},
-			wantHandled: true,
-		},
-		{
-			name:        "respawn narrows to pane arg",
-			args:        []string{"respawn", "pane-1", "ignored"},
-			wantCmd:     "respawn",
-			wantArgs:    []string{"pane-1"},
-			wantHandled: true,
-		},
-		{
-			name:        "wait needs a kind",
-			args:        []string{"wait"},
-			wantHandled: true,
-			wantErrText: "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ...",
-		},
-		{
-			name:        "rename needs pane and new name",
-			args:        []string{"rename", "pane-1"},
-			wantHandled: true,
-			wantErrText: "usage: amux rename <pane> <new-name>",
-		},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			gotCmd, gotArgs, gotHandled, err := ResolveCanonicalSessionCommand(tt.args)
-			if gotHandled != tt.wantHandled {
-				t.Fatalf("ResolveCanonicalSessionCommand(%v) handled = %v, want %v", tt.args, gotHandled, tt.wantHandled)
-			}
-			if tt.wantErrText != "" {
-				if err == nil {
-					t.Fatalf("ResolveCanonicalSessionCommand(%v): expected error containing %q", tt.args, tt.wantErrText)
-				}
-				if !strings.Contains(err.Error(), tt.wantErrText) {
-					t.Fatalf("ResolveCanonicalSessionCommand(%v): error = %q, want substring %q", tt.args, err.Error(), tt.wantErrText)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("ResolveCanonicalSessionCommand(%v): unexpected error: %v", tt.args, err)
-			}
-			if gotCmd != tt.wantCmd {
-				t.Fatalf("ResolveCanonicalSessionCommand(%v) cmd = %q, want %q", tt.args, gotCmd, tt.wantCmd)
-			}
-			if !reflect.DeepEqual(gotArgs, tt.wantArgs) {
-				t.Fatalf("ResolveCanonicalSessionCommand(%v) args = %v, want %v", tt.args, gotArgs, tt.wantArgs)
-			}
-		})
-	}
-}
-
 func TestMaybePrintKeyCommandUsage(t *testing.T) {
 	t.Parallel()
 
@@ -758,23 +644,6 @@ func TestRunMainDefaultSession(t *testing.T) {
 			t.Fatalf("calls = %#v, want %#v", h.calls, want)
 		}
 	})
-
-	t.Run("uses takeover when available", func(t *testing.T) {
-		t.Setenv("AMUX_CHECKPOINT", "")
-
-		h := newCLIRuntimeHarness()
-		h.shouldTakeover = true
-		h.tryTakeoverResult = true
-
-		if exitCode := RunWithRuntime(nil, h.runtime()); exitCode != 0 {
-			t.Fatalf("RunWithRuntime() exit = %d, want 0", exitCode)
-		}
-
-		want := []cliCall{{kind: "try-takeover", session: ResolveSessionName("", false)}}
-		if !reflect.DeepEqual(h.calls, want) {
-			t.Fatalf("calls = %#v, want %#v", h.calls, want)
-		}
-	})
 }
 
 func TestRunMainDispatchesCommands(t *testing.T) {
@@ -1047,18 +916,15 @@ type cliCall struct {
 	session string
 	cmd     string
 	args    []string
-	managed bool
 }
 
 const resolvedSessionMarker = "__resolved_session__"
 
 type cliRuntimeHarness struct {
-	stdout            bytes.Buffer
-	stderr            bytes.Buffer
-	usageCalls        int
-	shouldTakeover    bool
-	tryTakeoverResult bool
-	calls             []cliCall
+	stdout     bytes.Buffer
+	stderr     bytes.Buffer
+	usageCalls int
+	calls      []cliCall
 }
 
 func newCLIRuntimeHarness() *cliRuntimeHarness {
@@ -1111,8 +977,8 @@ func (h *cliRuntimeHarness) runtime() Runtime {
 				args:    append([]string(nil), args...),
 			})
 		},
-		RunServer: func(sessionName string, managed bool) {
-			h.calls = append(h.calls, cliCall{kind: "run-server", session: sessionName, managed: managed})
+		RunServer: func(sessionName string) {
+			h.calls = append(h.calls, cliCall{kind: "run-server", session: sessionName})
 		},
 		RunServerCommand: func(sessionName, cmdName string, args []string) {
 			h.calls = append(h.calls, cliCall{
@@ -1131,13 +997,6 @@ func (h *cliRuntimeHarness) runtime() Runtime {
 		},
 		CheckNesting: func(sessionName string) {
 			h.calls = append(h.calls, cliCall{kind: "check-nesting", session: sessionName})
-		},
-		ShouldTakeover: func() bool {
-			return h.shouldTakeover
-		},
-		TryTakeover: func(sessionName string) bool {
-			h.calls = append(h.calls, cliCall{kind: "try-takeover", session: sessionName})
-			return h.tryTakeoverResult
 		},
 		PrintUsage: func() {
 			h.usageCalls++

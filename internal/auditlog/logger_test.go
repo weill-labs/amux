@@ -13,31 +13,6 @@ import (
 	charmlog "github.com/charmbracelet/log"
 )
 
-func TestParseLevel(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		raw      string
-		fallback charmlog.Level
-		want     charmlog.Level
-	}{
-		{name: "empty uses fallback", raw: "", fallback: charmlog.WarnLevel, want: charmlog.WarnLevel},
-		{name: "valid level", raw: "error", fallback: charmlog.InfoLevel, want: charmlog.ErrorLevel},
-		{name: "invalid uses fallback", raw: "nope", fallback: charmlog.DebugLevel, want: charmlog.DebugLevel},
-	}
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := ParseLevel(tt.raw, tt.fallback); got != tt.want {
-				t.Fatalf("ParseLevel(%q, %v) = %v, want %v", tt.raw, tt.fallback, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestNewFormats(t *testing.T) {
 	t.Parallel()
 

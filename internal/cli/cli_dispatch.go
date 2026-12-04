@@ -17,12 +17,10 @@ type Runtime struct {
 	InstallTerminfo    func() error
 	RunDebugCommand    func(string, []string)
 	RunDiagCommand     func(string, []string)
-	RunServer          func(string, bool)
+	RunServer          func(string)
 	RunServerCommand   func(string, string, []string)
 	RunEventsCommand   func(string, []string)
 	CheckNesting       func(string)
-	ShouldTakeover     func() bool
-	TryTakeover        func(string) bool
 	PrintUsage         func()
 }
 
@@ -73,7 +71,7 @@ func runCLI(runtime Runtime, rawArgs []string) int {
 	invocation := invocation{runtime: runtime, sessionName: sessionName}
 
 	if os.Getenv("AMUX_CHECKPOINT") != "" {
-		runtime.RunServer(sessionName, false)
+		runtime.RunServer(sessionName)
 		return 0
 	}
 	if len(args) == 0 {
@@ -116,9 +114,6 @@ func tmuxCompatCommandHint(command string) (string, bool) {
 }
 
 func (inv invocation) runDefaultSession() int {
-	if inv.runtime.ShouldTakeover() && inv.runtime.TryTakeover(inv.sessionName) {
-		return 0
-	}
 	inv.runtime.CheckNesting(inv.sessionName)
 	if err := inv.runtime.AttachSession(inv.sessionName); err != nil {
 		fmt.Fprintf(inv.runtime.Stderr, "amux: %v\n", err)

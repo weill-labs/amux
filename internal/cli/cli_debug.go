@@ -42,25 +42,10 @@ type debugDeps struct {
 }
 
 func runDebugCommand(sessionName string, args []string) {
-	if err := runDebugCommandWithIO(os.Stdout, sessionName, args); err != nil {
+	if err := runDebugCommandWithFullDeps(context.Background(), os.Stdout, sessionName, args, debugDeps{}); err != nil {
 		fmt.Fprintf(os.Stderr, "amux debug: %v\n", err)
 		os.Exit(1)
 	}
-}
-
-func runDebugCommandWithIO(w io.Writer, sessionName string, args []string) error {
-	return runDebugCommandWithConfigLoader(w, sessionName, args, loadDebugConfig)
-}
-
-func runDebugCommandWithConfigLoader(w io.Writer, sessionName string, args []string, loadConfig debugConfigLoader) error {
-	return runDebugCommandWithDeps(w, sessionName, args, loadConfig, runServerCommandWithIO)
-}
-
-func runDebugCommandWithDeps(w io.Writer, sessionName string, args []string, loadConfig debugConfigLoader, runServerCommand debugServerCommandRunner) error {
-	return runDebugCommandWithFullDeps(context.Background(), w, sessionName, args, debugDeps{
-		loadConfig:       loadConfig,
-		runServerCommand: runServerCommand,
-	})
 }
 
 func runDebugCommandWithFullDeps(ctx context.Context, w io.Writer, sessionName string, args []string, deps debugDeps) error {

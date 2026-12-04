@@ -78,14 +78,6 @@ func writeSignalFD(f **os.File, msg string) {
 	*f = nil
 }
 
-func RestoreServerFromReloadCheckpoint(sessionName, cpPath string, scrollbackLines int) (*server.Server, error) {
-	return restoreServerFromReloadCheckpointLogger(sessionName, cpPath, scrollbackLines, newBootstrapLogger())
-}
-
-func restoreServerFromReloadCheckpointLogger(sessionName, cpPath string, scrollbackLines int, logger *charmlog.Logger) (*server.Server, error) {
-	return restoreServerFromReloadCheckpointWithScrollbackConfigLogger(sessionName, cpPath, server.NewScrollbackConfig(scrollbackLines, nil), logger)
-}
-
 func restoreServerFromReloadCheckpointWithScrollbackConfigLogger(sessionName, cpPath string, scrollback server.ScrollbackConfig, logger *charmlog.Logger) (*server.Server, error) {
 	cp, err := checkpoint.Read(cpPath)
 	if err == nil {
@@ -127,7 +119,7 @@ func restoreServerFromReloadCheckpointWithScrollbackConfigLogger(sessionName, cp
 	return server.NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(restoreSessionName, cp.ListenerFd, cp.SessionLockFd, crashCP, crashPath, scrollback, logger)
 }
 
-func RunServer(sessionName string, managedTakeover bool, buildVersion string) {
+func RunServer(sessionName string, buildVersion string) {
 	server.BuildVersion = buildVersion
 	logWriter, cleanupLogRotation, logRotationErr := installServerLogRotation(sessionName)
 	if cleanupLogRotation != nil {
@@ -230,12 +222,6 @@ func RunServer(sessionName string, managedTakeover bool, buildVersion string) {
 	metaRefreshEnabled := os.Getenv("AMUX_DISABLE_META_REFRESH") != "1"
 	s.SetPaneMetaAutoRefresh(metaRefreshEnabled)
 
-	if managedTakeover {
-		if err := s.EnsureInitialWindow(server.DefaultTermCols, server.DefaultTermRows); err != nil {
-			exitBootstrapError(logger, sessionName, "initializing managed takeover session failed", err)
-		}
-	}
-
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
@@ -262,7 +248,6 @@ func RunServer(sessionName string, managedTakeover bool, buildVersion string) {
 		"event", "server_start",
 		"session", sessionName,
 		"socket", server.SocketPath(sessionName),
-		"managed_takeover", managedTakeover,
 	)
 
 	writeSignalFD(&readySignal, "ready\n")
@@ -291,12 +276,4 @@ func CheckNesting(target string) {
 		)
 		os.Exit(1)
 	}
-}
-
-func ShouldAttemptTakeover() bool {
-	return os.Getenv("SSH_CONNECTION") != "" && os.Getenv("TERM") == "amux" && os.Getenv("AMUX_PANE") == ""
-}
-
-func TryTakeover(_ string, _ string) bool {
-	return false
 }

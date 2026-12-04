@@ -57,17 +57,6 @@ func LogWithLevel(logger *charmlog.Logger, level charmlog.Level, msg string, fie
 	}
 }
 
-func ParseLevel(raw string, fallback charmlog.Level) charmlog.Level {
-	if raw == "" {
-		return fallback
-	}
-	level, err := charmlog.ParseLevel(raw)
-	if err != nil {
-		return fallback
-	}
-	return level
-}
-
 func normalizeFormat(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", FormatAuto:

@@ -39,10 +39,10 @@ func TestLatestMatchingReviewBody(t *testing.T) {
   ]
 ]`
 
-	got := latestMatchingReviewBody(reviewsJSON, "claude")
+	signal, ok := latestMatchingReviewSignal(reviewsJSON, "claude")
 	want := "Found one more issue to fix."
-	if got != want {
-		t.Fatalf("latestMatchingReviewBody() = %q, want %q", got, want)
+	if !ok || signal.Body != want {
+		t.Fatalf("latestMatchingReviewSignal() = (%q, %v), want (%q, true)", signal.Body, ok, want)
 	}
 }
 

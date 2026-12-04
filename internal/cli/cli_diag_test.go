@@ -323,10 +323,6 @@ func TestDiscoverDiagPprofSocketUsesLivePIDFromSS(t *testing.T) {
 		runSS: func(context.Context) ([]byte, error) {
 			return []byte(ssOutput), nil
 		},
-		glob: func(string) ([]string, error) {
-			t.Fatal("glob fallback should not be used when ss resolves the pprof socket")
-			return nil, nil
-		},
 		probe: func(ctx context.Context, path string) error {
 			probed = append(probed, path)
 			if path != pprofSocket {
@@ -346,12 +342,11 @@ func TestDiscoverDiagPprofSocketUsesLivePIDFromSS(t *testing.T) {
 	}
 }
 
-func TestDiscoverDiagPprofSocketFallsBackToProbedSockets(t *testing.T) {
+func TestDiscoverDiagPprofSocketFallsBackToSessionSocket(t *testing.T) {
 	t.Parallel()
 
 	session := "diag-session"
 	liveSocket := "/tmp/amux-1000/diag-session.pprof"
-	staleSocket := "/tmp/amux-1000/other.pprof"
 
 	var probes []string
 	got, err := discoverDiagPprofSocketWithDeps(context.Background(), session, &config.Config{Debug: config.DebugConfig{Pprof: true}}, diagDiscoveryDeps{
@@ -359,12 +354,6 @@ func TestDiscoverDiagPprofSocketFallsBackToProbedSockets(t *testing.T) {
 		pprofSocketPath:  func(string) string { return liveSocket },
 		runSS: func(context.Context) ([]byte, error) {
 			return nil, errors.New("ss unavailable")
-		},
-		glob: func(pattern string) ([]string, error) {
-			if !strings.HasSuffix(pattern, "*.pprof") {
-				t.Fatalf("glob pattern = %q, want *.pprof", pattern)
-			}
-			return []string{staleSocket, liveSocket}, nil
 		},
 		probe: func(ctx context.Context, path string) error {
 			probes = append(probes, path)

@@ -31,7 +31,7 @@ func sessionCLICommands() map[string]commandHandler {
 			if !ok {
 				return 1
 			}
-			inv.runtime.RunServer(name, false)
+			inv.runtime.RunServer(name)
 			return 0
 		},
 		"new": func(inv invocation, args []string) int {

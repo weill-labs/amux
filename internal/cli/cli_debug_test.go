@@ -317,18 +317,18 @@ func TestParseDebugCommand(t *testing.T) {
 	}
 }
 
-func TestRunDebugCommandWithIO(t *testing.T) {
+func TestRunDebugCommandWithFullDeps(t *testing.T) {
 	t.Parallel()
 
 	t.Run("returns parse errors", func(t *testing.T) {
 		t.Parallel()
 
 		var out bytes.Buffer
-		err := runDebugCommandWithConfigLoader(&out, "socket-print-error", nil, func() (*config.Config, error) {
+		err := runDebugCommandWithFullDeps(context.Background(), &out, "socket-print-error", nil, debugDeps{loadConfig: func() (*config.Config, error) {
 			return &config.Config{}, nil
-		})
+		}})
 		if err == nil || !strings.Contains(err.Error(), debugUsage) {
-			t.Fatalf("runDebugCommandWithIO() error = %v, want usage", err)
+			t.Fatalf("runDebugCommandWithFullDeps() error = %v, want usage", err)
 		}
 		if out.Len() != 0 {
 			t.Fatalf("stdout = %q, want empty", out.String())
@@ -355,10 +355,10 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 		})
 
 		var out bytes.Buffer
-		if err := runDebugCommandWithConfigLoader(&out, sessionName, []string{"socket"}, func() (*config.Config, error) {
+		if err := runDebugCommandWithFullDeps(context.Background(), &out, sessionName, []string{"socket"}, debugDeps{loadConfig: func() (*config.Config, error) {
 			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
-		}); err != nil {
-			t.Fatalf("runDebugCommandWithIO(socket): %v", err)
+		}}); err != nil {
+			t.Fatalf("runDebugCommandWithFullDeps(socket): %v", err)
 		}
 		if got := out.String(); got != sockPath+"\n" {
 			t.Fatalf("stdout = %q, want %q", got, sockPath+"\n")
@@ -370,10 +370,10 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 
 		var out bytes.Buffer
 		called := false
-		err := runDebugCommandWithDeps(&out, "frames-session", []string{"frames"}, func() (*config.Config, error) {
+		err := runDebugCommandWithFullDeps(context.Background(), &out, "frames-session", []string{"frames"}, debugDeps{loadConfig: func() (*config.Config, error) {
 			t.Fatal("loadConfig should not be called for debug frames")
 			return nil, nil
-		}, func(w io.Writer, sessionName string, cmdName string, args []string) error {
+		}, runServerCommand: func(w io.Writer, sessionName string, cmdName string, args []string) error {
 			called = true
 			if sessionName != "frames-session" {
 				t.Fatalf("sessionName = %q, want %q", sessionName, "frames-session")
@@ -386,9 +386,9 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 			}
 			_, writeErr := io.WriteString(w, "frame stats\n")
 			return writeErr
-		})
+		}})
 		if err != nil {
-			t.Fatalf("runDebugCommandWithDeps(frames): %v", err)
+			t.Fatalf("runDebugCommandWithFullDeps(frames): %v", err)
 		}
 		if !called {
 			t.Fatal("frames runner was not called")
@@ -403,10 +403,10 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 
 		var out bytes.Buffer
 		called := false
-		err := runDebugCommandWithDeps(&out, "scrollback-session", []string{"scrollback"}, func() (*config.Config, error) {
+		err := runDebugCommandWithFullDeps(context.Background(), &out, "scrollback-session", []string{"scrollback"}, debugDeps{loadConfig: func() (*config.Config, error) {
 			t.Fatal("loadConfig should not be called for debug scrollback")
 			return nil, nil
-		}, func(w io.Writer, sessionName string, cmdName string, args []string) error {
+		}, runServerCommand: func(w io.Writer, sessionName string, cmdName string, args []string) error {
 			called = true
 			if sessionName != "scrollback-session" {
 				t.Fatalf("sessionName = %q, want %q", sessionName, "scrollback-session")
@@ -419,9 +419,9 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 			}
 			_, writeErr := io.WriteString(w, "scrollback stats\n")
 			return writeErr
-		})
+		}})
 		if err != nil {
-			t.Fatalf("runDebugCommandWithDeps(scrollback): %v", err)
+			t.Fatalf("runDebugCommandWithFullDeps(scrollback): %v", err)
 		}
 		if !called {
 			t.Fatal("scrollback runner was not called")
@@ -476,11 +476,11 @@ func TestRunDebugCommandWithIO(t *testing.T) {
 		})
 
 		var out bytes.Buffer
-		err = runDebugCommandWithConfigLoader(&out, sessionName, []string{"client-goroutines"}, func() (*config.Config, error) {
+		err = runDebugCommandWithFullDeps(context.Background(), &out, sessionName, []string{"client-goroutines"}, debugDeps{loadConfig: func() (*config.Config, error) {
 			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
-		})
+		}})
 		if err != nil {
-			t.Fatalf("runDebugCommandWithIO(client-goroutines): %v", err)
+			t.Fatalf("runDebugCommandWithFullDeps(client-goroutines): %v", err)
 		}
 		if got := out.String(); got != "client goroutines\n" {
 			t.Fatalf("stdout = %q, want %q", got, "client goroutines\n")

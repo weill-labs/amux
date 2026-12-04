@@ -323,14 +323,6 @@ func requiredChecksPass(checksJSON string) bool {
 	return true
 }
 
-func latestMatchingReviewBody(reviewsJSON, loginPattern string) string {
-	signal, ok := latestMatchingReviewSignal(reviewsJSON, loginPattern)
-	if !ok {
-		return ""
-	}
-	return signal.Body
-}
-
 func latestMatchingReviewSignal(reviewsJSON, loginPattern string) (claudeSignal, bool) {
 	if reviewsJSON == "" {
 		return claudeSignal{}, false

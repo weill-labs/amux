@@ -78,17 +78,13 @@ func defaultRuntime(buildCommit string) Runtime {
 		InstallTerminfo: terminfo.Install,
 		RunDebugCommand: runDebugCommand,
 		RunDiagCommand:  runDiagCommand,
-		RunServer: func(sessionName string, managedTakeover bool) {
-			RunServer(sessionName, managedTakeover, buildVersion(buildCommit))
+		RunServer: func(sessionName string) {
+			RunServer(sessionName, buildVersion(buildCommit))
 		},
 		RunServerCommand: RunServerCommand,
 		RunEventsCommand: RunEventsCommand,
 		CheckNesting:     CheckNesting,
-		ShouldTakeover:   ShouldAttemptTakeover,
-		TryTakeover: func(sessionName string) bool {
-			return TryTakeover(sessionName, buildVersion(buildCommit))
-		},
-		PrintUsage: PrintUsage,
+		PrintUsage:       PrintUsage,
 	}
 }
 

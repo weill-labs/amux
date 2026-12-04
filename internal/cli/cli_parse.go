@@ -15,49 +15,6 @@ const DefaultSessionName = server.DefaultSessionName
 
 const reconnectEventType = "reconnect"
 
-type sessionCommandArgMode int
-
-const (
-	sessionCommandForwardArgs sessionCommandArgMode = iota
-	sessionCommandNoArgs
-	sessionCommandFirstArg
-)
-
-type sessionCommandSpec struct {
-	connectName string
-	minArgs     int
-	usage       string
-	argMode     sessionCommandArgMode
-}
-
-var canonicalSessionCommands = map[string]sessionCommandSpec{
-	"_layout-json":  {connectName: "_layout-json", argMode: sessionCommandNoArgs},
-	"capture":       {connectName: "capture", usage: captureUsage, argMode: sessionCommandForwardArgs},
-	"reload-server": {connectName: "reload-server", usage: "usage: amux reload-server", argMode: sessionCommandForwardArgs},
-	"copy-mode":     {connectName: "copy-mode", argMode: sessionCommandForwardArgs},
-	"cursor":        {connectName: "cursor", minArgs: 1, usage: cursorUsage, argMode: sessionCommandForwardArgs},
-	"focus":         {connectName: "focus", minArgs: 1, usage: focusUsage, argMode: sessionCommandFirstArg},
-	"list":          {connectName: "list", usage: listUsage, argMode: sessionCommandForwardArgs},
-	"list-clients":  {connectName: "list-clients", usage: listClientsUsage, argMode: sessionCommandNoArgs},
-	"list-windows":  {connectName: "list-windows", usage: listWindowsUsage, argMode: sessionCommandNoArgs},
-	"new-window":    {connectName: "new-window", usage: newWindowUsage, argMode: sessionCommandForwardArgs},
-	"close-window":  {connectName: "close-window", usage: closeWindowUsage, argMode: sessionCommandNoArgs},
-	"next-window":   {connectName: "next-window", usage: nextWindowUsage, argMode: sessionCommandNoArgs},
-	"prev-window":   {connectName: "prev-window", usage: prevWindowUsage, argMode: sessionCommandNoArgs},
-	"last-window":   {connectName: "last-window", usage: lastWindowUsage, argMode: sessionCommandNoArgs},
-	"rename":        {connectName: "rename", minArgs: 2, usage: renameUsage, argMode: sessionCommandForwardArgs},
-	"rename-window": {connectName: "rename-window", minArgs: 1, usage: renameWindowUsage, argMode: sessionCommandFirstArg},
-	"reset":         {connectName: "reset", minArgs: 1, usage: resetUsage, argMode: sessionCommandFirstArg},
-	"respawn":       {connectName: "respawn", minArgs: 1, usage: respawnUsage, argMode: sessionCommandFirstArg},
-	"resize-window": {connectName: "resize-window", minArgs: 2, usage: resizeWindowUsage, argMode: sessionCommandForwardArgs},
-	"rotate":        {connectName: "rotate", usage: rotateUsage, argMode: sessionCommandForwardArgs},
-	"select-window": {connectName: "select-window", minArgs: 1, usage: selectWindowUsage, argMode: sessionCommandFirstArg},
-	"status":        {connectName: "status", usage: statusUsage, argMode: sessionCommandNoArgs},
-	"undo":          {connectName: "undo", usage: undoUsage, argMode: sessionCommandNoArgs},
-	"wait":          {connectName: "wait", minArgs: 1, usage: waitUsage, argMode: sessionCommandForwardArgs},
-	"zoom":          {connectName: "zoom", usage: zoomUsage, argMode: sessionCommandForwardArgs},
-}
-
 func ResolveSessionName(explicit string, explicitSet bool) string {
 	if explicitSet {
 		return explicit
@@ -113,29 +70,6 @@ func ResolveInvocationSession(args []string) (string, []string) {
 		}
 	}
 	return ResolveSessionName("", false), args
-}
-
-func ResolveCanonicalSessionCommand(args []string) (cmdName string, cmdArgs []string, handled bool, err error) {
-	if len(args) == 0 {
-		return "", nil, false, nil
-	}
-
-	spec, ok := canonicalSessionCommands[args[0]]
-	if !ok {
-		return "", nil, false, nil
-	}
-	if len(args)-1 < spec.minArgs {
-		return "", nil, true, errors.New(spec.usage)
-	}
-
-	switch spec.argMode {
-	case sessionCommandNoArgs:
-		return spec.connectName, nil, true, nil
-	case sessionCommandFirstArg:
-		return spec.connectName, []string{args[1]}, true, nil
-	default:
-		return spec.connectName, args[1:], true, nil
-	}
 }
 
 func ParseLogArgs(args []string) (string, []string, error) {

@@ -43,7 +43,6 @@ func runDiagCommandWithDeps(ctx context.Context, w io.Writer, sessionName string
 	if err != nil {
 		return err
 	}
-	deps = fillDiagDeps(deps)
 	if warning != "" && deps.stderr != nil {
 		if _, err := fmt.Fprintln(deps.stderr, warning); err != nil {
 			return err
@@ -58,31 +57,6 @@ func runDiagCommandWithDeps(ctx context.Context, w io.Writer, sessionName string
 		logPath:        deps.logPath,
 		diagCompat:     true,
 	})
-}
-
-func fillDiagDeps(deps diagDeps) diagDeps {
-	if deps.loadConfig == nil {
-		deps.loadConfig = loadDebugConfig
-	}
-	if deps.discoverSocket == nil {
-		deps.discoverSocket = discoverDiagPprofSocket
-	}
-	if deps.fetch == nil {
-		deps.fetch = fetchDebugEndpoint
-	}
-	if deps.writeFile == nil {
-		deps.writeFile = os.WriteFile
-	}
-	if deps.readFile == nil {
-		deps.readFile = os.ReadFile
-	}
-	if deps.logPath == nil {
-		deps.logPath = diagSessionLogPath
-	}
-	if deps.stderr == nil {
-		deps.stderr = io.Discard
-	}
-	return deps
 }
 
 func parseDiagCompatCommand(args []string) ([]string, string, error) {
@@ -262,7 +236,6 @@ type diagDiscoveryDeps struct {
 	serverSocketPath func(string) string
 	pprofSocketPath  func(string) string
 	runSS            func(context.Context) ([]byte, error)
-	glob             func(string) ([]string, error)
 	probe            func(context.Context, string) error
 }
 
@@ -283,9 +256,9 @@ func discoverDiagPprofSocketWithDeps(ctx context.Context, sessionName string, cf
 		}
 	}
 
-	for _, candidate := range fallbackDiagPprofCandidates(directPprofSocket, deps.glob) {
-		if err := deps.probe(ctx, candidate); err == nil {
-			return candidate, nil
+	if directPprofSocket != "" {
+		if err := deps.probe(ctx, directPprofSocket); err == nil {
+			return directPprofSocket, nil
 		}
 	}
 	return "", diagPprofUnavailableError(sessionName, os.ErrNotExist)
@@ -300,9 +273,6 @@ func fillDiagDiscoveryDeps(deps diagDiscoveryDeps) diagDiscoveryDeps {
 	}
 	if deps.runSS == nil {
 		deps.runSS = runSSUnixListeners
-	}
-	if deps.glob == nil {
-		deps.glob = filepath.Glob
 	}
 	if deps.probe == nil {
 		deps.probe = probeDiagPprofSocket
@@ -364,37 +334,6 @@ func ssLineSocketPath(line string) string {
 		}
 	}
 	return ""
-}
-
-func fallbackDiagPprofCandidates(directPprofSocket string, glob func(string) ([]string, error)) []string {
-	candidates := []string{directPprofSocket}
-	matches, err := glob(filepath.Join(filepath.Dir(directPprofSocket), "*.pprof"))
-	if err == nil {
-		directBase := filepath.Base(directPprofSocket)
-		for _, match := range matches {
-			if filepath.Base(match) == directBase {
-				candidates = append(candidates, match)
-			}
-		}
-	}
-	sort.Strings(candidates)
-	return compactStrings(candidates)
-}
-
-func compactStrings(values []string) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	out := values[:0]
-	for _, value := range values {
-		if value == "" {
-			continue
-		}
-		if len(out) == 0 || out[len(out)-1] != value {
-			out = append(out, value)
-		}
-	}
-	return out
 }
 
 func probeDiagPprofSocket(ctx context.Context, sockPath string) error {
