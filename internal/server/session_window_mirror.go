@@ -127,7 +127,7 @@ func (mctx *MutationContext) applyWindowReconcile(in windowReconcileInput) comma
 	// Close proxies whose remote counterpart disappeared.
 	for name, pane := range existing {
 		if !keep[name] {
-			sess.mirror.Detach(pane.ID)
+			sess.mirror.Forget(pane.ID)
 			mctx.removePane(pane.ID)
 			mctx.ScheduleClose(pane)
 		}

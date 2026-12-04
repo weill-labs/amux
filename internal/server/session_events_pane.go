@@ -39,7 +39,7 @@ func (s *Session) handleFinalizedPaneRemoval(paneID uint32, closePane bool, reas
 		return
 	}
 	if s.mirror != nil {
-		s.mirror.Detach(paneID)
+		s.mirror.Forget(paneID)
 	}
 	s.appendPaneLog(paneLogEventExit, removed.pane, reason)
 	s.emitEvent(Event{
