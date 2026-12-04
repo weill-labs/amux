@@ -1,6 +1,8 @@
 package mux
 
 import (
+	"bytes"
+	"slices"
 	"testing"
 )
 
@@ -103,4 +105,67 @@ func TestAmuxMetaScanner(t *testing.T) {
 			t.Errorf("Branch = %v, want 'main'", *results[0].Branch)
 		}
 	})
+}
+
+func TestAmuxMetaScannerSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	meta := FormatMetaSequence(MetaUpdate{PR: strPtr("42")})
+	filler := bytes.Repeat([]byte("x"), 2*maxAmuxMetaSize)
+	oversized := FormatMetaSequence(MetaUpdate{Task: strPtr(string(filler))})
+
+	tests := []struct {
+		name        string
+		chunks      [][]byte
+		wantPRs     []string
+		wantPartial bool
+	}{
+		{
+			name:    "complete sequence followed by large output in one chunk",
+			chunks:  [][]byte{append(bytes.Clone(meta), filler...)},
+			wantPRs: []string{"42"},
+		},
+		{
+			name:    "sequences on both sides of large output",
+			chunks:  [][]byte{bytes.Join([][]byte{meta, filler, meta}, nil)},
+			wantPRs: []string{"42", "42"},
+		},
+		{
+			name:    "oversized terminated sequence is dropped",
+			chunks:  [][]byte{append(bytes.Clone(oversized), meta...)},
+			wantPRs: []string{"42"},
+		},
+		{
+			name:   "oversized unterminated sequence is not buffered",
+			chunks: [][]byte{append(bytes.Clone(amuxMetaPrefix), filler...)},
+		},
+		{
+			name:        "short unterminated sequence is buffered",
+			chunks:      [][]byte{meta[:len(meta)-1]},
+			wantPartial: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var s AmuxMetaScanner
+			var gotPRs []string
+			for _, chunk := range tt.chunks {
+				for _, update := range s.Scan(chunk) {
+					if update.PR != nil {
+						gotPRs = append(gotPRs, *update.PR)
+					}
+				}
+			}
+
+			if !slices.Equal(gotPRs, tt.wantPRs) {
+				t.Errorf("PR updates = %q, want %q", gotPRs, tt.wantPRs)
+			}
+			if gotPartial := len(s.partial) > 0; gotPartial != tt.wantPartial {
+				t.Errorf("buffered partial = %t, want %t", gotPartial, tt.wantPartial)
+			}
+		})
+	}
 }

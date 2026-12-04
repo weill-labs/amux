@@ -43,12 +43,14 @@ func (s *AmuxMetaScanner) Scan(data []byte) []MetaUpdate {
 
 		rest := data[idx:]
 
-		if len(rest) > maxAmuxMetaSize {
+		// The size limit applies to the sequence itself, not to whatever
+		// output happens to follow it in the same chunk, so look for the
+		// terminator before deciding the sequence is oversized.
+		end := findMetaEnd(rest)
+		if end >= maxAmuxMetaSize || (end < 0 && len(rest) > maxAmuxMetaSize) {
 			data = data[idx+len(amuxMetaPrefix):]
 			continue
 		}
-
-		end := findMetaEnd(rest)
 		if end < 0 {
 			s.partial = bytes.Clone(rest)
 			break
