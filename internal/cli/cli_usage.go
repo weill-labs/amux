@@ -38,7 +38,7 @@ delivery_state fields: message_id string; recipient pane_address; delivered_at s
 	msgThreadUsage    = "usage: amux msg thread <topic|msg-id> [--format json]"
 	moveUsage         = "usage: amux move <pane> up|down | amux move <pane> (--before <target>|--after <target>|--to-column <target>)"
 	remoteUsage       = "usage: amux remote <add|discover|list|rm|panes|windows|status|attach|attach-window|detach|detach-window|resize> ..."
-	spawnUsage        = "usage: amux spawn [--auto] [--at <pane>] [--window <name|id>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]"
+	spawnUsage        = "usage: amux spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]"
 	swapUsage         = "usage: amux swap <pane1> <pane2> [--tree] | amux swap forward | amux swap backward"
 	cursorUsage       = "usage: amux cursor <layout|clipboard|ui> [--client <id>]"
 	focusUsage        = "usage: amux focus <pane>"
@@ -244,7 +244,7 @@ Usage:
                                        Simulate mouse input through an attached client
   amux [-s session] broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>...
                                        Send the same keystrokes to multiple panes
-  amux [-s session] spawn [--auto] [--at <pane>] [--window <name|id>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]
+  amux [-s session] spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]
                                        Create a new pane using default spawn, column-fill auto spawn, or targeted split placement
   amux [-s session] zoom [pane]        Toggle zoom (maximize) a pane
   amux [-s session] swap <p1> <p2> [--tree]

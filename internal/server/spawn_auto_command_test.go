@@ -321,7 +321,7 @@ func TestCommandSpawnAutoTargetsSpecifiedWindow(t *testing.T) {
 
 	setSessionLayoutForTest(t, sess, mainWindow.ID, []*mux.Window{mainWindow, logsWindow}, p1, p2, p3, p4)
 
-	res := runTestCommand(t, srv, sess, "spawn", "--auto", "--window", "4", "--name", "worker-5")
+	res := runTestCommand(t, srv, sess, "spawn", "--auto", "--window", "2", "--name", "worker-5")
 	if res.cmdErr != "" {
 		t.Fatalf("spawn --auto --window failed: %s", res.cmdErr)
 	}
@@ -801,5 +801,54 @@ func TestCommandSpawnTargetsSpecifiedWindowActivePane(t *testing.T) {
 	}
 	if state.workerY >= state.p3Y {
 		t.Fatalf("worker-4 should split pane-2, not pane-3: %+v", state)
+	}
+}
+
+func TestResolveCreatePaneTargetWindowUsesIndexNotID(t *testing.T) {
+	t.Parallel()
+
+	_, sess, cleanup := newCommandTestSession(t)
+	t.Cleanup(cleanup)
+
+	p1 := newTestPane(sess, 1, "pane-1")
+	p2 := newTestPane(sess, 2, "pane-2")
+	first := mux.NewWindow(p1, 80, 23)
+	first.ID = 2
+	first.Name = "first"
+	second := mux.NewWindow(p2, 80, 23)
+	second.ID = 3
+	second.Name = "second"
+	setSessionLayoutForTest(t, sess, first.ID, []*mux.Window{first, second}, p1, p2)
+
+	tests := []struct {
+		name     string
+		ref      string
+		wantName string
+		wantErr  string
+	}{
+		{name: "index one is the first window", ref: "1", wantName: "first"},
+		{name: "index two is the second window, not window ID 2", ref: "2", wantName: "second"},
+		{name: "a window ID past the last index is not found", ref: "3", wantErr: `window "3" not found`},
+		{name: "name", ref: "second", wantName: "second"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			type result struct {
+				name string
+				err  string
+			}
+			got := mustSessionQuery(t, sess, func(sess *Session) result {
+				w, err := resolveCreatePaneTargetWindow(sess, p1.ID, "spawn", tt.ref)
+				if err != nil {
+					return result{err: err.Error()}
+				}
+				return result{name: w.Name}
+			})
+			if got.name != tt.wantName || got.err != tt.wantErr {
+				t.Fatalf("resolve %q = (%q, %q), want (%q, %q)", tt.ref, got.name, got.err, tt.wantName, tt.wantErr)
+			}
+		})
 	}
 }

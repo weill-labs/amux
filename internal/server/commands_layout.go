@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
@@ -272,11 +271,11 @@ func runCreateMirrorPane(ctx *CommandContext, actorPaneID uint32, command string
 func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, placement createPanePlacement, paneRef, windowRef string) (createPaneSnapshot, error) {
 	return enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (createPaneSnapshot, error) {
 		if placement == createPanePlacementColumnFill {
-			resolvedWindowRef, err := resolveCreatePaneWindowHint(sess, actorPaneID, paneRef, windowRef)
+			w, err := resolveColumnFillWindow(sess, actorPaneID, command, paneRef, windowRef)
 			if err != nil {
 				return createPaneSnapshot{}, err
 			}
-			return queryColumnFillCreatePaneSnapshot(sess, actorPaneID, command, resolvedWindowRef)
+			return queryColumnFillCreatePaneSnapshot(sess, w)
 		}
 		if paneRef != "" {
 			pane, resolvedWindow, err := sess.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
@@ -359,27 +358,24 @@ func remoteMirrorCreatePaneTarget(sess *Session, w *mux.Window, pane *mux.Pane) 
 	return target, true, nil
 }
 
-func resolveCreatePaneWindowHint(sess *Session, actorPaneID uint32, paneRef, windowRef string) (string, error) {
+// resolveColumnFillWindow picks the window for a column-fill spawn: the window
+// holding paneRef when one is given, otherwise the --window target.
+func resolveColumnFillWindow(sess *Session, actorPaneID uint32, command, paneRef, windowRef string) (*mux.Window, error) {
 	if paneRef == "" {
-		return windowRef, nil
+		return resolveCreatePaneTargetWindow(sess, actorPaneID, command, windowRef)
 	}
 	_, resolvedWindow, err := sess.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if resolvedWindow == nil {
-		return "", fmt.Errorf("pane not in any window")
+		return nil, fmt.Errorf("pane not in any window")
 	}
-	return strconv.Itoa(int(resolvedWindow.ID)), nil
+	return resolvedWindow, nil
 }
 
 func resolveCreatePaneTargetWindow(sess *Session, actorPaneID uint32, command, windowRef string) (*mux.Window, error) {
 	if windowRef != "" {
-		if windowID, err := strconv.Atoi(windowRef); err == nil {
-			if w := sess.windowByID(uint32(windowID)); w != nil {
-				return w, nil
-			}
-		}
 		w := sess.resolveWindow(windowRef)
 		if w == nil {
 			return nil, fmt.Errorf("window %q not found", windowRef)
@@ -393,12 +389,7 @@ func resolveCreatePaneTargetWindow(sess *Session, actorPaneID uint32, command, w
 	return w, nil
 }
 
-func queryColumnFillCreatePaneSnapshot(sess *Session, actorPaneID uint32, command, windowRef string) (createPaneSnapshot, error) {
-	w, err := resolveCreatePaneTargetWindow(sess, actorPaneID, command, windowRef)
-	if err != nil {
-		return createPaneSnapshot{}, err
-	}
-
+func queryColumnFillCreatePaneSnapshot(sess *Session, w *mux.Window) (createPaneSnapshot, error) {
 	plan, err := w.PlanColumnFillSpawn()
 	if err != nil {
 		return createPaneSnapshot{}, err
