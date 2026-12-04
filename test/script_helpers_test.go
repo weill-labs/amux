@@ -54,7 +54,7 @@ func repoPath(tb testing.TB, rel string) string {
 func TestSkipAuditDir(t *testing.T) {
 	t.Parallel()
 
-	skip := []string{".git", "vendor", "testdata", "node_modules"}
+	skip := []string{".git", ".claude", "vendor", "testdata", "node_modules"}
 	for _, name := range skip {
 		if !skipAuditDir(name) {
 			t.Errorf("skipAuditDir(%q) = false, want true", name)
@@ -68,11 +68,11 @@ func TestSkipAuditDir(t *testing.T) {
 }
 
 // skipAuditDir reports whether a directory (by base name) should be skipped by
-// repo-tree audit walks. It excludes VCS metadata, vendored deps, and test
-// fixtures.
+// repo-tree audit walks. It excludes VCS metadata, agent worktrees (.claude),
+// vendored deps, and test fixtures.
 func skipAuditDir(name string) bool {
 	switch name {
-	case ".git", "vendor", "testdata", "node_modules":
+	case ".git", ".claude", "vendor", "testdata", "node_modules":
 		return true
 	default:
 		return false
