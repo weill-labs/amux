@@ -1,6 +1,7 @@
 package mirror
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/weill-labs/amux/internal/config"
@@ -215,32 +216,58 @@ func (m *Manager) attachAndReadWindow(localWindowID uint32, owner *windowMirrorS
 	generation, ok := m.markWindowConnected(localWindowID, owner, link)
 	if !ok {
 		_ = link.Close()
-		return true, true
+		return false, true
 	}
 
-	err = m.readLoopWindow(localWindowID, owner, generation, link)
+	// The attach only counts as connected (resetting the retry budget) once
+	// the remote has answered with a layout: writing the attach message
+	// succeeds even when the remote is about to reject or drop it.
+	connected, err = m.readLoopWindow(localWindowID, owner, generation, link)
 	_ = link.Close()
+	var rejected *windowAttachRejectedError
+	if errors.As(err, &rejected) {
+		m.markWindowDead(localWindowID, owner, rejected.message)
+		return connected, true
+	}
 	if err != nil {
 		m.recordWindowError(localWindowID, owner, err)
 		if m.isWindowTerminal(localWindowID, owner) {
-			return true, true
+			return connected, true
 		}
 	}
-	return true, false
+	return connected, false
 }
 
-func (m *Manager) readLoopWindow(localWindowID uint32, owner *windowMirrorState, generation uint64, link *remote.Link) error {
+// windowAttachRejectedError reports that the remote answered a window
+// subscription with a command error (unknown session or window, ...).
+// Redialing cannot fix that, so it ends the mirror instead of being retried.
+type windowAttachRejectedError struct {
+	message string
+}
+
+func (e *windowAttachRejectedError) Error() string { return e.message }
+
+// readLoopWindow delivers layout snapshots until the link fails. gotLayout
+// reports whether the remote sent at least one layout on this link.
+func (m *Manager) readLoopWindow(localWindowID uint32, owner *windowMirrorState, generation uint64, link *remote.Link) (gotLayout bool, err error) {
 	for {
 		msg, err := link.ReadMsg()
 		if err != nil {
-			return err
+			return gotLayout, err
 		}
-		if msg == nil || msg.Type != proto.MsgTypeLayout || msg.Layout == nil {
+		if msg == nil {
 			continue
 		}
+		if msg.Type == proto.MsgTypeCmdResult && msg.CmdErr != "" {
+			return gotLayout, &windowAttachRejectedError{message: msg.CmdErr}
+		}
+		if msg.Type != proto.MsgTypeLayout || msg.Layout == nil {
+			continue
+		}
+		gotLayout = true
 		cb, ref, ok := m.windowLayoutCallback(localWindowID, owner, generation)
 		if !ok {
-			return nil
+			return gotLayout, nil
 		}
 		if cb != nil {
 			cb(localWindowID, ref, msg.Layout)

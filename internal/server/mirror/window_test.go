@@ -1,9 +1,11 @@
 package mirror
 
 import (
+	"context"
 	"errors"
 	"net"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -247,5 +249,72 @@ func TestManagerWindowLinkOutlivesAttachTimeout(t *testing.T) {
 	}
 	if snap, _ := mgr.WindowSnapshot(7); snap.State != StateConnected || snap.Generation != 1 {
 		t.Fatalf("snapshot = %+v, want connected at generation 1", snap)
+	}
+}
+
+// windowAttachScriptDialer answers every window subscription by running serve
+// on the remote end of the link, counting how many times the mirror dialed.
+type windowAttachScriptDialer struct {
+	calls atomic.Int32
+	serve func(net.Conn)
+}
+
+func (d *windowAttachScriptDialer) Dial(context.Context, config.Host) (net.Conn, error) {
+	d.calls.Add(1)
+	serverConn, clientConn := net.Pipe()
+	go d.serve(serverConn)
+	return clientConn, nil
+}
+
+func TestManagerWindowMirrorStopsRedialingFailedAttach(t *testing.T) {
+	t.Parallel()
+
+	const maxAttempts = 2
+	tests := []struct {
+		name      string
+		serve     func(net.Conn)
+		wantErr   string
+		wantDials int32
+	}{
+		{
+			name:      "remote rejects the attach",
+			serve:     func(conn net.Conn) { serveAttachCommandError(conn, "window \"amux\" not found") },
+			wantErr:   "window \"amux\" not found",
+			wantDials: 1,
+		},
+		{
+			name: "remote drops the link before any layout",
+			serve: func(conn net.Conn) {
+				_, _ = proto.NewReader(conn).ReadMsg()
+				_ = conn.Close()
+			},
+			wantErr:   "remote window connection retry budget exhausted",
+			wantDials: 1 + maxAttempts,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dialer := &windowAttachScriptDialer{serve: tt.serve}
+			mgr := NewManager(Config{
+				Hosts:       map[string]config.Host{"h": {SSH: "x", Session: "main", SocketPath: "/tmp/x"}},
+				Dialer:      dialer,
+				RetryPolicy: remoteRetryPolicyForTest(maxAttempts),
+			})
+			t.Cleanup(mgr.Close)
+
+			if err := mgr.TrackWindow(7, WindowRef{Host: "h", Session: "main", WindowName: "amux"}, 80, 24); err != nil {
+				t.Fatalf("TrackWindow: %v", err)
+			}
+
+			waitForWindowMirrorState(t, mgr, 7, StateDead)
+			if snap, _ := mgr.WindowSnapshot(7); snap.LastError != tt.wantErr {
+				t.Fatalf("LastError = %q, want %q", snap.LastError, tt.wantErr)
+			}
+			if got := dialer.calls.Load(); got != tt.wantDials {
+				t.Fatalf("dial calls = %d, want %d", got, tt.wantDials)
+			}
+		})
 	}
 }
