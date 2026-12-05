@@ -91,10 +91,6 @@ type Session struct {
 	// Internal event-loop watchdog timing. Zero uses the default 30s timeout.
 	SessionEventWatchdogTimeout time.Duration
 
-	// Session notice — server-owned transient message shown in the global bar.
-	notice      string
-	noticeToken uint64
-
 	// Capture forwarding — routes capture requests through an attached
 	// client so the result reflects client-side emulator state.
 	// The event loop owns the single in-flight request and queued requests.

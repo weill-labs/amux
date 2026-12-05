@@ -176,7 +176,6 @@ func (s *Session) snapshotLayout(idleSnap map[uint32]bool) *proto.LayoutSnapshot
 	snap := w.SnapshotLayout(s.Name)
 	snap.ActiveWindowID = s.ActiveWindowID
 	snap.PreviousWindowID = s.PreviousWindowID
-	snap.Notice = s.notice
 
 	for i, win := range s.Windows {
 		windowSnap := win.SnapshotWindow(i + 1)

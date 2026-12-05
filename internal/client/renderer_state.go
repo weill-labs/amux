@@ -19,7 +19,6 @@ type rendererSnapshot struct {
 	zoomedPaneID    uint32
 	leadPaneID      uint32
 	sessionName     string
-	sessionNotice   string
 	capabilities    proto.ClientCapabilities
 	width           int
 	height          int

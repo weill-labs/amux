@@ -10,7 +10,6 @@ type LayoutSnapshot struct {
 	ActivePaneID uint32         `json:"active_pane_id"`
 	ZoomedPaneID uint32         `json:"zoomed_pane_id"`
 	LeadPaneID   uint32         `json:"lead_pane_id,omitempty"`
-	Notice       string         `json:"notice,omitempty"`
 	Root         CellSnapshot   `json:"root"`
 	Panes        []PaneSnapshot `json:"panes"`
 	Width        int            `json:"width"`
@@ -83,7 +82,6 @@ type CaptureJSON struct {
 	Window  CaptureWindow `json:"window"`
 	Width   int           `json:"width"`
 	Height  int           `json:"height"`
-	Notice  string        `json:"notice,omitempty"`
 	Panes   []CapturePane `json:"panes"`
 	UI      *CaptureUI    `json:"ui,omitempty"`
 	Error   *CaptureError `json:"error,omitempty"`

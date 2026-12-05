@@ -13,7 +13,6 @@ import (
 
 type serverFullSessionCapture struct {
 	session      string
-	notice       string
 	width        int
 	height       int
 	root         *mux.LayoutCell
@@ -58,7 +57,7 @@ func (s serverFullSessionCapture) compositor() *render.Compositor {
 }
 
 func (s serverFullSessionCapture) renderANSI() string {
-	return s.compositor().RenderFullWithOverlay(s.root, s.activePaneID, s.lookup, render.OverlayState{Message: s.notice}, false)
+	return s.compositor().RenderFullWithOverlay(s.root, s.activePaneID, s.lookup, render.OverlayState{}, false)
 }
 
 func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map[uint32]proto.PaneAgentStatus) proto.CaptureJSON {
@@ -67,7 +66,6 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 		Window:  s.window,
 		Width:   s.width,
 		Height:  s.height,
-		Notice:  s.notice,
 		Panes:   make([]proto.CapturePane, 0, len(s.panes)),
 	}
 	includeHistory := req.HistoryMode && req.FormatJSON
@@ -247,7 +245,6 @@ func (s *Session) captureFullSessionSnapshot() (serverFullSessionCapture, error)
 
 		return serverFullSessionCapture{
 			session:      s.Name,
-			notice:       s.notice,
 			width:        w.Width,
 			height:       w.Height + render.GlobalBarHeight,
 			root:         root,

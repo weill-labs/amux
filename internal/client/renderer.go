@@ -67,7 +67,6 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 		next := &rendererSnapshot{
 			paneInfo:        make(map[uint32]proto.PaneSnapshot),
 			sessionName:     snap.SessionName,
-			sessionNotice:   snap.Notice,
 			capabilities:    prev.capabilities,
 			activePaneID:    snap.ActivePaneID,
 			zoomedPaneID:    snap.ZoomedPaneID,
@@ -350,7 +349,6 @@ func (r *Renderer) RenderFullWithOverlayStats(paneLookup func(*rendererActorStat
 			return result{}
 		}
 		root, activePaneID := snap.captureRoot(st.compositor.LayoutHeight())
-		overlay = r.mergeOverlay(snap, overlay)
 		out, stats := st.compositor.RenderFullWithOverlayStats(root, activePaneID, func(paneID uint32) render.PaneData {
 			return paneLookup(st, paneID)
 		}, overlay, clearScreen...)
@@ -376,7 +374,6 @@ func (r *Renderer) RenderDiffWithOverlayDirtyStats(
 			return result{}
 		}
 		root, activePaneID := snap.captureRoot(st.compositor.LayoutHeight())
-		overlay = r.mergeOverlay(snap, overlay)
 		out, stats := st.compositor.RenderDiffWithOverlayDirtyStats(root, activePaneID, func(paneID uint32) render.PaneData {
 			return paneLookup(st, paneID)
 		}, overlay, dirtyPanes, fullRedraw)
@@ -410,7 +407,7 @@ func (r *Renderer) Capture(stripANSI bool) string {
 	}
 	comp := snap.captureCompositor()
 	root, activePaneID := snap.captureRoot(comp.LayoutHeight())
-	raw := comp.RenderFullWithOverlay(root, activePaneID, snap.paneLookupFromCaptureSnapshot, r.mergeOverlay(snap, render.OverlayState{}), false)
+	raw := comp.RenderFullWithOverlay(root, activePaneID, snap.paneLookupFromCaptureSnapshot, render.OverlayState{}, false)
 	if stripANSI {
 		return render.MaterializeGrid(raw, snap.width, snap.height)
 	}
@@ -457,7 +454,7 @@ func (r *Renderer) CaptureColorMap() string {
 	}
 	comp := snap.captureCompositor()
 	root, activePaneID := snap.captureRoot(comp.LayoutHeight())
-	raw := comp.RenderFullWithOverlay(root, activePaneID, snap.paneLookupFromCaptureSnapshot, r.mergeOverlay(snap, render.OverlayState{}), false)
+	raw := comp.RenderFullWithOverlay(root, activePaneID, snap.paneLookupFromCaptureSnapshot, render.OverlayState{}, false)
 	return render.ExtractColorMap(raw, snap.width, snap.height) + "\n"
 }
 
@@ -484,7 +481,6 @@ func (r *Renderer) captureJSONValueWithHistory(agentStatus map[uint32]proto.Pane
 		Session: snap.sessionName,
 		Width:   snap.width,
 		Height:  snap.height,
-		Notice:  snap.sessionNotice,
 	}
 	for _, ws := range snap.windows {
 		if ws.ID == snap.activeWinID {
@@ -750,13 +746,6 @@ func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, sna
 		Content:       content,
 	}, agentStatus)
 	return cp, true
-}
-
-func (r *Renderer) mergeOverlay(snap *rendererSnapshot, overlay render.OverlayState) render.OverlayState {
-	if overlay.Message == "" {
-		overlay.Message = snap.sessionNotice
-	}
-	return overlay
 }
 
 func (r *Renderer) resizeSnapshotEmulators(next *rendererSnapshot, emulators map[uint32]mux.TerminalEmulator) {

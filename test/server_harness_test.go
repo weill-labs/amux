@@ -950,8 +950,8 @@ func summarizeDiagnosticCaptureJSON(raw string) string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "window=%d:%s index=%d size=%dx%d panes=%d notice=%q",
-		capture.Window.ID, capture.Window.Name, capture.Window.Index, capture.Width, capture.Height, len(capture.Panes), capture.Notice)
+	fmt.Fprintf(&b, "window=%d:%s index=%d size=%dx%d panes=%d",
+		capture.Window.ID, capture.Window.Name, capture.Window.Index, capture.Width, capture.Height, len(capture.Panes))
 	for _, pane := range capture.Panes {
 		pos := "unknown"
 		if pane.Position != nil {
@@ -1631,7 +1631,7 @@ func TestFormatDiagnosticSnapshotIncludesWaitState(t *testing.T) {
 		Wait:               `waiting for pane-1 to contain "$"`,
 		Command:            `amux wait-for pane-1 "$" --timeout 10s`,
 		Generation:         "generation: 42",
-		JSONCaptureSummary: "window=1:main index=1 size=80x24 panes=1 notice=\"\"",
+		JSONCaptureSummary: "window=1:main index=1 size=80x24 panes=1",
 		PlainCapture:       "[pane-1]\n$",
 		ServerLogTail:      "ready\n",
 	})
@@ -1688,7 +1688,7 @@ func TestSummarizeDiagnosticCaptureJSONIncludesPaneState(t *testing.T) {
 
 	summary := summarizeDiagnosticCaptureJSON(string(raw))
 	for _, want := range []string{
-		`window=1:main index=1 size=80x24 panes=2 notice=""`,
+		`window=1:main index=1 size=80x24 panes=2`,
 		`- pane-1 id=1 pos=0,0 80x23 cursor=7,0 idle=true cmd="bash" flags=active first="PROMPT$"`,
 		`- pane-2 id=2 pos=0,0 40x10 cursor=0,0 idle=false cmd="ssh" first="REMOTE"`,
 	} {

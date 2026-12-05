@@ -515,16 +515,6 @@ func globalBarWindowInfos(cr *ClientRenderer) []render.WindowInfo {
 	return infos
 }
 
-func globalBarMessage(cr *ClientRenderer, snap *rendererSnapshot) string {
-	if message := cr.prefixMessage(); message != "" {
-		return message
-	}
-	if snap == nil {
-		return ""
-	}
-	return snap.sessionNotice
-}
-
 func globalBarPaneCount(layout *mux.LayoutCell) int {
 	if layout == nil {
 		return 0
@@ -548,7 +538,7 @@ func globalBarShowsHelp(cr *ClientRenderer, layout *mux.LayoutCell, windows []re
 		snap.sessionName,
 		globalBarPaneCount(layout),
 		windows,
-		globalBarMessage(cr, snap),
+		cr.prefixMessage(),
 		time.Now(),
 	)
 }

@@ -19,7 +19,6 @@ func sampleLayoutSnapshot() *LayoutSnapshot {
 		SessionName:  "sample",
 		ActivePaneID: 2,
 		ZoomedPaneID: 3,
-		Notice:       "notice",
 		Root: CellSnapshot{
 			X:      0,
 			Y:      0,
