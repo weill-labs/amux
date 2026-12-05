@@ -414,6 +414,9 @@ type Server struct {
 	// ResolveReloadExecPath resolves the executable path for server reload.
 	// Defaults to reload.ResolveExecutable; tests inject stubs.
 	ResolveReloadExecPath func() (string, error)
+	// reloadExec replaces the process image during hot reload.
+	// Nil uses syscall.Exec; tests inject a stub.
+	reloadExec func(string, []string, []string) error
 	// watchdogRecoveryExec replaces the process image during watchdog recovery.
 	// Nil uses syscall.Exec; tests inject a stub.
 	watchdogRecoveryExec func(string, []string, []string) error

@@ -123,7 +123,7 @@ func (s *Server) Reload(execPath string) error {
 	// child shells from inheriting them, but must survive exec).
 	env := append(os.Environ(), "AMUX_CHECKPOINT="+cpPath)
 	env = append(env, s.Env.Export()...)
-	execErr := syscall.Exec(execPath, os.Args, env)
+	execErr := s.execReload(execPath, os.Args, env)
 
 	// If we get here, the exec call failed — undo changes
 	sess.shutdown.Store(false)
@@ -135,6 +135,13 @@ func (s *Server) Reload(execPath string) error {
 		"error", execErr,
 	)
 	return fmt.Errorf("server exec: %w", execErr)
+}
+
+func (s *Server) execReload(execPath string, argv []string, env []string) error {
+	if s.reloadExec != nil {
+		return s.reloadExec(execPath, argv, env)
+	}
+	return syscall.Exec(execPath, argv, env)
 }
 
 func (s *Session) buildReloadCheckpoint() (*checkpoint.ServerCheckpoint, error) {
