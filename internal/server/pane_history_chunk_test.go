@@ -66,6 +66,47 @@ func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) 
 	}
 }
 
+func TestFindPaneHistoryChunkEndRespectsCellBudget(t *testing.T) {
+	t.Parallel()
+
+	// Lines of 4 identical cells encode to a few bytes each, so the byte
+	// threshold never splits them; only the cell budget does.
+	cells := make([]proto.Cell, 4)
+	for i := range cells {
+		cells[i] = proto.Cell{Char: "x", Width: 1}
+	}
+	history := make([]proto.StyledLine, 5)
+	for i := range history {
+		history[i] = proto.StyledLine{Text: "xxxx", Cells: cells}
+	}
+
+	tests := []struct {
+		name     string
+		start    int
+		maxCells int
+		want     int
+	}{
+		{name: "budget fits whole history", start: 0, maxCells: 20, want: 5},
+		{name: "budget splits on line boundary", start: 0, maxCells: 8, want: 2},
+		{name: "budget mid-line rounds down", start: 1, maxCells: 11, want: 3},
+		{name: "line wider than budget still advances", start: 2, maxCells: 3, want: 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := findPaneHistoryChunkEnd(1, history, tt.start, paneHistoryChunkThreshold, tt.maxCells, true)
+			if err != nil {
+				t.Fatalf("findPaneHistoryChunkEnd: %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("findPaneHistoryChunkEnd(start=%d, maxCells=%d) = %d, want %d", tt.start, tt.maxCells, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestNewPaneHistoryMessageCopiesStyledLineHeaders(t *testing.T) {
 	t.Parallel()
 

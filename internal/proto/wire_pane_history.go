@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -23,6 +24,14 @@ const wireFormatPaneHistory byte = 0x02
 // other counts. This cap guards the decode-time allocation against corrupted
 // frames while staying far above any real terminal width.
 const maxPaneHistoryLineCells = 1 << 16
+
+// MaxPaneHistoryCells bounds the total cells decoded from one pane-history
+// message. Because a 65,536-cell run costs only a few wire bytes, the
+// per-line cap alone lets a few KB of payload expand to gigabytes across many
+// lines. 8Mi cells (~640 MiB of decoded Cells at 80 bytes each) is ~3x the
+// default 5,000-line scrollback at a 500-column width; the server splits
+// larger histories into multiple messages that each stay under this cap.
+const MaxPaneHistoryCells = 1 << 23
 
 // maxPaneHistoryPrealloc caps how many elements a decoded count may reserve up
 // front. Counts are only validated against the declared payload length, which
@@ -374,6 +383,12 @@ func encodePaneHistoryPayloadFresh(msg *Message) ([]byte, error) {
 }
 
 func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen int) (*Message, error) {
+	return decodePaneHistoryPayloadLimited(paneID, r, payloadLen, MaxPaneHistoryCells)
+}
+
+// decodePaneHistoryPayloadLimited decodes a pane-history payload, failing once
+// the decoded styled lines would hold more than maxCells cells in total.
+func decodePaneHistoryPayloadLimited(paneID uint32, r *paneHistoryReader, payloadLen, maxCells int) (*Message, error) {
 	flags, err := r.ReadByte()
 	if err != nil {
 		return nil, fmt.Errorf("reading pane history flags: %w", err)
@@ -416,6 +431,7 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 	}
 
 	styledHistory := make([]StyledLine, 0, paneHistoryPrealloc(styledCount))
+	totalCellsRemaining := maxCells
 	for i := 0; i < styledCount; i++ {
 		lineFlags, err := r.ReadByte()
 		if err != nil {
@@ -441,7 +457,11 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 				if err != nil {
 					return nil, fmt.Errorf("reading styled line %d run %d length: %w", i, runIndex, err)
 				}
+				if runLen > totalCellsRemaining {
+					return nil, fmt.Errorf("pane history exceeds %d cells at styled line %d", maxCells, i)
+				}
 				cellsRemaining -= runLen
+				totalCellsRemaining -= runLen
 				char, err := readPaneHistoryString(r)
 				if err != nil {
 					return nil, fmt.Errorf("reading styled line %d run %d char: %w", i, runIndex, err)
@@ -462,6 +482,9 @@ func decodePaneHistoryPayload(paneID uint32, r *paneHistoryReader, payloadLen in
 					Width: width,
 					Style: styles[styleIndex],
 				}
+				// Reserve the run up front: repeated append growth would
+				// allocate several times the decoded size for wide runs.
+				line.Cells = slices.Grow(line.Cells, runLen)
 				for j := 0; j < runLen; j++ {
 					line.Cells = append(line.Cells, cell)
 				}

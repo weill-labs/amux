@@ -953,3 +953,40 @@ func equalColorsByRGBA(got, want color.Color) bool {
 	wr, wg, wb, wa := want.RGBA()
 	return gr == wr && gg == wg && gb == wb && ga == wa
 }
+
+func TestDecodePaneHistoryPayloadTotalCellLimit(t *testing.T) {
+	t.Parallel()
+
+	const maxCells = 2 * maxPaneHistoryLineCells
+	tests := []struct {
+		name    string
+		lines   int
+		wantErr string
+	}{
+		{name: "under limit", lines: 1},
+		{name: "exactly at limit", lines: 2},
+		{name: "over limit", lines: 3, wantErr: "pane history exceeds 131072 cells at styled line 2"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Strip the 9-byte frame header (format byte, pane ID, length).
+			payload := wideRunPaneHistoryFrame(tt.lines)[9:]
+			msg, err := decodePaneHistoryPayloadLimited(1, newPaneHistoryReader(bytes.NewReader(payload), int64(len(payload))), len(payload), maxCells)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("decode error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("decode error = %v", err)
+			}
+			if got := len(msg.StyledHistory); got != tt.lines {
+				t.Fatalf("decoded %d lines, want %d", got, tt.lines)
+			}
+		})
+	}
+}

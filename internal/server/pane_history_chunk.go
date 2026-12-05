@@ -20,7 +20,7 @@ func chunkPaneHistoryMessages(paneID uint32, history []proto.StyledLine, maxChun
 
 	messages := make([]*Message, 0, 1)
 	for start := 0; start < len(history); {
-		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, binaryPaneHistory)
+		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, proto.MaxPaneHistoryCells, binaryPaneHistory)
 		if err != nil {
 			return nil, err
 		}
@@ -40,7 +40,8 @@ func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine
 				return messages, nil
 			}
 		}
-		if payloadLen, ok := cache.PayloadLen(version); ok && payloadLen+paneHistoryBinaryFrameHeaderSize <= maxChunkSize {
+		if payloadLen, ok := cache.PayloadLen(version); ok && payloadLen+paneHistoryBinaryFrameHeaderSize <= maxChunkSize &&
+			paneHistoryCellEnd(history, 0, proto.MaxPaneHistoryCells) == len(history) {
 			return []*Message{newPaneHistoryMessageWithCache(paneID, history, cache, version)}, nil
 		}
 	}
@@ -52,7 +53,7 @@ func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine
 	messages := make([]*Message, 0, 1)
 	chunks := make([]proto.PaneHistoryPayloadChunk, 0, 1)
 	for start := 0; start < len(history); {
-		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, binaryPaneHistory)
+		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, proto.MaxPaneHistoryCells, binaryPaneHistory)
 		if err != nil {
 			return nil, err
 		}
@@ -72,8 +73,12 @@ func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine
 	return messages, nil
 }
 
-func findPaneHistoryChunkEnd(paneID uint32, history []proto.StyledLine, start, maxChunkSize int, binaryPaneHistory bool) (int, error) {
-	lo, hi := start+1, len(history)
+// findPaneHistoryChunkEnd returns the end of the longest history[start:end]
+// chunk whose encoded message fits maxChunkSize bytes and whose lines hold at
+// most maxCells cells, so the receiver's total-cell decode cap never rejects a
+// chunk. A chunk always holds at least one line.
+func findPaneHistoryChunkEnd(paneID uint32, history []proto.StyledLine, start, maxChunkSize, maxCells int, binaryPaneHistory bool) (int, error) {
+	lo, hi := start+1, paneHistoryCellEnd(history, start, maxCells)
 	best := start
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
@@ -92,6 +97,19 @@ func findPaneHistoryChunkEnd(paneID uint32, history []proto.StyledLine, start, m
 		return best, nil
 	}
 	return start + 1, nil
+}
+
+// paneHistoryCellEnd returns the largest end such that history[start:end]
+// holds at most maxCells cells, but always at least start+1.
+func paneHistoryCellEnd(history []proto.StyledLine, start, maxCells int) int {
+	cells := 0
+	for end := start; end < len(history); end++ {
+		cells += len(history[end].Cells)
+		if cells > maxCells {
+			return max(end, start+1)
+		}
+	}
+	return len(history)
 }
 
 func newPaneHistoryMessage(paneID uint32, history []proto.StyledLine) *Message {
