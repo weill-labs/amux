@@ -188,8 +188,10 @@ func TestRespawnCommandRestartsLocalPaneInPlace(t *testing.T) {
 	if len(state.history) != 0 {
 		t.Fatalf("respawned scrollback = %#v, want empty", state.history)
 	}
-	if len(state.content) == 0 || strings.TrimSpace(state.content[0]) != "" {
-		t.Fatalf("respawned content = %#v, want blank screen", state.content)
+	// The respawned shell can draw its prompt before this query runs, so the
+	// screen need not be blank; it must not carry the old pane's output.
+	if strings.Contains(strings.Join(state.content, "\n"), "stale-screen") {
+		t.Fatalf("respawned content = %#v, want old screen cleared", state.content)
 	}
 	if state.emulatorCol != 80 || state.emulatorRow != 22 {
 		t.Fatalf("respawned emulator size = %dx%d, want 80x22", state.emulatorCol, state.emulatorRow)
