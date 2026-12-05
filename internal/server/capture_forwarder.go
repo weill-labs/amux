@@ -23,11 +23,11 @@ func (f *captureForwarder) nextRequestID() uint64 {
 	return f.requestCounter.Add(1)
 }
 
-func (f *captureForwarder) routeResponse(msg *Message, send func(*captureRequest)) {
-	if f.current == nil {
+func (f *captureForwarder) routeResponse(from *clientConn, msg *Message, send func(*captureRequest)) {
+	req := f.current
+	if req == nil {
 		return
 	}
-	req := f.current
 	f.current = nil
 	select {
 	case req.reply <- msg:

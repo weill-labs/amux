@@ -53,7 +53,7 @@ func TestQueuedCommandDebugFramesForwardsThroughAttachedClient(t *testing.T) {
 			return
 		}
 		requestCh <- msg
-		sess.routeCaptureResponse(&Message{
+		sess.routeCaptureResponse(attached, &Message{
 			Type:      MsgTypeCaptureResponse,
 			CmdOutput: "samples: 1\n",
 		})

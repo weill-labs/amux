@@ -1262,6 +1262,30 @@ func TestRunSessionHandlesServerMessagesAndInteractiveInput(t *testing.T) {
 	h.output.waitContains(t, render.AltScreenExit)
 }
 
+func TestRunSessionCaptureResponseEchoesRequestID(t *testing.T) {
+	// Not parallel: newRunSessionHarness uses t.Setenv, so t.Parallel() would panic.
+	h := newRunSessionHarness(t, func(int) (int, int, error) {
+		return 80, 24, nil
+	})
+
+	h.waitAttach(t)
+	h.send(t, &proto.Message{Type: proto.MsgTypeLayout, Layout: sessionLayoutSnapshot(h.session)})
+	h.output.waitContains(t, render.AltScreenEnter)
+
+	h.send(t, &proto.Message{Type: proto.MsgTypeCaptureRequest, CmdArgs: []string{"--format", "json"}, CaptureRequestID: 42})
+	capture := h.waitMessage(t, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeCaptureResponse
+	})
+	if capture.CaptureRequestID != 42 {
+		t.Fatalf("capture response CaptureRequestID = %d, want 42", capture.CaptureRequestID)
+	}
+
+	h.send(t, &proto.Message{Type: proto.MsgTypeExit})
+	if err := h.waitRunResult(t); err != nil {
+		t.Fatalf("RunSession() = %v, want nil", err)
+	}
+}
+
 func TestRunSessionRenameWindowPromptHandlesTypeKeys(t *testing.T) {
 	// Not parallel: newRunSessionHarness uses t.Setenv, so t.Parallel() would panic.
 	h := newRunSessionHarness(t, func(int) (int, int, error) {

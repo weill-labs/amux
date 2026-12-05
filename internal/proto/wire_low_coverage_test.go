@@ -133,6 +133,8 @@ func TestWriteReadMsgAllMessageTypes(t *testing.T) {
 			},
 		},
 		{name: "capture response", msg: Message{Type: MsgTypeCaptureResponse, CmdOutput: "{json}\n"}},
+		{name: "capture request with request id", msg: Message{Type: MsgTypeCaptureRequest, CmdArgs: []string{"--format", "json"}, CaptureRequestID: 42}},
+		{name: "capture response with request id", msg: Message{Type: MsgTypeCaptureResponse, CmdOutput: "{json}\n", CaptureRequestID: 42}},
 		{name: "type keys", msg: Message{Type: MsgTypeTypeKeys, Input: []byte("abc")}},
 		{name: "ui event", msg: Message{Type: MsgTypeUIEvent, UIEvent: UIEventDisplayPanesShown}},
 		{name: "pane history", msg: Message{Type: MsgTypePaneHistory, PaneID: 4, History: []string{"one", "two"}}},

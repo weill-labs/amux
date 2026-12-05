@@ -209,6 +209,11 @@ type Message struct {
 	// MsgTypeCaptureRequest — server-gathered agent status for JSON capture.
 	// Keyed by pane ID. Only populated when capture args include --format json.
 	AgentStatus map[uint32]PaneAgentStatus
+	// MsgTypeCaptureRequest, MsgTypeCaptureResponse — correlates a client's
+	// capture response with the server request it answers. The server assigns
+	// a nonzero ID per request; the client echoes it back unchanged. Zero means
+	// the peer predates request IDs (see captureRequest.acceptsResponse).
+	CaptureRequestID uint64
 
 	// MsgTypeUIEvent
 	UIEvent string

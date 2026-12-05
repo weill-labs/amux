@@ -172,14 +172,14 @@ func TestCaptureForwarderCoverageHelpers(t *testing.T) {
 		}
 
 		first.startNext(send)
-		first.routeResponse(&Message{Type: MsgTypeCaptureResponse}, send)
+		first.routeResponse(nil, &Message{Type: MsgTypeCaptureResponse}, send)
 		sendCaptureRequest(nil, send)
 
 		req := &captureRequest{id: 7, reply: make(chan *Message, 1)}
 		req.reply <- &Message{Type: MsgTypeCaptureResponse}
 		first.current = req
 		first.startNext(send)
-		first.routeResponse(&Message{Type: MsgTypeCaptureResponse}, send)
+		first.routeResponse(nil, &Message{Type: MsgTypeCaptureResponse}, send)
 
 		if len(sent) != 0 {
 			t.Fatalf("idle helper paths should not send requests, got %v", sent)
@@ -228,7 +228,7 @@ func TestCaptureForwarderCoverageHelpers(t *testing.T) {
 		}
 
 		response := &Message{Type: MsgTypeCaptureResponse, CmdOutput: "ok"}
-		f.routeResponse(response, send)
+		f.routeResponse(nil, response, send)
 		select {
 		case got := <-req1.reply:
 			if got != response {

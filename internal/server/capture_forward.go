@@ -217,10 +217,10 @@ func ensureTrailingNewline(s string) string {
 }
 
 // routeCaptureResponse delivers a capture response from the interactive client
-// to the waiting forwardCaptureForActor caller. Thread-safe.
-func (s *Session) routeCaptureResponse(msg *Message) {
+// from to the waiting forwardCaptureForActor caller. Thread-safe.
+func (s *Session) routeCaptureResponse(from *clientConn, msg *Message) {
 	_, _ = enqueueSessionQueryOnState(s.context(), s, func(s *Session) (struct{}, error) {
-		s.ensureCaptureForwarder().routeResponse(msg, s.sendCaptureRequestAsync)
+		s.ensureCaptureForwarder().routeResponse(from, msg, s.sendCaptureRequestAsync)
 		return struct{}{}, nil
 	})
 }

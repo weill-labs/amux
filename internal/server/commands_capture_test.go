@@ -600,7 +600,7 @@ func respondToNextCaptureRequest(t *testing.T, sess *Session, conn net.Conn, out
 			return
 		}
 		requestCh <- msg
-		sess.routeCaptureResponse(&Message{
+		routeCaptureResponseFromCurrentClientForTest(sess, &Message{
 			Type:      MsgTypeCaptureResponse,
 			CmdOutput: output,
 		})

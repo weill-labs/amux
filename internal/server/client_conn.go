@@ -468,7 +468,7 @@ func (cc *clientConn) readLoop(srv *Server, sess *Session) {
 			}
 
 		case MsgTypeCaptureResponse:
-			sess.routeCaptureResponse(msg)
+			sess.routeCaptureResponse(cc, msg)
 		case MsgTypeUIEvent:
 			sess.enqueueUIEvent(cc, msg.UIEvent)
 		}

@@ -311,7 +311,7 @@ func TestForwardCaptureJSONWrapsBadClientResponses(t *testing.T) {
 				t.Fatalf("message type = %v, want capture request", msg.Type)
 			}
 
-			sess.routeCaptureResponse(&Message{
+			routeCaptureResponseFromCurrentClientForTest(sess, &Message{
 				Type:      MsgTypeCaptureResponse,
 				CmdOutput: tt.raw,
 			})
@@ -453,6 +453,19 @@ func blockClientWriterForTest(t *testing.T, id string) (*clientConn, func()) {
 	return cc, cleanup
 }
 
+// routeCaptureResponseFromCurrentClientForTest routes msg as if it came from
+// the client the in-flight capture request was sent to. It does not take a
+// *testing.T so goroutines that stand in for the client can call it.
+func routeCaptureResponseFromCurrentClientForTest(sess *Session, msg *Message) {
+	from, _ := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*clientConn, error) {
+		if current := sess.ensureCaptureForwarder().current; current != nil {
+			return current.client, nil
+		}
+		return nil, nil
+	})
+	sess.routeCaptureResponse(from, msg)
+}
+
 func captureForwarderSnapshotForTest(t *testing.T, sess *Session) captureForwarderState {
 	t.Helper()
 	return mustSessionQuery(t, sess, func(sess *Session) captureForwarderState {
@@ -550,7 +563,7 @@ func TestRouteCaptureResponseQueuedBlockedWriterDoesNotFreezeEventLoop(t *testin
 	resp := &Message{Type: MsgTypeCaptureResponse, CmdOutput: "ok"}
 	done := make(chan struct{})
 	go func() {
-		sess.routeCaptureResponse(resp)
+		sess.routeCaptureResponse(ready, resp)
 		close(done)
 	}()
 
@@ -726,7 +739,7 @@ func TestForwardCaptureJSONHandlesNilAndErrResponses(t *testing.T) {
 		{
 			name: "nil response",
 			routeResponse: func(sess *Session) {
-				sess.routeCaptureResponse(nil)
+				routeCaptureResponseFromCurrentClientForTest(sess, nil)
 			},
 			assert: func(t *testing.T, resp *Message) {
 				t.Helper()
@@ -739,7 +752,7 @@ func TestForwardCaptureJSONHandlesNilAndErrResponses(t *testing.T) {
 		{
 			name: "cmd err",
 			routeResponse: func(sess *Session) {
-				sess.routeCaptureResponse(&Message{Type: MsgTypeCaptureResponse, CmdErr: "boom"})
+				routeCaptureResponseFromCurrentClientForTest(sess, &Message{Type: MsgTypeCaptureResponse, CmdErr: "boom"})
 			},
 			assert: func(t *testing.T, resp *Message) {
 				t.Helper()
@@ -944,7 +957,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 				return
 			}
 			if msg.Type == MsgTypeCaptureResponse {
-				sess.routeCaptureResponse(msg)
+				sess.routeCaptureResponse(cc, msg)
 			}
 		}
 	}()
@@ -1116,7 +1129,7 @@ func deliverCaptureResponseForTest(t *testing.T, sess *Session, req *Message, re
 			output = "{\n  \"session\": \"test\",\n  \"window\": {\n    \"id\": 1,\n    \"name\": \"window-1\",\n    \"index\": 1\n  },\n  \"width\": 80,\n  \"height\": 24,\n  \"panes\": []\n}\n"
 		}
 	}
-	sess.routeCaptureResponse(&Message{
+	routeCaptureResponseFromCurrentClientForTest(sess, &Message{
 		Type:      MsgTypeCaptureResponse,
 		CmdOutput: output,
 	})
