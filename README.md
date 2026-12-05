@@ -264,8 +264,8 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 | `amux focus <pane\|direction>` | Focus by name, ID, or direction (left/right/up/down/next) |
 | `amux zoom [pane]` | Toggle zoom on a pane |
 | `amux kill [pane]` | Kill a pane (default: active) |
-| `amux send-keys (<pane>\|--window <index\|name>) [--via pty\|client] [--client <id>] [--wait ready\|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--hex] <keys>...` | Send keystrokes to a pane |
-| `amux broadcast (--panes <pane,pane,...> \| --window <index\|name> \| --match <glob>) [--hex] <keys>...` | Send the same keystrokes to multiple panes |
+| `amux send-keys (<pane>\|--window <index\|name>) [--via pty\|client] [--client <id>] [--wait ready\|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--hex] <keys>...` | Send keystrokes to a pane (fails if the pane is a mirror that is not connected) |
+| `amux broadcast (--panes <pane,pane,...> \| --window <index\|name> \| --match <glob>) [--hex] <keys>...` | Send the same keystrokes to multiple panes; mirror panes that are not connected are skipped and the command fails naming them |
 | `amux swap <p1> <p2> [--tree]` | Swap two panes, or their root-level groups with `--tree` |
 | `amux swap forward\|backward` | Swap active pane with neighbor |
 | `amux move <pane> up\|down` | Move a pane one slot within its split group |
