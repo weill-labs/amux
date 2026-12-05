@@ -227,9 +227,10 @@ func (s *Session) routeCaptureResponse(from *clientConn, msg *Message) {
 
 func (s *Session) captureRequestMessage(req *captureRequest) *Message {
 	return &Message{
-		Type:        MsgTypeCaptureRequest,
-		CmdArgs:     req.args,
-		AgentStatus: req.agentStatus,
+		Type:             MsgTypeCaptureRequest,
+		CmdArgs:          req.args,
+		AgentStatus:      req.agentStatus,
+		CaptureRequestID: req.id,
 	}
 }
 

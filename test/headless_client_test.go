@@ -376,6 +376,7 @@ func (hc *headlessClient) readLoop() {
 			hc.renderer.HandlePaneOutput(msg.PaneID, msg.PaneData)
 		case server.MsgTypeCaptureRequest:
 			resp := hc.renderer.HandleCaptureRequest(msg.CmdArgs, msg.AgentStatus)
+			resp.CaptureRequestID = msg.CaptureRequestID
 			if err := hc.writeConn(conn, resp); err != nil {
 				hc.clearConn(conn)
 				_ = conn.Close()

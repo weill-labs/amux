@@ -23,9 +23,14 @@ func (f *captureForwarder) nextRequestID() uint64 {
 	return f.requestCounter.Add(1)
 }
 
+// routeResponse delivers msg to the in-flight request when it answers that
+// request, then starts the next queued request. Responses that do not match
+// the current request (a late reply to a request that already timed out, or a
+// reply from a different client) are dropped so they cannot be handed to a
+// later caller.
 func (f *captureForwarder) routeResponse(from *clientConn, msg *Message, send func(*captureRequest)) {
 	req := f.current
-	if req == nil {
+	if req == nil || !req.acceptsResponse(from, msg) {
 		return
 	}
 	f.current = nil
@@ -34,6 +39,23 @@ func (f *captureForwarder) routeResponse(from *clientConn, msg *Message, send fu
 	default:
 	}
 	f.startNext(send)
+}
+
+// acceptsResponse reports whether msg, received from client from, answers req.
+// The response must come from the client the request was sent to. A nonzero
+// CaptureRequestID must equal req.id. A zero ID is accepted as a legacy reply:
+// during a hot reload the client binary can briefly predate request IDs and
+// never echo one, and rejecting its replies would turn every capture into a
+// timeout until it re-execs. Such legacy replies get the pre-ID behavior
+// (matched to the current request); the server never sends ID zero itself.
+func (req *captureRequest) acceptsResponse(from *clientConn, msg *Message) bool {
+	if from != req.client {
+		return false
+	}
+	if msg == nil || msg.CaptureRequestID == 0 {
+		return true
+	}
+	return msg.CaptureRequestID == req.id
 }
 
 func (f *captureForwarder) startNext(send func(*captureRequest)) {

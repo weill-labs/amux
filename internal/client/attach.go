@@ -759,6 +759,9 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 					return localRenderResult{}
 				})
 				resp := cr.HandleCaptureRequest(msg.CmdArgs, msg.AgentStatus)
+				// Echo the request ID so the server can drop a reply that
+				// arrives after its request timed out.
+				resp.CaptureRequestID = msg.CaptureRequestID
 				if err := sendMessage(resp); err != nil {
 					return
 				}
