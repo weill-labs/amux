@@ -46,6 +46,13 @@ func (s *Server) Reload(execPath string) error {
 	// Stop PTY read broadcasts
 	sess.shutdown.Store(true)
 
+	// Freeze pane output before snapshotting: anything a pane prints from here
+	// on stays unread in the kernel PTY buffer for the exec'd server to read,
+	// instead of landing in this process's emulators after the snapshot. Every
+	// return below means the exec did not happen, so the reads must resume.
+	resumeReads := sess.pausePaneReads()
+	defer resumeReads()
+
 	// Build checkpoint
 	cp, err := sess.buildReloadCheckpoint()
 	if err != nil {
@@ -142,6 +149,44 @@ func (s *Server) execReload(execPath string, argv []string, env []string) error 
 		return s.reloadExec(execPath, argv, env)
 	}
 	return syscall.Exec(execPath, argv, env)
+}
+
+// pausePaneReads stops every local pane's PTY read loop so no output is
+// consumed between the reload snapshot and exec. A pane whose loop cannot be
+// paused in time is logged and left running: reload still proceeds, and only
+// that pane's output from the pre-exec window is at risk. The returned func
+// resumes every paused loop.
+func (s *Session) pausePaneReads() (resume func()) {
+	panes, err := enqueueSessionQueryOnState(s.context(), s, func(sess *Session) ([]*mux.Pane, error) {
+		return append([]*mux.Pane(nil), sess.Panes...), nil
+	})
+	if err != nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithTimeout(s.context(), s.checkpointSnapshotTimeout())
+	defer cancel()
+
+	resumes := make([]func(), 0, len(panes))
+	for _, pane := range panes {
+		if pane.IsProxy() {
+			continue
+		}
+		resumePane, err := pane.PauseReads(ctx)
+		if err != nil {
+			s.logger.Warn("pausing pane reads for reload failed",
+				"event", "hot_reload",
+				"pane_id", pane.ID,
+				"error", err,
+			)
+			continue
+		}
+		resumes = append(resumes, resumePane)
+	}
+	return func() {
+		for _, resumePane := range resumes {
+			resumePane()
+		}
+	}
 }
 
 func (s *Session) buildReloadCheckpoint() (*checkpoint.ServerCheckpoint, error) {

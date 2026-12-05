@@ -106,6 +106,38 @@ func ptyHasUnreadOutput(t *testing.T, fd int, within time.Duration) bool {
 	return n > 0 && fds[0].Revents&unix.POLLIN != 0
 }
 
+func TestPausePaneReadsSkipsPaneThatCannotPause(t *testing.T) {
+	t.Parallel()
+
+	sess := newSession("reload-pause-skip")
+	stopCrashCheckpointLoop(t, sess)
+	defer stopSessionBackgroundLoops(t, sess)
+
+	pane, writeOutput := startPTYBackedTestPane(t, sess)
+	proxy := newTestPane(sess, 2, "pane-2")
+	mustSessionMutation(t, sess, func(sess *Session) {
+		seedSessionPanesForTest(sess, pane, proxy)
+	})
+
+	// A pane already paused by someone else cannot be paused again; reload
+	// logs it and carries on rather than failing.
+	resumeOther, err := pane.PauseReads(context.Background())
+	if err != nil {
+		t.Fatalf("PauseReads() error = %v", err)
+	}
+	resume := sess.pausePaneReads()
+	resume()
+
+	writeOutput("still-paused")
+	if paneShows(pane, "still-paused", 100*time.Millisecond) {
+		t.Fatal("pausePaneReads resumed a pause it did not own")
+	}
+	resumeOther()
+	if !paneShows(pane, "still-paused", 5*time.Second) {
+		t.Fatal("pane reads did not resume")
+	}
+}
+
 // Output a pane prints after the reload snapshot must stay in the kernel PTY
 // buffer for the exec'd server, not be consumed into the old process's
 // emulator where the exec discards it.

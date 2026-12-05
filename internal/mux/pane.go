@@ -123,6 +123,10 @@ type Pane struct {
 	suppressCallbacks    atomic.Bool
 	closeReadLoopTimeout time.Duration
 
+	// Read-loop pause support for hot reload (see PauseReads).
+	readGate  atomic.Pointer[paneReadGate]
+	readPause atomic.Pointer[paneReadPause]
+
 	// Idle tracking (LAB-159)
 	createdAt        time.Time
 	lastBusySeenUnix atomic.Int64 // UnixNano; last time process tree showed busy
@@ -544,7 +548,10 @@ func (p *Pane) Start() {
 		}
 	})
 	if startRead {
-		go p.readLoop(ptmx, readLoopDone)
+		// Install the pause gate before the goroutine runs so a PauseReads
+		// issued right after Start cannot miss the loop.
+		gate := p.openReadGate(ptmx, readLoopDone)
+		go p.readLoop(ptmx, readLoopDone, gate)
 	}
 	if startDrain {
 		go p.drainResponses(emulator, ptmx, drainLoopDone)
@@ -571,12 +578,23 @@ func (p *Pane) SetOnCloseWarning(fn func(pane *Pane, message string, fields ...a
 }
 
 // readLoop reads PTY output, feeds the emulator, and notifies the callback.
-func (p *Pane) readLoop(ptmx *os.File, done chan struct{}) {
+// A non-nil gate lets PauseReads park the loop between reads.
+func (p *Pane) readLoop(ptmx *os.File, done chan struct{}, gate *paneReadGate) {
 	if done != nil {
 		defer close(done)
 	}
+	if gate != nil {
+		defer p.closeReadGate(gate)
+	}
 	buf := make([]byte, 32*1024)
 	for {
+		if gate != nil && gate.waitReadable() {
+			if p.closed.Load() {
+				return
+			}
+			p.parkReadLoop()
+			continue
+		}
 		n, err := ptmx.Read(buf)
 		if n > 0 {
 			if p.suppressCallbacks.Load() {
@@ -773,6 +791,7 @@ func (p *Pane) closeBlocking() error {
 	}
 	var ptmxErr error
 	if state.ptmx != nil {
+		p.wakeReadLoop()
 		ptmxErr = state.ptmx.Close()
 	}
 	closeTimeout := p.effectiveCloseReadLoopTimeout()
