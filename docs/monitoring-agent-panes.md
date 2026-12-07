@@ -53,7 +53,9 @@ metadata:
 scripts/amux-agent-state.sh working   # amux meta set "$AMUX_PANE" agent_state=working
 ```
 
-Accepted states are `working`, `idle`, `waiting`, and `done`. The script
+Accepted states are `working`, `idle`, `waiting`, and `done`. Each update
+also records `agent_state_at` (UTC, RFC 3339) so watchers can tell how old the
+label is. The script
 uses `$AMUX_PANE`, which amux sets in every pane, and does nothing outside
 amux. It ignores a failed `amux meta set`, so a restarting server never breaks
 the agent's hooks.
@@ -118,6 +120,7 @@ including under `codex exec`. Prefer hooks over Codex's `notify` setting:
 
 ```bash
 amux meta get pane-3 agent_state          # agent_state=idle
+amux meta get pane-3 agent_state_at       # agent_state_at=2026-12-07T08:00:00Z
 amux list                                 # META column shows agent_state=...
 amux capture --format json pane-3 | jq -r '.meta.kv.agent_state'
 ```
@@ -133,6 +136,32 @@ amux events --filter idle --pane pane-3 | while read -r _; do
     agent_state=idle)    echo "pane-3 finished its turn" ;;
   esac
 done
+```
+
+### Treat agent_state as a claim, not a fact
+
+`agent_state` changes only when a hook runs. If the agent crashes, is killed,
+or hangs mid-turn, no hook fires and the label keeps its last value — usually
+`working`. The script also drops updates silently when amux is unreachable
+(for example during a server restart), so a transition can be lost. A
+supervisor that trusts the label alone will miss exactly the stalled agents it
+is meant to catch.
+
+Cross-check the label against amux's own signals:
+
+| Label | amux signal | Likely situation |
+|-------|-------------|------------------|
+| any | `exited` event, or the pane's `current_command` is back to the shell | The agent process is gone; the label is stale. |
+| `working` | pane `idle` for well past the settle window (for example 2+ minutes) | Agents redraw a timer or spinner while working, so a long quiet stretch means the agent is hung or crashed without a `Stop`. |
+| `working` | `agent_state_at` is old and the screen has no `esc to interrupt` | A `Stop` update was probably lost; re-read the screen. |
+| `idle` / `waiting` | pane `busy` | The agent resumed; a `working` update may have been lost or is about to land. |
+
+```bash
+state=$(amux meta get pane-3 agent_state)
+idle=$(amux capture --format json pane-3 | jq -r '.idle')
+if [ "$state" = "agent_state=working" ] && [ "$idle" = "true" ]; then
+  echo "pane-3 claims working but its screen is quiet; check it"
+fi
 ```
 
 ## Fallback: parsing the screen
