@@ -28,16 +28,12 @@ amux capture --format json        # structured JSON output for agents
 - `CLAUDE.md` is a thin Claude Code shim plus notes about Claude-only hooks.
 - Claude Code also loads `.claude/settings.json` and `.claude/hooks/`.
 - Codex reads `AGENTS.md` and can discover repo skills from `.agents/skills/`.
-- When starting a Linear issue in an amux pane, prefer `scripts/set-pane-issue.sh LAB-XXX` so the current pane gets tagged automatically.
-- After `gh pr create`, run `scripts/watch-pr-ci.sh` once for that PR. For later updates to an open PR, prefer `scripts/push-and-watch-ci.sh` over bare `git push`.
-- If `scripts/watch-pr-ci.sh` reports failures, inspect the printed failed logs, fix the issue or explain why it is flaky/unrelated before handing the PR back.
 - Run `make setup` after cloning so repo Git hooks are active regardless of which tool you use.
-- When opening a PR from an amux pane, prefer `scripts/gh-pr-create.sh ...` so pane PR metadata syncs for any agent; later `git push` calls re-sync via the repo `pre-push` hook.
 - Optional for Codex users: trust the repo, then install the OpenAI Docs MCP server with `codex mcp add openaiDeveloperDocs --url https://developers.openai.com/mcp`.
 
 ## Test
 
-amux uses test-driven development with separate commits per phase. See [AGENTS.md — TDD Workflow](AGENTS.md#tdd-workflow) for the full red-green-refactor commit structure.
+Every bug fix and feature lands with a test in the same commit. See [AGENTS.md — Workflow](AGENTS.md#workflow).
 
 ### Integration tests
 
@@ -56,8 +52,6 @@ go test -v -run TestYourFeature ./test/ -timeout 30s
 Use table-driven tests with `t.Run(tt.name, ...)` and `t.Parallel()`. See `layout_test.go`, `window_test.go`, `emulator_test.go` for examples.
 
 Root CLI subprocess tests must use the shared hermetic helper in the root package tests. Do not open-code `exec.Command(os.Args[0], ...)` or inherit ambient `AMUX_SESSION` / `TMUX` state in those tests.
-
-If a change touches CLI dispatch branches in `main.go`, add direct unit coverage for those touched lines as well (for example in `main_test.go`). Hermetic subprocess tests still cover end-to-end behavior, but Codecov patch coverage measures the changed `main.go` lines directly and may not credit coverage that only flows through the subprocess path.
 
 ### Golden files
 
@@ -92,12 +86,10 @@ cd test && go test -run TestGolden -update
 3. Update `printUsage()` in `main.go`
 4. Write an integration test in `test/`
 
-## Pull requests
+## Commits
 
-- One logical change per PR
-- Tests are required (see sections above)
-- Keep PRs focused — avoid mixing features with refactors
+- Commit straight to `main`: one logical change per commit, with its test.
+- The pre-commit hook (goimports, golangci-lint, test invariants) must pass.
+- The pre-push hook runs the diff coverage check.
 
-Check the [Linear LAB project](https://linear.app/weill-labs/team/LAB) for open tasks and to report bugs.
-
-By submitting a pull request, you agree that your contribution is licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

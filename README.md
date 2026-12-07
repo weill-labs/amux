@@ -1,7 +1,6 @@
 # amux — terminal multiplexer for human+agent workflows
 
 [![CI](https://github.com/weill-labs/amux/actions/workflows/ci.yml/badge.svg)](https://github.com/weill-labs/amux/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/weill-labs/amux/graph/badge.svg?token=RY0CPn9v7g)](https://codecov.io/gh/weill-labs/amux)
 
 *Picture a terminal split into panes — each running an agent, possibly on a different machine. Can one agent reliably command another, wait for the result, and read it back, while the human watches it all happen?*
 
@@ -456,7 +455,6 @@ Shared repo guidance lives in [AGENTS.md](AGENTS.md). This is the instruction fi
 - Claude Code also loads repo automation from `.claude/settings.json` and `.claude/hooks/`.
 - Codex reads `AGENTS.md` and can discover repo skills from `.agents/skills/`.
 - `make setup` installs the repo Git hooks for everyone. It is not Claude-specific.
-- In an amux pane, prefer `scripts/gh-pr-create.sh ...` when opening a PR; with repo hooks active, later `git push` calls re-sync pane PR metadata for any agent.
 - Optional for Codex users: trust the repo, then install the OpenAI Docs MCP server with `codex mcp add openaiDeveloperDocs --url https://developers.openai.com/mcp`.
 
 ## License

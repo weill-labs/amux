@@ -83,31 +83,13 @@ Destructive actions that require user confirmation:
 - **Recovery ≠ assignment**: restoring a codex process is a separate action from giving it work. After recovery, leave workers at idle prompts. Only assign specific, user-approved issues.
 - **Detecting when a codex pane finishes**: poll `amux capture` for the **absence** of the `esc to interrupt` line (shown as `Working (Ns • esc to interrupt)` while codex is busy). Do **not** key on the input-box placeholder (`Improve documentation in @filename`) — it is always present, even mid-task, so it false-signals "idle" immediately. Give codex a few seconds to pick up a submitted prompt before the first poll.
 
-### Working In amux
+### Workflow
 
-When working in an amux pane, start Linear work with the helper script so the current pane is tagged automatically. Outside an amux pane, pass the pane explicitly. Open PRs with `scripts/gh-pr-create.sh ...` so pane PR metadata syncs regardless of which agent created the PR. With `make setup` active, the repo `pre-push` hook also re-syncs pane PR metadata for any later `git push`. Keep the repair helpers handy:
+Commit straight to `main` and push. No issue tracker, no PRs, no CI.
 
-```bash
-scripts/set-pane-issue.sh LAB-XXX
-scripts/set-pane-issue.sh pane-3 LAB-XXX
-scripts/gh-pr-create.sh --fill
-scripts/sync-pane-pr-meta.sh
-scripts/sync-pane-pr-meta.sh 123
-```
-
-Any agent can run `scripts/check-pane-issue-meta.sh` manually to check whether the current pane is tagged with a Linear issue.
-
-When a worker pushes fixes for Claude review findings, `scripts/check-claude-review.sh` reports whether the latest Claude verdict is `lgtm` or `findings`. Add `--watch` to wait for the next Claude review comment after the push before deciding whether more fixes are needed.
-
-### TDD Workflow
-
-All development follows red-green-refactor with **separate commits** for each phase:
-
-1. **Red** -- Write failing tests. Commit them alone. Confirm they fail for the right reason (missing feature, not a syntax error).
-2. **Green** -- Minimal production code to make tests pass. Commit separately.
-3. **Refactor** -- Simplify, extract helpers, remove duplication. Commit separately.
-
-The integration test harness makes this fast (~6s for the full suite).
+- Each commit is one logical change and carries its test: a bug fix includes a regression test that fails without the fix.
+- The pre-commit hook (goimports, golangci-lint, test invariants) must pass; the pre-push hook runs the diff coverage check.
+- For parallel agents, give each its own git worktree under `.claude/worktrees/` and merge the results onto `main`.
 
 ### Test Philosophy
 
@@ -119,7 +101,7 @@ When a change adds a new test or modifies an existing test, run that targeted te
 
 **CLI subprocess tests must use the shared hermetic helper.** Do not open-code `exec.Command(os.Args[0], ...)` or `exec.Command(amuxBin, ...)`, and do not inherit ambient `AMUX_SESSION` / `TMUX` state in root or `test/` package tests. Route those tests through the shared helper, for example `newHermeticAmuxCommand(t, "-s", session, "list")`, so they always run with an isolated session and scrubbed env.
 
-**Changes to `main.go` CLI dispatch need direct unit coverage on the touched lines.** Keep the hermetic subprocess tests for end-to-end CLI behavior, but when a change touches the dispatch branches in `main.go`, add direct unit coverage (for example in `main_test.go`) for those specific lines too. Codecov patch coverage measures the changed `main.go` lines directly and may miss coverage that only arrives through subprocess tests.
+**Changes to `main.go` CLI dispatch need direct unit coverage on the touched lines.** Keep the hermetic subprocess tests for end-to-end CLI behavior, but when a change touches the dispatch branches in `main.go`, add direct unit coverage (for example in `main_test.go`) for those specific lines too. The pre-push diff coverage check measures the changed `main.go` lines directly and may miss coverage that only arrives through subprocess tests.
 
 **Cover every branch of a new function before pushing.** The `pre-push` hook runs `scripts/check-diff-coverage.sh` and rejects the push when changed lines fall below the patch target (currently 70%). Write unit tests for the early returns too -- nil guards and error paths, not just the happy path -- so the function's branches are covered up front. To exercise a tty-ioctl error path on macOS, pass a regular file as the fd: it reliably yields `ENOTTY`, whereas a pipe fd does not.
 
@@ -130,78 +112,13 @@ When a change adds a new test or modifies an existing test, run that targeted te
 
 Regenerate goldens after intentional rendering changes: `cd test && go test -run TestGolden -update`
 
-### Pre-Push Rebase
-
-Rebase onto `origin/main` before the first push (`git fetch origin main && git rebase origin/main`). Multiple features often land in parallel; rebasing before push avoids repeated merge conflict resolution after the PR is open.
-
-Do not `git pull` a dirty local `main`. If `main` has uncommitted work, leave it alone and start the next change from a fresh branch based on `origin/main` instead. Do not use `git worktree` unless the user explicitly asks for it.
-
-If a PR is already open and `git fetch origin main` or `git pull` advances `origin/main`, refresh that PR branch onto `origin/main` before treating it as current again. After the refresh, rerun verification on the rebased branch before pushing.
-
-### Specs And Plans On Feature Branches
-
-Commit design specs and implementation plans to the feature branch, not main. Committing to main before creating the feature branch causes divergent branches on subsequent pulls.
-
-### PR Title And Description
-
-PR title and description are the permanent record of why a change was made. Write them for a reviewer seeing the diff for the first time.
-
-**Title**: State what changed in imperative mood, under 70 characters. Always include the Linear issue prefix (e.g., `LAB-314:`) when a ticket exists, so the PR list shows the ticket inline. Example: "LAB-314: Timestamp crash checkpoint filenames to prevent overwriting".
-
-**Description** must include four sections:
-
-1. **Motivation** -- Why this change? What broke, what was missing, or what user need does it address? One to three sentences.
-2. **Summary** -- What changed? Bullet the key changes. Describe the PR as a complete unit, not per-commit.
-3. **Testing** -- How was it verified? Include the exact test commands a reviewer can copy-paste.
-4. **Review focus** -- What should reviewers look at? Call out non-obvious design decisions, edge cases, or areas where you are least confident.
-
-Use matter-of-fact language. State what the PR does, not how good it is. Avoid vague qualifiers like "robust", "comprehensive", "elegant", or "production-ready". If a Linear issue exists, add `Closes LAB-NNN` at the bottom.
-
-### PR CI Ownership
-
-After opening a PR, run `scripts/watch-pr-ci.sh` once to wait for its required checks. For later updates to an open PR, prefer `scripts/push-and-watch-ci.sh` instead of bare `git push` so the CI watch step is not skipped.
-
-If CI fails, inspect the failed-check summary and failed-step logs from `scripts/watch-pr-ci.sh`, fix issues that plausibly come from your diff, rerun the relevant local tests, and push again. Repeat up to 3 attempts. If the failure looks flaky or unrelated to your change, say so explicitly with evidence instead of churning.
-
-Confirm the required `test` check actually passed before merging — do not treat the watch script's exit as proof. `scripts/watch-pr-ci.sh` can return a clean "no failed runs" message for a head SHA while `test` is still `pending` (it reports absence of failures, not presence of success). Before `gh pr merge`, run `gh pr checks <PR>` and verify `test` shows `pass` (not `pending`/`fail`).
-
-### Review Before Done
-
-After creating or updating a PR, run a review pass and a simplification pass before considering the work done. Claude Code gets hook reminders for this. Codex users should use the repo PR workflow skill or perform the steps explicitly.
-
-Prefer external review tooling like `codex review` when it returns promptly, but do not block the PR on it. If the tool stalls or is unavailable, do a manual diff review and say that explicitly.
-
-If a change in this repo is ready for review, open the PR proactively instead of asking whether to make one.
-
 ### User Handoffs
 
 Before stopping to wait for user input, suggest the next concrete action the user should take or approve. Do not end at "waiting on you" without a specific next step.
 
-If you ran `$postmortem`, provide the log path, summarize the key learnings, list the concrete action items, and say whether you already implemented them or left them for follow-up.
-
 ### Merge Conflict Resolution
 
 After resolving merge conflicts, run `go vet ./...` locally before committing. Git auto-merge can silently produce duplicate declarations (e.g., methods defined in both sides) that compile but fail vet.
-
-### Verify Mergeability Before Declaring PRs Ready
-
-Before telling the user a PR is safe to merge, check for merge conflicts with main: `git fetch origin main && git merge-tree --write-tree origin/main origin/BRANCH`. If there are conflicts, rebase the branch onto `origin/main` and resolve them before declaring ready.
-
-### Merge Policy
-
-GitHub PRs for this repo are squash-only. `gh pr merge --merge` and `gh pr merge --rebase` will fail.
-
-After merging, verify local state explicitly: check that the checkout is on `main`, the worktree is clean, and `HEAD` matches `origin/main`. If you need another change after the merge, start a fresh branch and PR instead of committing follow-up fixes on local `main`.
-
-Claude's post-merge hook now auto-runs `scripts/post-merge-main-sync.sh` after a successful `gh pr merge`, which checks out `main` and runs `git pull --ff-only`. Other agents can run that script manually when they need the same behavior.
-
-After merging, explicitly run `$postmortem`. A short manual recap is not a substitute for the postmortem workflow, and do not claim it ran unless you have the logged `~/.local/share/postmortems/...` path.
-
-In the final merge closeout, tell the user what the postmortem found and what follow-up actions, if any, came out of it, alongside the logged path.
-
-### Include Baseline Numbers In Performance PRs
-
-When creating PRs that add or modify benchmarks, include a `Baseline numbers` section in the PR description with representative results in a markdown table. Include the hardware (for example, `Apple M4, macOS`) for context. Development run results are ephemeral -- the PR description is the permanent record.
 
 ### Adding A New Feature
 
@@ -257,7 +174,7 @@ curl -s --max-time 30 --unix-socket "$LIVE_SOCKET" \
   "http://amux/debug/pprof/profile?seconds=20" -o /tmp/amux-client.pprof
 ```
 
-Before forming a code-analysis hypothesis on a capture-path regression, read the full commit-message bodies of the adjacent PRs in that area (LAB-1634, LAB-1663, LAB-1731, LAB-1833 as of 2026-05). Each one documents a deliberate trade-off (what was kept on the actor vs moved off, what was left as a follow-up) that is invisible from the diff alone. Skipping this step has produced wrong-function hypotheses that pprof later corrected.
+Before forming a code-analysis hypothesis on a capture-path regression, read the full commit-message bodies of the adjacent changes in that area (LAB-1634, LAB-1663, LAB-1731, LAB-1833 as of 2026-05). Each one documents a deliberate trade-off (what was kept on the actor vs moved off, what was left as a follow-up) that is invisible from the diff alone. Skipping this step has produced wrong-function hypotheses that pprof later corrected.
 
 ### Hot-Reload
 
@@ -268,7 +185,3 @@ Socket location: `/tmp/amux-$UID/<session-name>`
 ## Configuration
 
 See [README.md -- Configuration](README.md#configuration) for the `config.toml` format. Config parsing lives in `config/config.go`.
-
-## Issue Tracking
-
-File bugs and feature requests for this repository in the [`amux` project](https://linear.app/weill-labs/project/amux-b3a52334f77c). GitHub Issues is not actively monitored.

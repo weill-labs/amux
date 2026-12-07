@@ -290,10 +290,6 @@ done
 
 # Or use the worker-status script
 scripts/worker-status.sh
-
-# After pushing review fixes, wait for Claude's next verdict on the PR
-scripts/check-claude-review.sh --watch
-# exit 0 = LGTM, exit 1 = findings remain
 ```
 
 ### Resuming interrupted codex sessions
@@ -326,7 +322,7 @@ Or use the recovery script: `scripts/recover-worker.sh pane-31`
 
 ## Post-Delegation Cleanup
 
-Agents (especially codex) may leave artifacts that need cleanup before a PR:
+Agents (especially codex) may leave artifacts that need cleanup before committing:
 
 ```bash
 # Check for staged junk files
@@ -335,20 +331,6 @@ git diff --cached --name-only | grep -E '\.claude/worktrees/|\.context/'
 # Unstage and remove if found
 git reset HEAD .claude/worktrees/ .context/ 2>/dev/null
 rm -rf .claude/worktrees/ .context/ 2>/dev/null
-```
-
-## Post-PR Protocol
-
-When opening a PR from an amux pane, prefer the shared wrapper so pane PR metadata syncs for any agent:
-
-```bash
-scripts/gh-pr-create.sh --fill
-```
-
-With `make setup` active, later `git push` calls re-sync via the repo `pre-push` hook. If you already opened the PR with plain `gh pr create`, repair the pane metadata with:
-
-```bash
-scripts/sync-pane-pr-meta.sh
 ```
 
 ## JSON Capture Structure
