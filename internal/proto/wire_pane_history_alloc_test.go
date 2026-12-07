@@ -98,7 +98,7 @@ func wideRunPaneHistoryFrame(lines int) []byte {
 }
 
 func TestReadMsgPaneHistoryRejectsTotalCellAmplification(t *testing.T) {
-	// Not parallel (no t.Parallel()): the assertion reads process-wide
+	// Not parallel: the assertion reads process-wide
 	// runtime.MemStats, so it must run in the serial phase before parallel
 	// tests start allocating.
 	// ~9 KB of payload that would decode to 8x the cap (~5 GiB of Cells).
