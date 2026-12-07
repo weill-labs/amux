@@ -25,12 +25,12 @@ func TestAgentStateScript(t *testing.T) {
 		{
 			name:     "sets agent_state on the current pane",
 			args:     []string{"working"},
-			wantAmux: "meta set 7 agent_state=working",
+			wantAmux: "meta set 7 agent_state=working agent_state_at=2026-12-07T08:00:00Z",
 		},
 		{
 			name:     "accepts every documented state",
 			args:     []string{"waiting"},
-			wantAmux: "meta set 7 agent_state=waiting",
+			wantAmux: "meta set 7 agent_state=waiting agent_state_at=2026-12-07T08:00:00Z",
 		},
 		{
 			name:      "is a no-op outside an amux pane",
@@ -41,7 +41,7 @@ func TestAgentStateScript(t *testing.T) {
 			name:     "never fails the agent hook when amux is unreachable",
 			args:     []string{"idle"},
 			amuxExit: 1,
-			wantAmux: "meta set 7 agent_state=idle",
+			wantAmux: "meta set 7 agent_state=idle agent_state_at=2026-12-07T08:00:00Z",
 		},
 		{
 			name:       "rejects an unknown state",
@@ -64,6 +64,7 @@ func TestAgentStateScript(t *testing.T) {
 			copyIssueMetaFixture(t, tempDir, "scripts/amux-agent-state.sh")
 			logPath := filepath.Join(tempDir, "amux.log")
 			writeFakeAmuxLogger(t, tempDir, tt.amuxExit)
+			writeFakeAgentStateDate(t, tempDir, "2026-12-07T08:00:00Z")
 
 			args := append([]string{filepath.Join(tempDir, "scripts/amux-agent-state.sh")}, tt.args...)
 			cmd := exec.Command("bash", args...)
@@ -118,6 +119,15 @@ exit ` + strconv.Itoa(exitCode) + `
 `
 	if err := os.WriteFile(filepath.Join(dir, "amux"), []byte(script), 0755); err != nil {
 		t.Fatalf("write fake amux: %v", err)
+	}
+}
+
+func writeFakeAgentStateDate(t *testing.T, dir, now string) {
+	t.Helper()
+
+	script := "#!/bin/sh\nprintf '%s\\n' '" + now + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "date"), []byte(script), 0755); err != nil {
+		t.Fatalf("write fake date: %v", err)
 	}
 }
 
