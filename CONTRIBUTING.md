@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - tmux (optional, only needed for comparison benchmarks)
 
 ## Install
