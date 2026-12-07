@@ -84,15 +84,16 @@ Add to `~/.claude/settings.json` (all projects) or a project's
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh working"}]}],
-    "PostToolUse":      [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh working"}]}],
-    "PermissionRequest":[{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh waiting"}]}],
-    "Stop":             [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh idle"}]}]
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh working", "timeout": 10}]}],
+    "PostToolUse":      [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh working", "timeout": 10}]}],
+    "PermissionRequest":[{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh waiting", "timeout": 10}]}],
+    "Stop":             [{"hooks": [{"type": "command", "command": "/path/to/amux/scripts/amux-agent-state.sh idle", "timeout": 10}]}]
   }
 }
 ```
 
 Merge these entries into any hooks you already have; each event takes a list.
+The `timeout` caps how long a wedged amux server can delay the agent.
 
 ### Codex
 
