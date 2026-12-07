@@ -1,6 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
+# Git exports repo-local variables (GIT_DIR, GIT_INDEX_FILE, ...) to hooks.
+# This hook runs the test suite, and tests that run `git -C <tempdir> ...`
+# would otherwise init, configure, and commit into this repository instead.
+# The hook runs from the worktree root, so git rediscovers the repo without them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 warn_if_origin_main_drifted() {
     if ! command -v gh >/dev/null 2>&1; then
         return 0

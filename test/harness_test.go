@@ -111,10 +111,35 @@ func privateAmuxBin(tb testing.TB) string {
 	return dstPath
 }
 
+// gitLocalEnvVars matches `git rev-parse --local-env-vars` (git 2.5x).
+var gitLocalEnvVars = []string{
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_COMMON_DIR",
+	"GIT_CONFIG",
+	"GIT_CONFIG_COUNT",
+	"GIT_CONFIG_PARAMETERS",
+	"GIT_DIR",
+	"GIT_GRAFT_FILE",
+	"GIT_IMPLICIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_NO_REPLACE_OBJECTS",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_PREFIX",
+	"GIT_REPLACE_REF_BASE",
+	"GIT_SHALLOW_FILE",
+	"GIT_WORK_TREE",
+}
+
 func TestMain(m *testing.M) {
 	_ = os.Unsetenv("AMUX_SESSION")
 	_ = os.Unsetenv(proto.SocketDirEnv)
 	_ = os.Unsetenv("TMUX")
+	// Tests shell out to `git -C <tempdir>`. When `go test` runs from a git
+	// hook, inherited repo-local variables would redirect those commands at
+	// the caller's repository. Mirrors `git rev-parse --local-env-vars`.
+	for _, name := range gitLocalEnvVars {
+		_ = os.Unsetenv(name)
+	}
 
 	baseSocketDir := defaultTestSocketDir()
 	socketDir := baseSocketDir

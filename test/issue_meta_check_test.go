@@ -466,3 +466,50 @@ func copyIssueMetaFixture(t *testing.T, root, relPath string) string {
 	}
 	return dst
 }
+
+// Git exports repo-local variables such as GIT_DIR and GIT_INDEX_FILE to
+// hooks. The pre-push hook runs the full test suite, and tests that shell out
+// to `git -C <tempdir> ...` would otherwise operate on the real repository.
+func TestPrePushHookScrubsGitLocalEnvBeforeRunningTests(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	copyIssueMetaFixture(t, tempDir, ".githooks/pre-push")
+	envLogPath := filepath.Join(tempDir, "coverage-env.log")
+	diffCoveragePath := filepath.Join(tempDir, "scripts/check-diff-coverage.sh")
+
+	if err := os.MkdirAll(filepath.Dir(diffCoveragePath), 0755); err != nil {
+		t.Fatalf("mkdir scripts dir: %v", err)
+	}
+	if err := os.WriteFile(diffCoveragePath, []byte(`#!/bin/sh
+env | grep -E '^(GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|GIT_PREFIX)=' >"$FAKE_ENV_LOG" || true
+`), 0755); err != nil {
+		t.Fatalf("write fake diff coverage script: %v", err)
+	}
+
+	initRepo := exec.Command("git", "init", "-q")
+	initRepo.Dir = tempDir
+	initRepo.Env = issueMetaScriptEnv(tempDir)
+	if out, err := initRepo.CombinedOutput(); err != nil {
+		t.Fatalf("git init temp repo: %v\n%s", err, out)
+	}
+
+	gitDir := filepath.Join(tempDir, ".git")
+	cmd := exec.Command("bash", filepath.Join(tempDir, ".githooks/pre-push"), "origin", "git@github.com:weill-labs/amux.git")
+	cmd.Dir = tempDir
+	cmd.Env = issueMetaScriptEnv(tempDir,
+		"FAKE_ENV_LOG="+envLogPath,
+		"GIT_DIR="+gitDir,
+		"GIT_INDEX_FILE="+filepath.Join(gitDir, "index"),
+		"GIT_WORK_TREE="+tempDir,
+		"GIT_PREFIX=",
+	)
+	cmd.Stdin = strings.NewReader("refs/heads/pr-1 1111111111111111111111111111111111111111 refs/heads/pr-1 2222222222222222222222222222222222222222\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("expected success: %v\n%s", err, out)
+	}
+
+	if got := readTrimmedFile(t, envLogPath); got != "" {
+		t.Fatalf("check-diff-coverage.sh inherited git repo env:\n%s", got)
+	}
+}
