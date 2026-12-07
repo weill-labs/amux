@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -511,5 +512,35 @@ func TestShouldBatchQueuedMouseInput(t *testing.T) {
 				t.Fatalf("shouldBatchQueuedMouseInput(%q) = %v, want %v", tt.raw, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRefreshTerminalModesQueuesIdempotentModeSequence(t *testing.T) {
+	t.Parallel()
+
+	cr := NewClientRenderer(80, 24)
+	msgCh := make(chan *RenderMsg, 1)
+
+	refreshTerminalModes(cr, msgCh)
+
+	var msg *RenderMsg
+	select {
+	case msg = <-msgCh:
+	default:
+		t.Fatal("refreshTerminalModes queued no render message")
+	}
+	if msg.Typ != RenderMsgLocalAction {
+		t.Fatalf("message type = %d, want RenderMsgLocalAction", msg.Typ)
+	}
+
+	// Only DECSET modes that are safe to repeat: re-sending the alt-screen
+	// switch would clear the screen, and the kitty keyboard enable is a stack
+	// push that a single pop at detach would not undo.
+	want := []clientEffect{{
+		kind: clientEffectWriteText,
+		text: render.MouseEnable + render.FocusEnable,
+	}}
+	if got := msg.Local(cr).effects; !reflect.DeepEqual(got, want) {
+		t.Fatalf("effects = %#v, want %#v", got, want)
 	}
 }

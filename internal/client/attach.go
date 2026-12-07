@@ -516,6 +516,11 @@ func syncTerminalSize(fd int, prevCols, prevRows int, cr *ClientRenderer, sender
 	return c, r
 }
 
+// refreshTerminalModes re-asserts the idempotent terminal input modes the
+// client enabled at attach.
+func refreshTerminalModes(cr *ClientRenderer, msgCh chan<- *RenderMsg) {
+}
+
 func terminalEnterSequence(caps proto.ClientCapabilities) string {
 	var b strings.Builder
 	b.WriteString(render.AltScreenEnter)
