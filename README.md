@@ -85,7 +85,7 @@ amux broadcast --panes pane-1,pane-2 "make test" Enter
 amux events --filter idle
 ```
 
-See the [CLI Reference](#agent-api-1) for the full command surface.
+See the [CLI Reference](#agent-api-1) for the full command surface. Supervising other coding agents (Claude Code, Codex)? See [Monitoring agent panes](docs/monitoring-agent-panes.md).
 
 ## Agent API
 
@@ -195,6 +195,16 @@ Use `amux list-clients` to discover attached client IDs for `send-keys --client`
 The terminal-event example above abbreviates `terminal.palette`; the real event payload always includes all 256 entries.
 
 Event types: `layout`, `output`, `terminal`, `idle`, `busy`, `exited`, `client-connect`, `client-disconnect`, plus a client-generated `reconnect`. `idle`/`busy` are screen-quiet transitions; `exited` is the process-based signal that no foreground process remains; `terminal` fires when preserved pane metadata changes (cursor style, colors, hyperlink, alt-screen, palette). New subscribers receive the current state as an initial snapshot (including attached clients as `client-connect` events), so nothing is missed between subscribe and the first event. Output events are throttled per pane (`--throttle`, default 50ms; `0s` disables); other events pass through immediately. The stream auto-reconnects with backoff unless `--no-reconnect` is set.
+
+### Monitoring Agent Panes
+
+`idle`/`busy` track screen output, so an agent TUI that finished its turn, one
+blocked on a permission prompt, and one asking a question all read as `idle`.
+To tell them apart, have each worker publish `agent_state` (`working`, `idle`,
+`waiting`, `done`) to its pane metadata from Claude Code or Codex hooks with
+`scripts/amux-agent-state.sh`, then read it with `amux meta get <pane>
+agent_state` or `amux list`. [docs/monitoring-agent-panes.md](docs/monitoring-agent-panes.md)
+has the hook configuration for both agents and a screen-parsing fallback.
 
 ### Agent Loop Example
 
