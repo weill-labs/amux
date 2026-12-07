@@ -115,6 +115,12 @@ func TestMain(m *testing.M) {
 	_ = os.Unsetenv("AMUX_SESSION")
 	_ = os.Unsetenv(proto.SocketDirEnv)
 	_ = os.Unsetenv("TMUX")
+	// Tests shell out to `git -C <tempdir>`. When `go test` runs from a git
+	// hook, inherited GIT_DIR/GIT_INDEX_FILE/GIT_WORK_TREE would redirect those
+	// commands at the caller's repository.
+	for _, name := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"} {
+		_ = os.Unsetenv(name)
+	}
 
 	baseSocketDir := defaultTestSocketDir()
 	socketDir := baseSocketDir
