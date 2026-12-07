@@ -103,7 +103,6 @@ func TestWriteReadMsgAllMessageTypes(t *testing.T) {
 		{name: "detach", msg: Message{Type: MsgTypeDetach}},
 		{name: "input with epoch", msg: Message{Type: MsgTypeInput, Input: []byte("hello"), InputEpoch: 7}},
 		{name: "command", msg: Message{Type: MsgTypeCommand, CmdName: "list", CmdArgs: []string{"--all"}}},
-		{name: "render", msg: Message{Type: MsgTypeRender, RenderData: []byte("\x1b[2Jhello")}},
 		{name: "cmd result", msg: Message{Type: MsgTypeCmdResult, CmdOutput: "ok\n", CmdErr: ""}},
 		{name: "exit", msg: Message{Type: MsgTypeExit}},
 		{name: "notify", msg: Message{Type: MsgTypeNotify, Text: "notice"}},

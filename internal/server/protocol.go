@@ -20,7 +20,6 @@ const (
 	MsgTypeAttach       = proto.MsgTypeAttach
 	MsgTypeDetach       = proto.MsgTypeDetach
 	MsgTypeCommand      = proto.MsgTypeCommand
-	MsgTypeRender       = proto.MsgTypeRender
 	MsgTypeCmdResult    = proto.MsgTypeCmdResult
 	MsgTypeExit         = proto.MsgTypeExit
 	MsgTypeNotify       = proto.MsgTypeNotify

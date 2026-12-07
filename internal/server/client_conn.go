@@ -315,7 +315,6 @@ func cloneMessage(msg *Message) *Message {
 	cp := *msg
 	cp.Input = append([]byte(nil), msg.Input...)
 	cp.CmdArgs = append([]string(nil), msg.CmdArgs...)
-	cp.RenderData = append([]byte(nil), msg.RenderData...)
 	cp.PaneData = append([]byte(nil), msg.PaneData...)
 	cp.History = append([]string(nil), msg.History...)
 	cp.StyledHistory = proto.CloneStyledLines(msg.StyledHistory)

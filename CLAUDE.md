@@ -14,7 +14,7 @@ See [README.md -- How it works](README.md#how-it-works) for the project overview
 
 ### Key Abstractions
 
-**Client-server protocol** -- Clients send `MsgTypeInput`, `MsgTypeResize`, `MsgTypeCommand`. Server sends `MsgTypePaneOutput` (raw PTY bytes per pane), `MsgTypeLayout` (layout tree snapshot), `MsgTypeRender` (legacy pre-rendered ANSI).
+**Client-server protocol** -- Clients send `MsgTypeInput`, `MsgTypeResize`, `MsgTypeCommand`. Server sends `MsgTypePaneOutput` (raw PTY bytes per pane), `MsgTypeLayout` (layout tree snapshot), and command results, clipboard, and control messages.
 
 **`mux.Window`** -- Owns the layout tree (`LayoutCell`) and active pane. All layout operations (split, close, resize, focus) go through Window methods.
 
@@ -24,7 +24,7 @@ See [README.md -- How it works](README.md#how-it-works) for the project overview
 
 **`render.RenderFull()`** -- Composites pane content, borders with junction characters, per-pane status lines, and the global session bar into a single ANSI output string.
 
-**Capture architecture** -- The target split for `amux capture` is documented in [docs/capture-architecture.md](docs/capture-architecture.md): server-side capture becomes the default source-of-truth path, and client-side capture remains an opt-in user-perspective path.
+**Capture architecture** -- `amux capture` renders server-side by default (source of truth, works with no client attached). `capture --client` is the opt-in path that reads an attached client's last rendered grid to show what the user sees.
 
 ### Patterns To Follow
 

@@ -156,7 +156,7 @@ amux capture --history pane-1         # retained scrollback + visible screen
 amux capture --history --rewrap 120 pane-1   # reflow narrow rows to a wider width
 ```
 
-`--history` prepends each pane's retained scrollback; `--rewrap` best-effort reflows narrow-pane rows to a wider width (exact for rows captured live, best-effort for restored history). amux retains `scrollback_lines` per pane (default `5000`). The [CLI Reference](#agent-api-1) lists every capture variant, and [docs/capture-architecture.md](docs/capture-architecture.md) covers the server-side vs client-side (`--client`) capture model.
+`--history` prepends each pane's retained scrollback; `--rewrap` best-effort reflows narrow-pane rows to a wider width (exact for rows captured live, best-effort for restored history). amux retains `scrollback_lines` per pane (default `5000`). The [CLI Reference](#agent-api-1) lists every capture variant. Capture is server-side by default; `--client` captures what an attached client is currently displaying.
 
 Because retained history is server-owned, `capture --history` works after detach/reattach, after `reload-server`, and after crash recovery, and it does not require an attached interactive client. Copy mode remains per-client UI state over that shared history.
 
