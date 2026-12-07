@@ -47,10 +47,6 @@ func TestWriteReadMsg(t *testing.T) {
 			msg:  Message{Type: MsgTypeCommand, CmdName: "list", CmdArgs: []string{"--all"}},
 		},
 		{
-			name: "render message",
-			msg:  Message{Type: MsgTypeRender, RenderData: []byte("\033[2J\033[Hhello world")},
-		},
-		{
 			name: "command result",
 			msg:  Message{Type: MsgTypeCmdResult, CmdOutput: "pane-1 local\n"},
 		},
@@ -113,9 +109,6 @@ func TestWriteReadMsg(t *testing.T) {
 			}
 			if got.CmdName != tt.msg.CmdName {
 				t.Errorf("CmdName = %q, want %q", got.CmdName, tt.msg.CmdName)
-			}
-			if !bytes.Equal(got.RenderData, tt.msg.RenderData) {
-				t.Errorf("RenderData = %q, want %q", got.RenderData, tt.msg.RenderData)
 			}
 			if got.CmdOutput != tt.msg.CmdOutput {
 				t.Errorf("CmdOutput = %q, want %q", got.CmdOutput, tt.msg.CmdOutput)

@@ -97,7 +97,7 @@ const (
 	MsgTypeCommand MsgType = 5
 
 	// Server → Client
-	MsgTypeRender       MsgType = 10
+	// 10 was MsgTypeRender (legacy pre-rendered ANSI); keep it reserved.
 	MsgTypeCmdResult    MsgType = 11
 	MsgTypeExit         MsgType = 12
 	MsgTypeNotify       MsgType = 13
@@ -172,9 +172,6 @@ type Message struct {
 	CmdName     string
 	CmdArgs     []string
 	ActorPaneID uint32
-
-	// MsgTypeRender
-	RenderData []byte
 
 	// MsgTypeCmdResult
 	CmdOutput string
