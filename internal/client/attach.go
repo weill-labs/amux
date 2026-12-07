@@ -516,6 +516,24 @@ func syncTerminalSize(fd int, prevCols, prevRows int, cr *ClientRenderer, sender
 	return c, r
 }
 
+// refreshTerminalModes re-asserts the idempotent terminal input modes the
+// client enabled at attach. A host terminal can drop them while amux keeps
+// running (VS Code's Reload Window revives the PTY into a fresh xterm.js), and
+// without mouse reporting clicks never reach the client. The write is queued
+// on the render loop so it cannot interleave with a frame on stdout.
+//
+// Alt-screen and kitty keyboard are left out on purpose: re-entering the alt
+// screen clears it, and the kitty enable is a stack push that the single pop
+// at detach would not balance.
+func refreshTerminalModes(cr *ClientRenderer, msgCh chan<- *RenderMsg) {
+	runLocalRenderAction(cr, msgCh, func(*ClientRenderer) localRenderResult {
+		return localRenderResult{effects: []clientEffect{{
+			kind: clientEffectWriteText,
+			text: render.MouseEnable + render.FocusEnable,
+		}}}
+	})
+}
+
 func terminalEnterSequence(caps proto.ClientCapabilities) string {
 	var b strings.Builder
 	b.WriteString(render.AltScreenEnter)
@@ -813,6 +831,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 			case <-renderStop:
 				return
 			case <-sigCh:
+				refreshTerminalModes(cr, msgCh)
 				lastCols, lastRows = syncTerminalSize(fd, lastCols, lastRows, cr, sender, getTermSize, msgCh)
 			}
 		}
