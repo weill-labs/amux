@@ -11,7 +11,7 @@ require (
 	github.com/charmbracelet/log v0.3.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261207030821-b9a204a6b9ce
 	github.com/charmbracelet/x/ansi v0.11.9
-	github.com/charmbracelet/x/vt v0.0.0-20260311145557-c83711a11ffa
+	github.com/charmbracelet/x/vt v0.0.0-20261207040812-31bdfd87d362
 	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/mattn/go-runewidth v0.0.30
@@ -47,4 +47,4 @@ require (
 
 replace github.com/charmbracelet/ultraviolet => github.com/weill-labs/ultraviolet v0.0.0-20261207030821-b9a204a6b9ce
 
-replace github.com/charmbracelet/x/vt => github.com/weill-labs/x/vt v0.0.0-20260514062200-6ca40b8a9268
+replace github.com/charmbracelet/x/vt => github.com/weill-labs/x/vt v0.0.0-20261207040812-31bdfd87d362
