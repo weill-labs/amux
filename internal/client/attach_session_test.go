@@ -566,7 +566,7 @@ func TestReadAttachBootstrapAppliesZoomedReplayBeforeReturn(t *testing.T) {
 
 	history := cr.loadState().baseHistory[2]
 	if len(history) != 1 || history[0].Text != "older-zoomed-line" {
-		t.Fatalf("pane-2 bootstrap history = %q, want %q", history, []string{"older-zoomed-line"})
+		t.Fatalf("pane-2 bootstrap history = %+v, want text %q", history, []string{"older-zoomed-line"})
 	}
 }
 
@@ -742,7 +742,7 @@ func TestReadAttachBootstrapDefersHiddenPaneHistoryUntilLaterWindowActivation(t 
 	}
 
 	if history := cr.loadState().baseHistory[2]; len(history) != 0 {
-		t.Fatalf("hidden pane bootstrap history = %q, want no history before deferred update", history)
+		t.Fatalf("hidden pane bootstrap history = %+v, want no history before deferred update", history)
 	}
 
 	cr.HandleLayout(layout2)
