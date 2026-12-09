@@ -593,39 +593,29 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 	// Restore panes — spawn fresh shells (FDs/PIDs are lost on crash)
 	paneMap := make(map[uint32]*mux.Pane, len(cp.PaneStates))
 	for _, ps := range cp.PaneStates {
-		var pane *mux.Pane
-
 		onOutput := sess.paneOutputCallback()
 		onExit := sess.paneExitCallback()
 
 		if ps.IsProxy {
-			writeOverride := func(data []byte) (int, error) { return len(data), nil }
-			if ps.RemoteRef != nil {
-				writeOverride = sess.mirrorWriteOverride(ps.ID)
-			}
-			pane = sess.ownPane(mux.NewProxyPaneWithScrollback(ps.ID, ps.Meta, ps.Cols, ps.Rows, sess.scrollbackLinesForHost(ps.Meta.Host),
-				onOutput, onExit,
-				writeOverride,
-			))
-		} else {
-			meta := ps.Meta
-			meta.Dir = ps.Cwd
-			var newErr error
-			pane, newErr = mux.NewPaneWithScrollback(ps.ID, meta, ps.Cols, ps.Rows, sessionName, sess.scrollbackLinesForHost(meta.Host),
-				onOutput, onExit,
-			)
-			if newErr != nil {
-				sess.logger.Warn("crash recovery skipped pane",
-					"event", "checkpoint_restore",
-					"checkpoint_kind", "crash",
-					"pane_id", ps.ID,
-					"error", newErr,
-				)
-				continue
-			}
-			pane = sess.ownPane(pane)
-			sess.ensureIdleTracker().PrimeSettling(ps.ID, pane.CreatedAt())
+			sess.logDroppedProxyPane("crash", ps.ID, ps.Meta.Name)
+			continue
 		}
+		meta := ps.Meta
+		meta.Dir = ps.Cwd
+		newPane, newErr := mux.NewPaneWithScrollback(ps.ID, meta, ps.Cols, ps.Rows, sessionName, sess.scrollbackLinesForHost(meta.Host),
+			onOutput, onExit,
+		)
+		if newErr != nil {
+			sess.logger.Warn("crash recovery skipped pane",
+				"event", "checkpoint_restore",
+				"checkpoint_kind", "crash",
+				"pane_id", ps.ID,
+				"error", newErr,
+			)
+			continue
+		}
+		pane := sess.ownPane(newPane)
+		sess.ensureIdleTracker().PrimeSettling(ps.ID, pane.CreatedAt())
 
 		pane.SetOnClipboard(sess.clipboardCallback())
 		pane.SetOnMetaUpdate(sess.metaCallback())
@@ -639,17 +629,6 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 
 		paneMap[ps.ID] = pane
 		sess.Panes = append(sess.Panes, pane)
-		if ps.RemoteRef != nil {
-			if err := sess.trackMirrorPane(pane, *ps.RemoteRef); err != nil {
-				sess.logger.Warn("restored mirror tracking failed",
-					"event", "checkpoint_restore",
-					"checkpoint_kind", "crash",
-					"pane_id", pane.ID,
-					"pane_name", pane.Meta.Name,
-					"error", err,
-				)
-			}
-		}
 	}
 
 	if len(sess.Panes) == 0 {
@@ -660,12 +639,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 
 	// Rebuild windows from snapshot
 	if len(cp.Layout.Windows) > 0 {
-		for _, ws := range cp.Layout.Windows {
-			w := mux.RebuildWindowFromSnapshot(ws, cp.Layout.Width, cp.Layout.Height, paneMap)
-			sess.Windows = append(sess.Windows, w)
-		}
-		sess.ActiveWindowID = cp.Layout.ActiveWindowID
-		sess.PreviousWindowID = cp.Layout.PreviousWindowID
+		sess.restoreWindows(cp.Layout, paneMap)
 	} else {
 		// Fallback: single window from legacy root
 		w := mux.RebuildFromSnapshot(cp.Layout, paneMap)

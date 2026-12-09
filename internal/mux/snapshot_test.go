@@ -386,3 +386,118 @@ func TestRebuildWindowFromSnapshotFallsBackWhenRootSizeMissing(t *testing.T) {
 		t.Fatalf("fallback window size = %dx%d, want passed 120x40", rebuilt.Width, rebuilt.Height)
 	}
 }
+
+// Restore drops panes it cannot bring back (proxy panes, panes whose PTY
+// could not be adopted). The rebuilt layout must not keep empty leaves for them.
+func TestRebuildWindowFromSnapshotPrunesMissingPanes(t *testing.T) {
+	t.Parallel()
+
+	leaf := func(id uint32, x, w int) proto.CellSnapshot {
+		return proto.CellSnapshot{X: x, Y: 0, W: w, H: 24, IsLeaf: true, Dir: -1, PaneID: id}
+	}
+	split := func(children ...proto.CellSnapshot) proto.CellSnapshot {
+		return proto.CellSnapshot{X: 0, Y: 0, W: 80, H: 24, Dir: int(SplitVertical), Children: children}
+	}
+	threeWay := split(leaf(1, 0, 26), leaf(2, 27, 26), leaf(3, 54, 26))
+
+	tests := []struct {
+		name       string
+		root       proto.CellSnapshot
+		active     uint32
+		zoomed     uint32
+		lead       uint32
+		restored   []uint32
+		wantNil    bool
+		wantLeaves []uint32
+		wantActive uint32
+	}{
+		{
+			name:       "missing sibling collapses split into a full-size leaf",
+			root:       split(leaf(1, 0, 40), leaf(2, 41, 39)),
+			active:     1,
+			restored:   []uint32{1},
+			wantLeaves: []uint32{1},
+			wantActive: 1,
+		},
+		{
+			name:       "missing active pane falls back to a restored pane",
+			root:       split(leaf(1, 0, 40), leaf(2, 41, 39)),
+			active:     2,
+			restored:   []uint32{1},
+			wantLeaves: []uint32{1},
+			wantActive: 1,
+		},
+		{
+			name:       "missing zoomed and lead panes clear zoom and lead",
+			root:       threeWay,
+			active:     1,
+			zoomed:     3,
+			lead:       3,
+			restored:   []uint32{1, 2},
+			wantLeaves: []uint32{1, 2},
+			wantActive: 1,
+		},
+		{
+			name:     "no restored panes yields no window",
+			root:     split(leaf(1, 0, 40), leaf(2, 41, 39)),
+			active:   1,
+			restored: nil,
+			wantNil:  true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			paneMap := make(map[uint32]*Pane)
+			for _, id := range tt.restored {
+				paneMap[id] = fakePaneID(id)
+			}
+			ws := proto.WindowSnapshot{ID: 4, Name: "w", ActivePaneID: tt.active, ZoomedPaneID: tt.zoomed, LeadPaneID: tt.lead, Root: tt.root}
+
+			w := RebuildWindowFromSnapshot(ws, 80, 24, paneMap)
+
+			if tt.wantNil {
+				if w != nil {
+					t.Fatalf("RebuildWindowFromSnapshot = %+v, want nil", w)
+				}
+				return
+			}
+			if w == nil {
+				t.Fatal("RebuildWindowFromSnapshot = nil, want window")
+			}
+			var gotLeaves []uint32
+			w.Root.Walk(func(c *LayoutCell) {
+				if c.Pane == nil {
+					t.Fatalf("leaf for pane %d has no pane", c.PaneID)
+				}
+				gotLeaves = append(gotLeaves, c.Pane.ID)
+			})
+			if !reflect.DeepEqual(gotLeaves, tt.wantLeaves) {
+				t.Fatalf("leaves = %v, want %v", gotLeaves, tt.wantLeaves)
+			}
+			if w.Root.W != 80 || w.Root.H != 24 || w.Root.X != 0 || w.Root.Y != 0 {
+				t.Fatalf("root = %d,%d %dx%d, want 0,0 80x24", w.Root.X, w.Root.Y, w.Root.W, w.Root.H)
+			}
+			if !w.Root.IsLeaf() {
+				covered := 0
+				for _, c := range w.Root.Children {
+					covered += c.W
+				}
+				covered += len(w.Root.Children) - 1 // one border column between siblings
+				if covered != w.Root.W {
+					t.Fatalf("children cover %d columns, want %d (no gap left by pruned panes)", covered, w.Root.W)
+				}
+			}
+			if w.ActivePane == nil || w.ActivePane.ID != tt.wantActive {
+				t.Fatalf("active pane = %v, want %d", w.ActivePane, tt.wantActive)
+			}
+			if w.ZoomedPaneID != 0 && paneMap[w.ZoomedPaneID] == nil {
+				t.Fatalf("ZoomedPaneID = %d, want cleared", w.ZoomedPaneID)
+			}
+			if w.LeadPaneID != 0 && paneMap[w.LeadPaneID] == nil {
+				t.Fatalf("LeadPaneID = %d, want cleared", w.LeadPaneID)
+			}
+		})
+	}
+}

@@ -5,11 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"path/filepath"
-	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -19,7 +16,6 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/remote"
 	mirrorpkg "github.com/weill-labs/amux/internal/server/mirror"
-	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestMirrorManagerHappyPath(t *testing.T) {
@@ -215,78 +211,6 @@ func TestMirrorManagerRemoteServerDropExhaustsRetryBudget(t *testing.T) {
 	h.waitMirrorState(t, mirrorPane.ID, mirrorpkg.StateDead)
 }
 
-func TestMirrorManagerCheckpointRestoreRehydrates(t *testing.T) {
-	t.Parallel()
-
-	h := newMirrorIntegrationHarness(t)
-	defer h.cleanup()
-
-	restoreDir := testenv.ShortTempDir(t)
-	sessionName := "mirror-restore-" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	listenerPath := filepath.Join(restoreDir, "restore.sock")
-	ln, err := net.Listen("unix", listenerPath)
-	if err != nil {
-		t.Fatalf("Listen: %v", err)
-	}
-	listenerFD, err := listenerFd(ln)
-	if err != nil {
-		t.Fatalf("listenerFd: %v", err)
-	}
-	restoreFD, err := syscall.Dup(listenerFD)
-	if err != nil {
-		t.Fatalf("dup listener fd: %v", err)
-	}
-	if err := ln.Close(); err != nil {
-		_ = syscall.Close(restoreFD)
-		t.Fatalf("closing original listener: %v", err)
-	}
-
-	ref := checkpoint.RemoteRef{Host: mirrorRemoteHostName, Session: h.remoteSess.Name, PaneName: h.remotePane.Meta.Name}
-	cp := &checkpoint.ServerCheckpoint{
-		Version:       checkpoint.ServerCheckpointVersion,
-		SessionName:   sessionName,
-		Counter:       1,
-		WindowCounter: 1,
-		ListenerFd:    restoreFD,
-		Layout:        protoLayoutForMirrorCheckpoint(sessionName),
-		Panes: []checkpoint.PaneCheckpoint{{
-			ID:        1,
-			Meta:      mux.PaneMeta{Name: "mirror-restored", Host: mirrorRemoteHostName, Color: config.AccentColor(0)},
-			PtmxFd:    -1,
-			Cols:      80,
-			Rows:      23,
-			IsProxy:   true,
-			RemoteRef: &ref,
-		}},
-	}
-
-	restored, err := NewServerFromCheckpointWithScrollbackConfigLogger(cp, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
-	if err != nil {
-		t.Fatalf("NewServerFromCheckpointWithScrollbackConfigLogger: %v", err)
-	}
-	defer restored.Shutdown()
-	restored.ConfigureMirrors(h.hosts(), h.dialer)
-
-	restoredSess := restored.firstSession()
-	if restoredSess == nil {
-		t.Fatal("restored server missing session")
-	}
-	var restoredPane *mux.Pane
-	waitUntil(t, func() bool {
-		restoredPane = restoredSess.findPaneByID(1)
-		if restoredPane == nil {
-			return false
-		}
-		snap, ok := restoredSess.mirror.Snapshot(restoredPane.ID)
-		return ok && snap.State == mirrorpkg.StateConnected
-	})
-
-	h.remotePane.FeedOutput([]byte("CHECKPOINT-REHYDRATED"))
-	waitUntil(t, func() bool {
-		return restoredPane.ScreenContains("CHECKPOINT-REHYDRATED")
-	})
-}
-
 const mirrorRemoteHostName = "remote"
 
 type mirrorIntegrationHarness struct {
@@ -343,10 +267,6 @@ func newMirrorIntegrationHarness(t *testing.T) *mirrorIntegrationHarness {
 			localCleanup()
 		},
 	}
-}
-
-func (h *mirrorIntegrationHarness) hosts() map[string]config.Host {
-	return mirrorHosts(h.remoteSess.Name)
 }
 
 func (h *mirrorIntegrationHarness) attachMirror(t *testing.T) *mux.Pane {
@@ -446,24 +366,6 @@ func mirrorRetryPolicyForTest() remote.RetryPolicy {
 		MaxAttempts:    2,
 		InitialBackoff: time.Millisecond,
 		MaxBackoff:     time.Millisecond,
-	}
-}
-
-func protoLayoutForMirrorCheckpoint(sessionName string) proto.LayoutSnapshot {
-	return proto.LayoutSnapshot{
-		SessionName:  sessionName,
-		Width:        80,
-		Height:       23,
-		ActivePaneID: 1,
-		Root: proto.CellSnapshot{
-			X: 0, Y: 0, W: 80, H: 23, IsLeaf: true, Dir: -1, PaneID: 1,
-		},
-		Panes: []proto.PaneSnapshot{{
-			ID:    1,
-			Name:  "mirror-restored",
-			Host:  mirrorRemoteHostName,
-			Color: config.AccentColor(0),
-		}},
 	}
 }
 

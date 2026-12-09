@@ -161,8 +161,15 @@ func CloneLayout(root *LayoutCell) *LayoutCell {
 }
 
 // RebuildWindowFromSnapshot creates a server-side Window from a WindowSnapshot.
+//
+// Leaves whose pane is missing from paneMap (it could not be restored) are
+// pruned. It returns nil when none of the window's panes were restored.
 func RebuildWindowFromSnapshot(ws proto.WindowSnapshot, width, height int, paneMap map[uint32]*Pane) *Window {
-	root := rebuildCellWithPanes(ws.Root, paneMap)
+	full := rebuildCellWithPanes(ws.Root, paneMap)
+	root := pruneMissingPanes(full)
+	if root == nil {
+		return nil
+	}
 
 	var activePane *Pane
 	if p, ok := paneMap[ws.ActivePaneID]; ok {
@@ -183,9 +190,22 @@ func RebuildWindowFromSnapshot(ws proto.WindowSnapshot, width, height int, paneM
 	// then see a size that already "matches" the client and skip, stranding the
 	// pane at its stale grid. Fall back to the passed size only when the
 	// snapshot lacks cell dimensions (legacy/degenerate roots).
-	winW, winH := root.W, root.H
+	winW, winH := full.W, full.H
 	if winW <= 0 || winH <= 0 {
 		winW, winH = width, height
+	}
+	if root != full || countLeaves(root) != countSnapshotLeaves(ws.Root) {
+		root.Parent = nil
+		root.X, root.Y = full.X, full.Y
+		root.ResizeSubtree(winW, winH)
+		root.FixOffsets()
+	}
+	zoomed, lead := ws.ZoomedPaneID, ws.LeadPaneID
+	if _, ok := paneMap[zoomed]; !ok {
+		zoomed = 0
+	}
+	if _, ok := paneMap[lead]; !ok {
+		lead = 0
 	}
 
 	w := &Window{
@@ -195,8 +215,8 @@ func RebuildWindowFromSnapshot(ws proto.WindowSnapshot, width, height int, paneM
 		ActivePane:   activePane,
 		Width:        winW,
 		Height:       winH,
-		ZoomedPaneID: ws.ZoomedPaneID,
-		LeadPaneID:   ws.LeadPaneID,
+		ZoomedPaneID: zoomed,
+		LeadPaneID:   lead,
 	}
 	return w
 }
@@ -217,6 +237,51 @@ func rebuildCellWithPanes(cs proto.CellSnapshot, paneMap map[uint32]*Pane) *Layo
 		child := rebuildCellWithPanes(childSnap, paneMap)
 		child.Parent = cell
 		cell.Children = append(cell.Children, child)
+	}
+	return cell
+}
+
+func countLeaves(cell *LayoutCell) int {
+	n := 0
+	cell.Walk(func(*LayoutCell) { n++ })
+	return n
+}
+
+func countSnapshotLeaves(cs proto.CellSnapshot) int {
+	if cs.IsLeaf {
+		return 1
+	}
+	n := 0
+	for _, child := range cs.Children {
+		n += countSnapshotLeaves(child)
+	}
+	return n
+}
+
+// pruneMissingPanes drops leaves whose pane was not restored and collapses
+// splits left with a single child. It returns nil when no pane survives.
+func pruneMissingPanes(cell *LayoutCell) *LayoutCell {
+	if cell.isLeaf {
+		if cell.Pane == nil {
+			return nil
+		}
+		return cell
+	}
+	kept := cell.Children[:0]
+	for _, child := range cell.Children {
+		if pruned := pruneMissingPanes(child); pruned != nil {
+			pruned.Parent = cell
+			kept = append(kept, pruned)
+		}
+	}
+	cell.Children = kept
+	switch len(kept) {
+	case 0:
+		return nil
+	case 1:
+		only := kept[0]
+		only.Parent = cell.Parent
+		return only
 	}
 	return cell
 }

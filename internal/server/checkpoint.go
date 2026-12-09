@@ -309,29 +309,20 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 	restoreCheckpointPaneCloexec(cp.Panes)
 	paneMap := make(map[uint32]*mux.Pane, len(cp.Panes))
 	for _, pc := range cp.Panes {
-		var pane *mux.Pane
-
 		onOutput := sess.paneOutputCallback()
 		onExit := sess.paneExitCallback()
 
 		if pc.IsProxy {
-			writeOverride := func(data []byte) (int, error) { return len(data), nil }
-			if pc.RemoteRef != nil {
-				writeOverride = sess.mirrorWriteOverride(pc.ID)
-			}
-			pane = sess.ownPane(mux.NewProxyPaneWithScrollback(pc.ID, pc.Meta, pc.Cols, pc.Rows, sess.scrollbackLinesForHost(pc.Meta.Host),
-				onOutput, onExit, writeOverride,
-			))
-		} else {
-			var restoreErr error
-			pane, restoreErr = mux.RestorePaneWithScrollback(pc.ID, pc.Meta, pc.PtmxFd, pc.PID, pc.Cols, pc.Rows, sess.scrollbackLinesForHost(pc.Meta.Host),
-				onOutput, onExit,
-			)
-			if restoreErr != nil {
-				continue // Skip pane on restore failure
-			}
-			pane = sess.ownPane(pane)
+			sess.logDroppedProxyPane("reload", pc.ID, pc.Meta.Name)
+			continue
 		}
+		restoredPane, restoreErr := mux.RestorePaneWithScrollback(pc.ID, pc.Meta, pc.PtmxFd, pc.PID, pc.Cols, pc.Rows, sess.scrollbackLinesForHost(pc.Meta.Host),
+			onOutput, onExit,
+		)
+		if restoreErr != nil {
+			continue // Skip pane on restore failure
+		}
+		pane := sess.ownPane(restoredPane)
 
 		pane.SetOnClipboard(sess.clipboardCallback())
 		pane.SetOnMetaUpdate(sess.metaCallback())
@@ -344,17 +335,6 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 		pane.ReplayScreen(pc.Screen)
 		paneMap[pc.ID] = pane
 		sess.Panes = append(sess.Panes, pane)
-		if pc.RemoteRef != nil {
-			if err := sess.trackMirrorPane(pane, *pc.RemoteRef); err != nil {
-				sess.logger.Warn("restored mirror tracking failed",
-					"event", "checkpoint_restore",
-					"checkpoint_kind", "reload",
-					"pane_id", pane.ID,
-					"pane_name", pane.Meta.Name,
-					"error", err,
-				)
-			}
-		}
 	}
 
 	if len(sess.Panes) == 0 {
@@ -365,12 +345,7 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 
 	// Rebuild windows from multi-window snapshot or legacy single-window
 	if len(cp.Layout.Windows) > 0 {
-		for _, ws := range cp.Layout.Windows {
-			w := mux.RebuildWindowFromSnapshot(ws, cp.Layout.Width, cp.Layout.Height, paneMap)
-			sess.Windows = append(sess.Windows, w)
-		}
-		sess.ActiveWindowID = cp.Layout.ActiveWindowID
-		sess.PreviousWindowID = cp.Layout.PreviousWindowID
+		sess.restoreWindows(cp.Layout, paneMap)
 	} else {
 		// Legacy single-window checkpoint
 		w := mux.RebuildFromSnapshot(cp.Layout, paneMap)
@@ -381,10 +356,6 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 		sess.ActiveWindowID = winID
 	}
 	sess.refreshInputTarget()
-
-	// Resume window-layout subscriptions (deferred start if hosts are not yet
-	// configured; ConfigureMirrors will start them once they are).
-	sess.restoreWindowMirrors(cp.WindowMirrors)
 
 	// Start PTY read loops for all restored panes (skip proxy panes)
 	for _, p := range sess.Panes {
