@@ -49,8 +49,9 @@ while IFS= read -r func_line; do
     line_num=$(grep -n "^func ${func_name}(" "$f" | head -1 | cut -d: -f1 || true)
     [ -z "$line_num" ] && continue
 
-    # Check the next 10 lines for t.Parallel().
-    if ! sed -n "$((line_num+1)),$((line_num+10))p" "$f" | grep -q 't\.Parallel()'; then
+    # Check the next 10 lines for t.Parallel() or a "// Not parallel:" reason
+    # (the same marker TestParallelAudit accepts).
+    if ! sed -n "$((line_num+1)),$((line_num+10))p" "$f" | grep -qE 't\.Parallel\(\)|// Not parallel:'; then
       violations="${violations}\n  ${f}:${line_num}: ${func_name}"
     fi
     break
