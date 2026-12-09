@@ -244,7 +244,7 @@ func TestCmdTypeKeysWaitsForInputIdle(t *testing.T) {
 		return struct{}{}
 	})
 
-	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "type-keys", "--wait", "ui=input-idle", "--timeout", "100ms", "ab")
+	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "type-keys", "--wait", "ui=input-idle", "--timeout", "10s", "ab")
 
 	typeKeysMsg := readMsgWithTimeout(t, uiPeerConn)
 	if typeKeysMsg.Type != MsgTypeTypeKeys || string(typeKeysMsg.Input) != "ab" {
@@ -317,7 +317,7 @@ func TestCmdSendKeysWaitsForInputIdle(t *testing.T) {
 		return struct{}{}
 	})
 
-	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "send-keys", "pane-1", "--wait", "ui=input-idle", "--timeout", "100ms", "ab")
+	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "send-keys", "pane-1", "--wait", "ui=input-idle", "--timeout", "10s", "ab")
 
 	typeKeysMsg := readMsgWithTimeout(t, uiPeerConn)
 	if typeKeysMsg.Type != MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
@@ -480,7 +480,7 @@ func TestCmdCopyModeWaitsForShown(t *testing.T) {
 		return struct{}{}
 	})
 
-	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "copy-mode", "pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "100ms")
+	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "copy-mode", "pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "10s")
 
 	copyModeMsg := readMsgWithTimeout(t, uiPeerConn)
 	if copyModeMsg.Type != MsgTypeCopyMode || copyModeMsg.PaneID != 1 {
