@@ -457,32 +457,37 @@ func TestSendKeysCommandWaitReadyMissingPane(t *testing.T) {
 func TestSendKeysSkipsAutomaticEnterPacingWhenForegroundIdle(t *testing.T) {
 	t.Parallel()
 
-	writes := make(chan string, 2)
+	type write struct {
+		data string
+		at   time.Time
+	}
+	writes := make(chan write, 2)
 	srv, sess, _, cleanup := setupSendKeysWaitIdleTestPane(t, func(data []byte) (int, error) {
-		writes <- string(data)
+		writes <- write{data: string(data), at: time.Now()}
 		return len(data), nil
 	})
 	defer cleanup()
 
-	start := time.Now()
 	res := runTestCommand(t, srv, sess, "send-keys", "pane-1", "HELLO", "Enter")
-	elapsed := time.Since(start)
-
 	if res.cmdErr != "" {
 		t.Fatalf("send-keys cmdErr = %q", res.cmdErr)
 	}
 	if got := res.output; got != "Sent 6 bytes to pane-1\n" {
 		t.Fatalf("send-keys output = %q", got)
 	}
-	if elapsed >= 40*time.Millisecond {
-		t.Fatalf("send-keys took %v for an idle pane; automatic Enter pacing should not apply", elapsed)
-	}
 
-	if got := <-writes; got != "HELLO" {
-		t.Fatalf("first write = %q, want %q", got, "HELLO")
+	text, enter := <-writes, <-writes
+	if text.data != "HELLO" {
+		t.Fatalf("first write = %q, want %q", text.data, "HELLO")
 	}
-	if got := <-writes; got != "\r" {
-		t.Fatalf("second write = %q, want carriage return", got)
+	if enter.data != "\r" {
+		t.Fatalf("second write = %q, want carriage return", enter.data)
+	}
+	// Paced writes wait at least tokenKeyGap between chunks; an unpaced batch
+	// writes them back to back. Compare the write gap, not total command
+	// time, so a loaded machine can't fail this.
+	if gap := enter.at.Sub(text.at); gap >= tokenKeyGap {
+		t.Fatalf("Enter followed text by %v (pacing gap %v) for an idle pane; automatic Enter pacing should not apply", gap, tokenKeyGap)
 	}
 }
 
