@@ -6,7 +6,6 @@ import (
 
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/remoteref"
 	"github.com/weill-labs/amux/internal/render"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
@@ -16,7 +15,6 @@ import (
 type killCommandArgs struct {
 	paneRef string
 	cleanup bool
-	remote  bool
 	timeout time.Duration
 }
 
@@ -59,7 +57,6 @@ type createPaneRequest struct {
 	task      string
 	color     string
 	dir       mux.SplitDir
-	attach    *remoteref.Ref
 }
 
 type createPaneSnapshot struct {
@@ -114,9 +111,6 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 	snapshot, err := queryCreatePaneSnapshot(ctx.Sess, actorPaneID, command, placement, req.paneRef, req.windowRef)
 	if err != nil {
 		return commandpkg.Result{Err: err}
-	}
-	if req.attach != nil {
-		return runCreateMirrorPane(ctx, command, placement, req, keepFocus, snapshot)
 	}
 	if snapshot.mirrorTarget != nil {
 		return runCreatePaneInRemoteMirror(ctx, command, placement, req, keepFocus, snapshot)
@@ -225,43 +219,6 @@ func appendCreatePaneMetaArgs(args []string, req createPaneRequest) []string {
 		args = append(args, "--color", req.color)
 	}
 	return args
-}
-
-func runCreateMirrorPane(ctx *CommandContext, command string, placement createPanePlacement, req createPaneRequest, keepFocus bool, snapshot createPaneSnapshot) commandpkg.Result {
-	// Resolve the canonical selector up-front, mirroring `remote attach`.
-	// Without this, an unknown host or missing pane would create a mirror pane
-	// that can never connect while the command reports success.
-	ref, err := resolveRemotePaneRef(ctx.context(), *req.attach)
-	if err != nil {
-		return commandpkg.Result{Err: err}
-	}
-	meta := mux.PaneMeta{
-		Name:  req.name,
-		Host:  ref.Host,
-		Task:  req.task,
-		Color: req.color,
-		Dir:   resolveInheritedPaneDir(ctx.Sess, snapshot.inheritPane),
-	}
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
-		w, err := resolveCreatePaneWindow(mctx, snapshot)
-		if err != nil {
-			return commandMutationResult{err: err}
-		}
-		pane, err := mctx.prepareMirrorPane(meta, ref, w.Width, mux.PaneContentHeight(w.Height))
-		if err != nil {
-			return commandMutationResult{err: err}
-		}
-		if err := placeCreatedPaneInWindow(w, placement, snapshot, pane, req.dir, keepFocus); err != nil {
-			return cleanupFailedPaneMutationContext(mctx, pane, err)
-		}
-		if err := mctx.trackMirrorPane(pane, ref); err != nil {
-			return cleanupFailedPaneMutationContext(mctx, pane, err)
-		}
-		return commandMutationResult{
-			output:          createPaneOutput(command, req.dir, pane),
-			broadcastLayout: true,
-		}
-	}))
 }
 
 func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, placement createPanePlacement, paneRef, windowRef string) (createPaneSnapshot, error) {
@@ -494,7 +451,6 @@ func (ctx layoutCommandContext) Kill(actorPaneID uint32, args layoutcmd.KillArgs
 	return runKill(ctx.CommandContext, actorPaneID, killCommandArgs{
 		paneRef: args.PaneRef,
 		cleanup: args.Cleanup,
-		remote:  args.Remote,
 		timeout: args.Timeout,
 	})
 }
@@ -582,11 +538,6 @@ func createPaneRequestFromSplitArgs(args layoutcmd.SplitArgs) createPaneRequest 
 }
 
 func createPaneRequestFromSpawnArgs(args layoutcmd.SpawnArgs) createPaneRequest {
-	var attach *remoteref.Ref
-	if args.Attach != nil {
-		ref := args.Attach.Ref
-		attach = &ref
-	}
 	return createPaneRequest{
 		paneRef:   args.PaneRef,
 		windowRef: args.WindowRef,
@@ -594,7 +545,6 @@ func createPaneRequestFromSpawnArgs(args layoutcmd.SpawnArgs) createPaneRequest 
 		task:      args.Meta.Task,
 		color:     args.Meta.Color,
 		dir:       args.Dir,
-		attach:    attach,
 	}
 }
 
@@ -855,9 +805,6 @@ func cmdReset(ctx *CommandContext) {
 }
 
 func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) commandpkg.Result {
-	if opts.remote {
-		return runRemoteKill(ctx, opts)
-	}
 	target, err := ctx.Sess.queryKillTargetContext(ctx.context(), actorPaneID, opts.paneRef)
 	if err != nil {
 		return commandpkg.Result{Err: err}

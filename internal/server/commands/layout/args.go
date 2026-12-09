@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/weill-labs/amux/internal/mux"
-	"github.com/weill-labs/amux/internal/remoteref"
 	cmdflags "github.com/weill-labs/amux/internal/server/commands/flags"
 )
 
@@ -25,14 +24,7 @@ type createPaneArgs struct {
 	Name      string
 	Task      string
 	Color     string
-	Attach    *RemoteAttachRef
 }
-
-type RemoteAttachRef struct {
-	remoteref.Ref
-}
-
-const remoteAttachUsage = "spawn --attach requires amux://REMOTE/SESSION/pane/(name|id)/SELECTOR"
 
 type SplitArgs struct {
 	PaneRef   string // explicit target pane to split (empty = use actor context)
@@ -65,7 +57,6 @@ func parseCreatePaneArgs(mode createPaneMode, args []string) (createPaneArgs, er
 			cmdflags.FlagSpec{Name: "--auto", Type: cmdflags.FlagTypeBool},
 			cmdflags.FlagSpec{Name: "--at", Type: cmdflags.FlagTypeString},
 			cmdflags.FlagSpec{Name: "--window", Type: cmdflags.FlagTypeString},
-			cmdflags.FlagSpec{Name: "--attach", Type: cmdflags.FlagTypeString},
 			cmdflags.FlagSpec{Name: "--root", Type: cmdflags.FlagTypeBool},
 			cmdflags.FlagSpec{Name: "--vertical", Type: cmdflags.FlagTypeBool},
 			cmdflags.FlagSpec{Name: "--horizontal", Type: cmdflags.FlagTypeBool},
@@ -86,13 +77,6 @@ func parseCreatePaneArgs(mode createPaneMode, args []string) (createPaneArgs, er
 		parsed.PaneRef = flags.String("--at")
 		parsed.WindowRef = flags.String("--window")
 		parsed.RootLevel = flags.Bool("--root")
-		if flags.Seen("--attach") {
-			attach, err := ParseRemoteAttachRef(flags.String("--attach"))
-			if err != nil {
-				return createPaneArgs{}, err
-			}
-			parsed.Attach = &attach
-		}
 	}
 
 	hasExplicitDir := false
@@ -146,21 +130,10 @@ func parseCreatePaneArgs(mode createPaneMode, args []string) (createPaneArgs, er
 	if parsed.Auto && (parsed.RootLevel || hasExplicitDir) {
 		return createPaneArgs{}, fmt.Errorf("spawn --auto cannot be combined with explicit placement")
 	}
-	if parsed.Auto && parsed.Attach != nil {
-		return createPaneArgs{}, fmt.Errorf("spawn --auto cannot be combined with --attach")
-	}
 	if (((parsed.PaneRef != "" || parsed.WindowRef != "") && !parsed.Auto) || parsed.RootLevel) && !hasExplicitDir {
 		parsed.Dir = mux.SplitHorizontal
 	}
 	return parsed, nil
-}
-
-func ParseRemoteAttachRef(value string) (RemoteAttachRef, error) {
-	ref, err := remoteref.Parse(value)
-	if err != nil || ref.Kind != remoteref.KindPane {
-		return RemoteAttachRef{}, fmt.Errorf("%s", remoteAttachUsage)
-	}
-	return RemoteAttachRef{Ref: ref}, nil
 }
 
 func (m createPaneMode) command() string {
@@ -194,17 +167,12 @@ type SpawnArgs struct {
 	Meta      mux.PaneMeta
 	Auto      bool
 	Focus     bool
-	Attach    *RemoteAttachRef
 }
 
 func ParseSpawnArgs(args []string) (SpawnArgs, error) {
 	parsed, err := parseCreatePaneArgs(createPaneModeSpawn, args)
 	if err != nil {
 		return SpawnArgs{}, err
-	}
-	host := mux.DefaultHost
-	if parsed.Attach != nil {
-		host = parsed.Attach.Remote
 	}
 	return SpawnArgs{
 		PaneRef:   parsed.PaneRef,
@@ -213,13 +181,12 @@ func ParseSpawnArgs(args []string) (SpawnArgs, error) {
 		Dir:       parsed.Dir,
 		Meta: mux.PaneMeta{
 			Name:  parsed.Name,
-			Host:  host,
+			Host:  mux.DefaultHost,
 			Task:  parsed.Task,
 			Color: parsed.Color,
 		},
-		Auto:   parsed.Auto,
-		Focus:  parsed.Focus,
-		Attach: parsed.Attach,
+		Auto:  parsed.Auto,
+		Focus: parsed.Focus,
 	}, nil
 }
 

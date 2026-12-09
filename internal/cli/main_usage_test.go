@@ -454,7 +454,7 @@ func TestMainKillUsageRejectsTimeoutWithoutCleanup(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1\n%s", code, out)
 	}
-	if !strings.Contains(out, "usage: amux kill [--cleanup] [--remote] [--timeout <duration>] [pane]") {
+	if !strings.Contains(out, "usage: amux kill [--cleanup] [--timeout <duration>] [pane]") {
 		t.Fatalf("kill usage output = %q", out)
 	}
 }
@@ -496,17 +496,6 @@ func TestMainRespawnDispatchesWhenPaneProvided(t *testing.T) {
 	assertMainCommandConnectError(t, out, "respawn")
 }
 
-func TestMainSpawnUsageIncludesAttach(t *testing.T) {
-	t.Parallel()
-
-	out, code := runHermeticMain(t, "spawn", "--help")
-	if code != 0 {
-		t.Fatalf("spawn --help exit code = %d, want 0\n%s", code, out)
-	}
-	if !strings.Contains(out, "--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR") {
-		t.Fatalf("spawn usage output missing --attach:\n%s", out)
-	}
-}
 func TestMainMetaDispatchesWhenSubcommandIsValid(t *testing.T) {
 	t.Parallel()
 

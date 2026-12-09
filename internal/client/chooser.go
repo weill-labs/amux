@@ -10,7 +10,6 @@ import (
 	"github.com/weill-labs/amux/internal/bubblesutil"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/remoteref"
 	"github.com/weill-labs/amux/internal/render"
 )
 
@@ -19,7 +18,6 @@ type chooserMode string
 const (
 	chooserModeTree   chooserMode = "tree"
 	chooserModeWindow chooserMode = "window"
-	chooserModeRemote chooserMode = "remote"
 )
 
 // Source builds chooser rows from a backing pane/window collection.
@@ -56,11 +54,6 @@ type chooserState struct {
 type localChooserSource struct {
 	windows     []proto.WindowSnapshot
 	activeWinID uint32
-}
-
-type remoteChooserSource struct {
-	host   string
-	layout *proto.LayoutSnapshot
 }
 
 type chooserCommand struct {
@@ -122,26 +115,6 @@ func (cr *ClientRenderer) ShowChooser(mode chooserMode) bool {
 		icons:  cr.IconSet(),
 	}
 	state.rebuild()
-
-	result := cr.reduceUI(uiActionShowChooser{chooser: state})
-	cr.emitUIEvents(result.uiEvents)
-	return true
-}
-
-func (cr *ClientRenderer) ShowRemoteChooser(host string, layout *proto.LayoutSnapshot) bool {
-	if strings.TrimSpace(host) == "" || layout == nil {
-		return false
-	}
-
-	state := &chooserState{
-		mode:   chooserModeRemote,
-		source: remoteChooserSource{host: host, layout: layout},
-		icons:  cr.IconSet(),
-	}
-	state.rebuild()
-	if len(state.items) == 0 {
-		return false
-	}
 
 	result := cr.reduceUI(uiActionShowChooser{chooser: state})
 	cr.emitUIEvents(result.uiEvents)
@@ -530,108 +503,6 @@ func (s localChooserSource) toggleMode(mode chooserMode) chooserMode {
 		return chooserModeTree
 	}
 	return chooserModeWindow
-}
-
-func (s remoteChooserSource) title() string {
-	return "Remote panes: " + s.host
-}
-
-func (s remoteChooserSource) buildItems(_ chooserMode, icons render.IconSet) []chooserItem {
-	if s.layout == nil || strings.TrimSpace(s.layout.SessionName) == "" {
-		return nil
-	}
-	session := s.layout.SessionName
-	if len(s.layout.Windows) == 0 {
-		panes := chooserLeafPanes(s.layout.Root, s.layout.Panes)
-		items := make([]chooserItem, 0, len(panes))
-		for _, ps := range panes {
-			item, ok := remoteChooserPaneItem(ps, ps.ID == s.layout.ActivePaneID, s.host, session, "", icons)
-			if ok {
-				items = append(items, item)
-			}
-		}
-		return items
-	}
-
-	var items []chooserItem
-	for _, ws := range s.layout.Windows {
-		panes := chooserLeafPanes(ws.Root, ws.Panes)
-		if len(panes) == 0 {
-			continue
-		}
-		items = append(items, remoteChooserWindowHeaderItem(ws, panes))
-		for _, ps := range panes {
-			item, ok := remoteChooserPaneItem(ps, ps.ID == ws.ActivePaneID, s.host, session, ws.Name, icons)
-			if ok {
-				items = append(items, item)
-			}
-		}
-	}
-	return items
-}
-
-func (s remoteChooserSource) toggle(chooserMode) *render.ChooserToggle {
-	return nil
-}
-
-func (s remoteChooserSource) toggleMode(mode chooserMode) chooserMode {
-	return mode
-}
-
-func remoteChooserWindowHeaderItem(ws proto.WindowSnapshot, panes []proto.PaneSnapshot) chooserItem {
-	return chooserItem{
-		text:        strconv.Itoa(ws.Index) + ":" + chooserWindowName(ws) + " (" + chooserPaneCount(len(panes)) + ")",
-		filterValue: strings.ToLower(strings.Join([]string{strconv.Itoa(ws.Index), chooserWindowName(ws)}, " ")),
-		header:      true,
-		rule:        true,
-	}
-}
-
-func remoteChooserPaneItem(ps proto.PaneSnapshot, active bool, host, session, windowName string, icons render.IconSet) (chooserItem, bool) {
-	ref, err := remoteref.Format(remoteref.Ref{
-		Remote:       host,
-		Session:      session,
-		Kind:         remoteref.KindPane,
-		SelectorKind: remoteref.SelectorID,
-		Selector:     strconv.FormatUint(uint64(ps.ID), 10),
-	})
-	if err != nil {
-		return chooserItem{}, false
-	}
-	item := chooserPaneItemWithCommand(ps, active, icons, "remote", []string{"attach", ref})
-	filterTerms := append(chooserPaneFilterTerms(ps), host, windowName)
-	item.filterValue = strings.ToLower(strings.Join(filterTerms, " "))
-	if item.desc == "" {
-		item.desc = windowName
-	}
-	return item, true
-}
-
-func chooserLeafPanes(root proto.CellSnapshot, panes []proto.PaneSnapshot) []proto.PaneSnapshot {
-	byID := make(map[uint32]proto.PaneSnapshot, len(panes))
-	for _, pane := range panes {
-		byID[pane.ID] = pane
-	}
-	var out []proto.PaneSnapshot
-	seen := make(map[uint32]bool, len(panes))
-	var walk func(proto.CellSnapshot)
-	walk = func(cell proto.CellSnapshot) {
-		if cell.IsLeaf {
-			if cell.PaneID == 0 || seen[cell.PaneID] {
-				return
-			}
-			seen[cell.PaneID] = true
-			if pane, ok := byID[cell.PaneID]; ok {
-				out = append(out, pane)
-			}
-			return
-		}
-		for _, child := range cell.Children {
-			walk(child)
-		}
-	}
-	walk(root)
-	return out
 }
 
 func chooserWindowFilterValue(ws proto.WindowSnapshot, includePanes bool) string {

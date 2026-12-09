@@ -130,7 +130,7 @@ const (
 	MsgTypePaneMetaUpdate MsgType = 28
 
 	// Server → Client — open a client-local chooser populated by server data.
-	MsgTypeChooser MsgType = 29
+	// 29 was MsgTypeChooser (remote pane chooser); keep it reserved.
 
 	// Client → Server — subscribe to a window's layout snapshots. The server
 	// streams MsgTypeLayout for the session on every layout change, scoped so
@@ -214,9 +214,6 @@ type Message struct {
 
 	// MsgTypeUIEvent
 	UIEvent string
-
-	// MsgTypeChooser
-	Chooser *ChooserRequest
 
 	// MsgTypeAttachWindow — the remote window to subscribe to, by name.
 	WindowName string

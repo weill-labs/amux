@@ -15,8 +15,7 @@ const (
 	leadUsage         = "usage: amux lead [pane] | amux lead --clear"
 	metaUsage         = "usage: amux meta <set|get|rm> ..."
 	moveUsage         = "usage: amux move <pane> up|down | amux move <pane> (--before <target>|--after <target>|--to-column <target>)"
-	remoteUsage       = "usage: amux remote <add|discover|list|rm|panes|windows|status|attach|attach-window|detach|detach-window|resize> ..."
-	spawnUsage        = "usage: amux spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]"
+	spawnUsage        = "usage: amux spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--name NAME] [--task TASK] [--color COLOR]"
 	swapUsage         = "usage: amux swap <pane1> <pane2> [--tree] | amux swap forward | amux swap backward"
 	cursorUsage       = "usage: amux cursor <layout|clipboard|ui> [--client <id>]"
 	focusUsage        = "usage: amux focus <pane>"
@@ -55,7 +54,7 @@ var commandUsageByName = map[string]string{
 	"events":           "usage: amux events [--filter type1,type2] [--pane <ref>] [--client <id>] [--no-reconnect]",
 	"focus":            focusUsage,
 	"install-terminfo": "usage: amux install-terminfo",
-	"kill":             "usage: amux kill [--cleanup] [--remote] [--timeout <duration>] [pane]",
+	"kill":             "usage: amux kill [--cleanup] [--timeout <duration>] [pane]",
 	"lead":             leadUsage,
 	"list":             listUsage,
 	"list-clients":     listClientsUsage,
@@ -71,7 +70,6 @@ var commandUsageByName = map[string]string{
 	"last-window":      lastWindowUsage,
 	"rename":           renameUsage,
 	"rename-window":    renameWindowUsage,
-	"remote":           remoteUsage,
 	"reset":            resetUsage,
 	"respawn":          respawnUsage,
 	"resize-pane":      "usage: amux resize-pane <pane> <direction> [delta]",
@@ -217,7 +215,7 @@ Usage:
                                        Send keystrokes to a pane
   amux [-s session] broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>...
                                        Send the same keystrokes to multiple panes
-  amux [-s session] spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--attach amux://REMOTE/SESSION/pane/(name|id)/SELECTOR] [--name NAME] [--task TASK] [--color COLOR]
+  amux [-s session] spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--name NAME] [--task TASK] [--color COLOR]
                                        Create a new pane using default spawn, column-fill auto spawn, or targeted split placement
   amux [-s session] zoom [pane]        Toggle zoom (maximize) a pane
   amux [-s session] swap <p1> <p2> [--tree]
@@ -236,14 +234,6 @@ Usage:
   amux [-s session] respawn <pane>     Restart a pane shell in place
   amux [-s session] resize-pane <pane> <dir> [n]
                                        Resize pane (dir: left/right/up/down)
-  amux [-s session] remote <add|list|rm|panes|windows|status|attach|attach-window|detach|detach-window|resize> ...
-                                       Manage remote amux hosts; mirror remote panes and windows
-  amux [-s session] remote windows <name>
-                                       List a remote host's windows
-  amux [-s session] remote attach-window amux://REMOTE/SESSION/window/(name|index)/SELECTOR
-                                       Mirror a whole remote window into a new local window
-  amux [-s session] remote detach-window <local-window>
-                                       Tear down a mirrored remote window
   amux [-s session] equalize [--vertical|--all]
                                        Rebalance root columns, column rows, or both
   amux [-s session] kill <pane>        Kill a pane

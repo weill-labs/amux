@@ -185,7 +185,6 @@ var commandRegistry = map[string]CommandHandler{
 	"capture":             cmdCapture,
 	"debug-frames":        cmdDebugFrames,
 	"debug-scrollback":    cmdDebugScrollback,
-	"remote":              cmdRemote,
 	"spawn":               cmdSpawn,
 	"zoom":                cmdZoom,
 	"reset":               cmdReset,
