@@ -13,6 +13,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestParseDoctorOptions(t *testing.T) {
@@ -274,7 +275,7 @@ func TestDoctorLogParsers(t *testing.T) {
 func newHealthyDoctorDeps(t *testing.T, session string) doctorDeps {
 	t.Helper()
 
-	dir := t.TempDir()
+	dir := testenv.ShortTempDir(t)
 	socketDir := filepath.Join(dir, "sockets")
 	if err := os.MkdirAll(socketDir, 0700); err != nil {
 		t.Fatalf("MkdirAll(%q): %v", socketDir, err)

@@ -19,6 +19,7 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/remote"
 	mirrorpkg "github.com/weill-labs/amux/internal/server/mirror"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestMirrorManagerHappyPath(t *testing.T) {
@@ -220,7 +221,7 @@ func TestMirrorManagerCheckpointRestoreRehydrates(t *testing.T) {
 	h := newMirrorIntegrationHarness(t)
 	defer h.cleanup()
 
-	restoreDir := t.TempDir()
+	restoreDir := testenv.ShortTempDir(t)
 	sessionName := "mirror-restore-" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	listenerPath := filepath.Join(restoreDir, "restore.sock")
 	ln, err := net.Listen("unix", listenerPath)

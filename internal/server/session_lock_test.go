@@ -79,7 +79,7 @@ func TestSessionLockSubprocessHelperHoldModeExitsWithinTimeout(t *testing.T) {
 		sessionLockHelperModeEnv+"=hold",
 		sessionLockHelperSessionEnv+"="+session,
 		sessionLockHelperTimeoutEnv+"=100ms",
-		proto.SocketDirEnv+"="+t.TempDir(),
+		proto.SocketDirEnv+"="+testenv.ShortTempDir(t),
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -138,23 +138,14 @@ func TestNewServerWithScrollbackRejectsDuplicateSessionLockWithoutTouchingLockFi
 func TestNewServerWithScrollbackRecoversAfterCrashReleasesLock(t *testing.T) {
 	// Not parallel: this test sets AMUX_SOCKET_DIR so the parent server and
 	// helper subprocess share the same isolated socket directory.
-	socketDir, err := os.MkdirTemp("", "amux-lock-")
-	if err != nil {
-		t.Fatalf("MkdirTemp(): %v", err)
-	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(socketDir); err != nil {
-			t.Fatalf("RemoveAll(%q): %v", socketDir, err)
-		}
-	})
-	t.Setenv(proto.SocketDirEnv, socketDir)
+	t.Setenv(proto.SocketDirEnv, testenv.ShortTempDir(t))
 	session := fmt.Sprintf("session-lock-crash-%d", time.Now().UnixNano())
 	cmd, stderr := startSessionLockHelper(t, "hold", session)
 
 	if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
 		t.Fatalf("killing helper: %v", err)
 	}
-	err = cmd.Wait()
+	err := cmd.Wait()
 	if err == nil {
 		t.Fatal("helper exited cleanly, want SIGKILL")
 	}

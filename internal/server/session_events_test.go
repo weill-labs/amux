@@ -18,6 +18,7 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 	metacmd "github.com/weill-labs/amux/internal/server/commands/meta"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
@@ -375,7 +376,7 @@ func TestSessionWatchdogTimeoutTriggersRecoveryAction(t *testing.T) {
 	t.Setenv("AMUX_WATCHDOG_RECOVERY_ATTEMPTS", "")
 	t.Setenv("AMUX_WATCHDOG_RECOVERY_FIRST_UNIX", "")
 
-	socketPath := filepath.Join(t.TempDir(), "watchdog-recovery.sock")
+	socketPath := filepath.Join(testenv.ShortTempDir(t), "watchdog-recovery.sock")
 	listener, err := net.Listen("unix", socketPath)
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)
@@ -557,7 +558,7 @@ func TestSessionWatchdogRecoveryBacksOffRepeatedAttempts(t *testing.T) {
 	t.Setenv("AMUX_WATCHDOG_RECOVERY_ATTEMPTS", "1")
 	t.Setenv("AMUX_WATCHDOG_RECOVERY_FIRST_UNIX", strconv.FormatInt(time.Now().Unix(), 10))
 
-	socketPath := filepath.Join(t.TempDir(), "watchdog-recovery-backoff.sock")
+	socketPath := filepath.Join(testenv.ShortTempDir(t), "watchdog-recovery-backoff.sock")
 	listener, err := net.Listen("unix", socketPath)
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)

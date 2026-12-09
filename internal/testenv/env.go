@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"testing"
 
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -63,6 +64,20 @@ func IsolateSocketDirForTestProcess(prefix string) (func(), error) {
 	}
 
 	return func() { _ = os.RemoveAll(socketDir) }, nil
+}
+
+// ShortTempDir returns a fresh directory, removed at test cleanup, whose path
+// is short enough to hold Unix sockets. t.TempDir() lives under $TMPDIR, which
+// on macOS is a /var/folders/... path long enough that a socket inside it can
+// exceed the 104-byte sun_path limit and fail to bind with EINVAL.
+func ShortTempDir(tb testing.TB) string {
+	tb.Helper()
+	dir, err := os.MkdirTemp(shortSocketTempRoot(), "amux-")
+	if err != nil {
+		tb.Fatalf("creating short temp dir: %v", err)
+	}
+	tb.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }
 
 func shortSocketTempRoot() string {

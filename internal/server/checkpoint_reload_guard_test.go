@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 // unwrittenCrashCheckpointCoordinator reports the "snapshot could not be
@@ -21,7 +22,7 @@ func (unwrittenCrashCheckpointCoordinator) WriteNow() (string, error) { return "
 func TestServerReloadRefusesExecWhenCrashCheckpointNotWritten(t *testing.T) {
 	t.Parallel()
 
-	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "reload.sock"))
+	listener, err := net.Listen("unix", filepath.Join(testenv.ShortTempDir(t), "reload.sock"))
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)
 	}

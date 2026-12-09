@@ -1,6 +1,7 @@
 package testenv
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,6 +107,25 @@ func TestIsolateSocketDirForTestProcessCreatesPrivateDir(t *testing.T) {
 	cleanup()
 	if _, err := os.Stat(socketDir); !os.IsNotExist(err) {
 		t.Fatalf("socket dir after cleanup stat err = %v, want not exist", err)
+	}
+}
+
+func TestShortTempDirHoldsUnixSocketWithLongName(t *testing.T) {
+	t.Parallel()
+
+	var dir string
+	t.Run("inner", func(t *testing.T) {
+		dir = ShortTempDir(t)
+		// A long socket name like the ones the server and doctor tests use.
+		sock := filepath.Join(dir, "watchdog-recovery-backoff-session.client.12345.pprof")
+		ln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatalf("Listen(%q): %v", sock, err)
+		}
+		_ = ln.Close()
+	})
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("short temp dir after cleanup stat err = %v, want not exist", err)
 	}
 }
 

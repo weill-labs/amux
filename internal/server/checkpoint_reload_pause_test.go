@@ -15,6 +15,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/testenv"
 	"golang.org/x/sys/unix"
 )
 
@@ -144,7 +145,7 @@ func TestPausePaneReadsSkipsPaneThatCannotPause(t *testing.T) {
 func TestServerReloadLeavesPostSnapshotOutputInPTY(t *testing.T) {
 	t.Parallel()
 
-	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "r.sock"))
+	listener, err := net.Listen("unix", filepath.Join(testenv.ShortTempDir(t), "r.sock"))
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestDefaultRetryPolicyDelays(t *testing.T) {
@@ -371,7 +372,7 @@ func (d errorDialer) Dial(context.Context, config.Host) (net.Conn, error) {
 func startRemoteEchoSocket(t *testing.T) string {
 	t.Helper()
 
-	socketPath := filepath.Join(t.TempDir(), "remote.sock")
+	socketPath := filepath.Join(testenv.ShortTempDir(t), "remote.sock")
 	ln, err := net.Listen("unix", socketPath)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)

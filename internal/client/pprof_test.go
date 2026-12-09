@@ -52,7 +52,9 @@ func fetchUnixHTTP(t *testing.T, sockPath, path string, timeout time.Duration) s
 func TestPprofEndpointServesAndPromotesLatestClientAlias(t *testing.T) {
 	t.Parallel()
 
-	session := "client-pprof-" + strings.ReplaceAll(t.Name(), "/", "-")
+	// Keep the session short: the per-process socket name appends
+	// ".client.<pid>.pprof" and must stay under the 104-byte sun_path limit.
+	session := "cpprof-alias"
 	aliasPath := PprofSocketPath(session)
 	_ = os.Remove(aliasPath)
 	t.Cleanup(func() { _ = os.Remove(aliasPath) })

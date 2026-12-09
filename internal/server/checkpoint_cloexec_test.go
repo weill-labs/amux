@@ -12,6 +12,7 @@ import (
 	"github.com/weill-labs/amux/internal/auditlog"
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/eventloop"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func fdCloexec(t *testing.T, fd int) bool {
@@ -112,7 +113,7 @@ func TestWatchdogRecoveryExecFailureRestoresCloexec(t *testing.T) {
 	t.Setenv(watchdogRecoveryAttemptsEnv, "")
 	t.Setenv(watchdogRecoveryFirstEnv, "")
 
-	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "wd.sock"))
+	listener, err := net.Listen("unix", filepath.Join(testenv.ShortTempDir(t), "wd.sock"))
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)
 	}
