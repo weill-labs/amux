@@ -69,11 +69,40 @@ func buildInnerAmuxLaunchCommand(binPath, session, launchDir string, envVars []s
 	if launchDir != "" {
 		parts = append(parts, fmt.Sprintf("cd %q &&", launchDir))
 	}
-	if len(envVars) > 0 {
-		parts = append(parts, strings.Join(envVars, " "))
+	for _, kv := range envVars {
+		parts = append(parts, shellQuoteEnvAssignment(kv))
 	}
 	parts = append(parts, fmt.Sprintf("%q -s %s", binPath, session))
 	return strings.Join(parts, " ")
+}
+
+// shellQuoteEnvAssignment single-quotes the value of a KEY=value assignment
+// when it holds characters the shell would split or expand (a PATH entry like
+// "Application Support" would otherwise break the launch line).
+func shellQuoteEnvAssignment(kv string) string {
+	key, value, ok := strings.Cut(kv, "=")
+	if !ok || value == "" || strings.Trim(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-") == "" {
+		return kv
+	}
+	return key + "='" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// launchInnerAmux types a command into the outer pane that starts the inner
+// amux. The full launch line (env assignments included) goes in a script that
+// the outer shell sources: typed directly, a long PATH can push it past the
+// tty's canonical line limit (MAX_CANON is 1024 bytes on macOS), which cuts
+// the line and the inner amux never starts.
+func launchInnerAmux(tb testing.TB, outer *ServerHarness, scriptDir, command string) {
+	tb.Helper()
+	script := filepath.Join(scriptDir, "launch.sh")
+	if err := os.WriteFile(script, []byte(command+"\n"), 0o600); err != nil {
+		tb.Fatalf("writing inner amux launch script: %v", err)
+	}
+	outer.sendKeys("pane-1", innerAmuxLaunchKeys(script), "Enter")
+}
+
+func innerAmuxLaunchKeys(script string) string {
+	return fmt.Sprintf(". %q", script)
 }
 
 // newAmuxHarness starts an outer amux server, launches an inner amux inside
@@ -116,7 +145,7 @@ func newAmuxHarnessWithBinInDir(tb testing.TB, binPath, launchDir string, envVar
 	envVars = upsertEnv(envVars, proto.SocketDirEnv, h.innerSocketDir)
 
 	// Launch inner amux inside the outer pane.
-	outer.sendKeys("pane-1", buildInnerAmuxLaunchCommand(binPath, inner, launchDir, envVars), "Enter")
+	launchInnerAmux(tb, outer, h.innerSocketDir, buildInnerAmuxLaunchCommand(binPath, inner, launchDir, envVars))
 
 	// Wait for the inner amux client to render (status bar appears in outer
 	// pane). Once the client has rendered, the inner server is guaranteed to

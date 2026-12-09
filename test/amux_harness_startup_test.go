@@ -141,3 +141,42 @@ func leakedInnerArtifactsInSharedSocketDir(t *testing.T, h *AmuxHarness) []strin
 	}
 	return leaked
 }
+
+func TestShellQuoteEnvAssignment(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kv   string
+		want string
+	}{
+		{name: "plain value", kv: "AMUX_NO_WATCH=1", want: "AMUX_NO_WATCH=1"},
+		{name: "path list", kv: "PATH=/usr/bin:/bin", want: "PATH=/usr/bin:/bin"},
+		{name: "empty value", kv: "EMPTY=", want: "EMPTY="},
+		{name: "space in value", kv: "PATH=/Application Support/bin:/bin", want: "PATH='/Application Support/bin:/bin'"},
+		{name: "single quote in value", kv: "X=it's", want: `X='it'\''s'`},
+		{name: "no equals", kv: "BARE", want: "BARE"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := shellQuoteEnvAssignment(tt.kv); got != tt.want {
+				t.Fatalf("shellQuoteEnvAssignment(%q) = %q, want %q", tt.kv, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInnerAmuxLaunchKeysStayUnderCanonicalLineLimit(t *testing.T) {
+	t.Parallel()
+
+	// macOS MAX_CANON: a longer typed line is cut before the shell reads it.
+	const maxCanon = 1024
+	got := innerAmuxLaunchKeys("/tmp/amux-501/test-run-1234567890/inner-1234567890/launch.sh")
+	if want := `. "/tmp/amux-501/test-run-1234567890/inner-1234567890/launch.sh"`; got != want {
+		t.Fatalf("innerAmuxLaunchKeys() = %q, want %q", got, want)
+	}
+	if len(got) >= maxCanon {
+		t.Fatalf("launch keys are %d bytes, want under %d", len(got), maxCanon)
+	}
+}

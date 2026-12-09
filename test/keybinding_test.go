@@ -43,10 +43,10 @@ func newAmuxHarnessWithConfig(t *testing.T, configContent string) *AmuxHarness {
 	h := newAmuxHarnessHandle(t, outer, inner, amuxBin)
 
 	// Launch inner amux with AMUX_CONFIG set.
-	outer.sendKeys("pane-1", buildInnerAmuxLaunchCommand(amuxBin, inner, "", []string{
+	launchInnerAmux(t, outer, h.innerSocketDir, buildInnerAmuxLaunchCommand(amuxBin, inner, "", []string{
 		"AMUX_CONFIG=" + configPath,
 		proto.SocketDirEnv + "=" + h.innerSocketDir,
-	}), "Enter")
+	}))
 	outer.waitForTimeout("pane-1", "[pane-", "30s")
 
 	return h
