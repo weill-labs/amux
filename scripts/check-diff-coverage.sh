@@ -61,15 +61,7 @@ if ! git diff --name-only "${BASE_REF}...HEAD" | grep -qE '\.go$'; then
 fi
 
 if [[ -z "$TARGET" ]]; then
-  TARGET=$(python3 - <<'PY'
-import pathlib, re, sys
-text = pathlib.Path("codecov.yml").read_text()
-match = re.search(r"patch:\s*\n(?:[^\n]*\n)*?\s*target:\s*([0-9.]+)%", text)
-if not match:
-    sys.exit("could not find codecov patch target in codecov.yml")
-print(match.group(1))
-PY
-)
+  TARGET=70
 fi
 
 coverage_outputs=(

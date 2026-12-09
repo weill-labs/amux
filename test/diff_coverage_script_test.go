@@ -36,6 +36,33 @@ exit 0
 	}
 }
 
+// codecov.yml was removed with the CI tooling; the pre-push hook calls the
+// script without --target, so it must still reach the coverage run.
+func TestCheckDiffCoverageScriptDefaultsTargetWithoutCodecovConfig(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	copyIssueMetaFixture(t, tempDir, "scripts/check-diff-coverage.sh")
+	writeExecutableScript(t, filepath.Join(tempDir, "scripts", "coverage.sh"), "#!/bin/sh\nexit 3\n")
+	writeExecutableScript(t, filepath.Join(tempDir, "git"), `#!/bin/sh
+if [ "$1" = "diff" ]; then
+    printf 'changed.go\n'
+fi
+exit 0
+`)
+
+	cmd := exec.Command("bash", filepath.Join(tempDir, "scripts/check-diff-coverage.sh"), "--no-fetch")
+	cmd.Dir = tempDir
+	cmd.Env = issueMetaScriptEnv(tempDir)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected failure from the stubbed coverage run:\n%s", out)
+	}
+	if !strings.Contains(string(out), "coverage generation failed and did not produce merged-coverage.txt") {
+		t.Fatalf("output = %q, want the script to reach the coverage run", out)
+	}
+}
+
 func writeExecutableScript(t *testing.T, path, contents string) {
 	t.Helper()
 
