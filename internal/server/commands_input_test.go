@@ -414,7 +414,7 @@ func TestCmdSendKeysWaitInputIdleUsesRequestedClient(t *testing.T) {
 		return struct{}{}
 	})
 
-	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "send-keys", "pane-1", "--wait", "ui=input-idle", "--client", "client-2", "--timeout", "100ms", "ab")
+	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "send-keys", "pane-1", "--wait", "ui=input-idle", "--client", "client-2", "--timeout", "10s", "ab")
 
 	select {
 	case <-done:
@@ -432,7 +432,7 @@ func TestCmdSendKeysWaitInputIdleUsesRequestedClient(t *testing.T) {
 
 	result := readMsgWithTimeout(t, cmdPeerConn)
 	if got := result.CmdOutput; got != "Sent 2 bytes to pane-1\n" {
-		t.Fatalf("send-keys output = %q", got)
+		t.Fatalf("send-keys output = %q (err %q)", got, result.CmdErr)
 	}
 
 	select {

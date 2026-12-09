@@ -608,6 +608,12 @@ while true; do sleep 60; done
 `), 0755)
 	t.Cleanup(func() { os.Remove(scriptPath) })
 
+	// The inner pane runs the user's interactive shell; under load its startup
+	// files can take seconds. Type only once it is at a prompt, so the wait
+	// below times the script, not shell startup.
+	if out := h.runCmd("wait", "idle", "pane-1", "--timeout", "15s"); strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
+		t.Fatalf("inner pane did not reach an idle prompt: %s\nouter:\n%s", strings.TrimSpace(out), h.captureOuter())
+	}
 	h.sendKeys(scriptPath, "Enter")
 	if !h.waitFor("TUIMARK_OK", 5*time.Second) {
 		screen := h.captureOuter()
