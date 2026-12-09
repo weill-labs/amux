@@ -72,6 +72,7 @@ func TestDialUnixHelpersTimeoutOnWedgedSocket(t *testing.T) {
 }
 
 func TestDialTimeoutFromEnvOverridesDefault(t *testing.T) {
+	// Not parallel: t.Setenv changes the process environment.
 	t.Setenv(EnvDialTimeout, "500ms")
 	sockPath := newWedgedUnixSocket(t)
 
