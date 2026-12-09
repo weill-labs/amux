@@ -25,7 +25,6 @@ func (s *Session) syncWindowSizeToEffectiveClient(w *mux.Window) {
 		return
 	}
 	w.Resize(cols, layoutH)
-	s.pushMirrorWindowSize(w)
 }
 
 func (s *Session) syncActiveWindowSize() {
@@ -179,7 +178,6 @@ func (s *Session) snapshotLayout(idleSnap map[uint32]bool) *proto.LayoutSnapshot
 
 	for i, win := range s.Windows {
 		windowSnap := win.SnapshotWindow(i + 1)
-		windowSnap.RemoteMirror = s.isRemoteMirrorWindow(win.ID)
 		snap.Windows = append(snap.Windows, windowSnap)
 	}
 

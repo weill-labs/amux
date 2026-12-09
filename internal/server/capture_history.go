@@ -40,7 +40,6 @@ func (s *Session) resolveCapturePaneTargetForActor(actorPaneID uint32, ref strin
 			active:      activeWindow != nil && activeWindow.ActivePane != nil && activeWindow.ActivePane.ID == pane.ID,
 			zoomed:      activeWindow != nil && activeWindow.ZoomedPaneID == pane.ID,
 			lead:        activeWindow != nil && activeWindow.LeadPaneID == pane.ID,
-			mirror:      s.captureMirrorForPane(pane.ID),
 		}, nil
 	})
 }
@@ -155,17 +154,7 @@ func (s *Session) captureAgentStatus(panes []*mux.Pane) map[uint32]proto.PaneAge
 	}
 
 	agentStatus := make(map[uint32]proto.PaneAgentStatus, len(panes))
-	var localPanes []*mux.Pane
-	for _, p := range panes {
-		if status, ok := s.forwardedAgentStatusForPane(p); ok {
-			agentStatus[p.ID] = status
-			continue
-		}
-		localPanes = append(localPanes, p)
-	}
-	if len(localPanes) == 0 {
-		return agentStatus
-	}
+	localPanes := panes
 
 	// Fetch AgentStatus for all panes concurrently — each call forks
 	// pgrep/ps subprocesses that take 50-200ms, so sequential iteration

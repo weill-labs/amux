@@ -11,7 +11,6 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
-	"github.com/weill-labs/amux/internal/server/mirror"
 )
 
 func TestEnqueueCommandMutationReturnsOnSessionShutdown(t *testing.T) {
@@ -388,48 +387,6 @@ func TestQueuedCommandCloseWindowClosesOnlyActiveWindow(t *testing.T) {
 		return struct{}{}
 	})
 	assertSessionLayoutConsistent(t, sess)
-}
-
-func TestQueuedCommandCloseWindowDetachesMirrorWindow(t *testing.T) {
-	t.Parallel()
-
-	srv, sess, cleanup := newCommandTestSession(t)
-	defer cleanup()
-
-	mgr := mirror.NewManager(mirror.Config{})
-	t.Cleanup(mgr.Close)
-	sess.mirror = mgr
-
-	p1 := newTestPane(sess, 1, "pane-1")
-	p2 := newTestPane(sess, 2, "mirror-left")
-	p3 := newTestPane(sess, 3, "mirror-right")
-	w1 := newTestWindowWithPanes(t, sess, 1, "main", p1)
-	w2 := newTestWindowWithPanes(t, sess, 2, "host:remote", p2, p3)
-	setSessionLayoutForTest(t, sess, w2.ID, []*mux.Window{w1, w2}, p1, p2, p3)
-	if err := mgr.TrackWindow(w2.ID, mirror.WindowRef{Host: "host", Session: "main", WindowName: "remote"}, w2.Width, w2.Height); err != nil {
-		t.Fatalf("TrackWindow: %v", err)
-	}
-	mustSessionMutation(t, sess, func(sess *Session) {
-		sess.windowMirrorSigs = map[uint32]string{w2.ID: "sig"}
-	})
-
-	res := runTestCommand(t, srv, sess, "close-window")
-
-	if res.cmdErr != "" {
-		t.Fatalf("close-window error: %s", res.cmdErr)
-	}
-	if _, ok := mgr.WindowSnapshot(w2.ID); ok {
-		t.Fatal("window mirror subscription should be detached")
-	}
-	mustSessionQuery(t, sess, func(sess *Session) struct{} {
-		if _, ok := sess.windowMirrorSigs[w2.ID]; ok {
-			t.Fatal("window mirror signature should be removed")
-		}
-		if len(sess.Windows) != 1 || sess.Windows[0].ID != w1.ID {
-			t.Fatalf("windows after close = %+v, want only main", sess.Windows)
-		}
-		return struct{}{}
-	})
 }
 
 func TestQueuedCommandCloseWindowLastWindowExitsSession(t *testing.T) {

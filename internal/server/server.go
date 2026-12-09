@@ -15,12 +15,9 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/weill-labs/amux/internal/auditlog"
 	"github.com/weill-labs/amux/internal/checkpoint"
-	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/debugowner"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/remote"
-	"github.com/weill-labs/amux/internal/server/mirror"
 	"github.com/weill-labs/amux/internal/termprofile"
 )
 
@@ -95,16 +92,6 @@ type Session struct {
 	// client so the result reflects client-side emulator state.
 	// The event loop owns the single in-flight request and queued requests.
 	capture *captureForwarder
-
-	// Mirror management owns remote-pane proxy state machines. It is created
-	// with the session so checkpoint restore can register mirror panes while
-	// panes are being reconstructed.
-	mirror *mirror.Manager
-
-	// windowMirrorSigs records the last structural signature applied per mirrored
-	// local window, so a window-layout broadcast that did not change structure is
-	// skipped. Accessed only on the session event loop.
-	windowMirrorSigs map[uint32]string
 
 	// Crash checkpoint coordination owns debounce/periodic scheduling and disk writes.
 	checkpointCoordinator crashCheckpointCoordinator
@@ -509,30 +496,11 @@ func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConf
 	sess.terminalEventState = make(map[uint32]paneTerminalEventState)
 	sess.waiters = newWaiterManager()
 	sess.capture = newCaptureForwarder()
-	sess.mirror = mirror.NewManager(mirror.Config{
-		OnMetaUpdate:   sess.enqueueMirrorPaneMetaUpdate,
-		OnWindowLayout: sess.enqueueWindowLayoutReconcile,
-	})
 	sess.input = newInputRouter()
 	sess.checkpointCoordinator = newSessionCheckpointCoordinator(sess)
 	sess.undo = newUndoManager(undoManagerConfig{})
 	sess.startEventLoop()
 	return sess
-}
-
-func (s *Server) ConfigureMirrors(hosts map[string]config.Host, dialer remote.Dialer) {
-	if s == nil {
-		return
-	}
-	for _, sess := range s.sessions {
-		if sess == nil || sess.mirror == nil {
-			continue
-		}
-		sess.mirror.Configure(mirror.Config{
-			Hosts:  hosts,
-			Dialer: dialer,
-		})
-	}
 }
 
 func (s *Session) scrollbackLinesForHost(host string) int {
@@ -764,9 +732,6 @@ func (s *Server) shutdown() {
 		// Stop crash checkpoint loop and wait for it to exit.
 		// The shutdown flag prevents any further writes.
 		sess.stopCrashCheckpointLoop()
-		if sess.mirror != nil {
-			sess.mirror.Close()
-		}
 
 		panes := make([]*mux.Pane, len(sess.Panes))
 		copy(panes, sess.Panes)
@@ -834,8 +799,6 @@ func (s *Server) handleConn(conn net.Conn) {
 		s.handleListPanes(cc, msg)
 	case MsgTypeAttachPane:
 		s.handleAttachPane(cc, msg)
-	case MsgTypeAttachWindow:
-		s.handleAttachWindow(cc, msg)
 	default:
 		cc.Close()
 	}
@@ -904,37 +867,6 @@ func (s *Server) handleAttachPane(cc *clientConn, msg *Message) {
 		return
 	}
 	cc.finishBootstrap(map[uint32]uint64{res.snapshot.paneID: res.snapshot.outputSeq})
-	bootstrapped = true
-	cc.readLoop(s, sess)
-}
-
-// handleAttachWindow registers a window-scoped layout subscriber: it sends an
-// initial layout snapshot and then receives MsgTypeLayout on every layout
-// change. Used by remote window mirroring to track a remote window's structure.
-func (s *Server) handleAttachWindow(cc *clientConn, msg *Message) {
-	sess := s.sessionForProtocolMessage(msg)
-	if sess == nil {
-		cc.sendProtocolError("no session")
-		cc.Close()
-		return
-	}
-
-	cc.ID = fmt.Sprintf("client-%d", sess.ensureClientManager().nextClientOrdinal())
-	cc.logger = sess.logger.With("client_id", cc.ID)
-	cc.startBootstrap()
-
-	res := sess.enqueueAttachWindowClient(cc, msg.WindowName, msg.Cols, msg.Rows)
-	if res.err != nil {
-		cc.sendProtocolError(res.err.Error())
-		cc.Close()
-		return
-	}
-	bootstrapped := false
-	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
-	if err := cc.Send(&Message{Type: MsgTypeLayout, Layout: res.layout}); err != nil {
-		return
-	}
-	cc.finishBootstrap(nil)
 	bootstrapped = true
 	cc.readLoop(s, sess)
 }

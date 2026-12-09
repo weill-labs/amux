@@ -82,11 +82,6 @@ func (s *Session) collectCheckpointPaneWork() []checkpointPaneWork {
 		}
 		if item.isProxy {
 			item.ptmxFd = -1
-			if s.mirror != nil {
-				if ref, ok := s.mirror.RemoteRef(p.ID); ok {
-					item.remoteRef = ref
-				}
-			}
 		} else {
 			item.ptmxFd = p.PtmxFd()
 			item.pid = p.ProcessPid()

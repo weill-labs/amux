@@ -94,11 +94,6 @@ func (s *Session) buildWatchdogRecoveryCheckpoint() (*checkpoint.ServerCheckpoin
 		}
 		if p.IsProxy() {
 			pc.PtmxFd = -1
-			if s.mirror != nil {
-				if ref, ok := s.mirror.RemoteRef(p.ID); ok {
-					pc.RemoteRef = ref
-				}
-			}
 		} else {
 			pc.PtmxFd = p.PtmxFd()
 			pc.PID = p.ProcessPid()

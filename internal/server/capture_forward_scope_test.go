@@ -22,14 +22,12 @@ func TestCaptureClientSnapshotSkipsScopedClients(t *testing.T) {
 		t.Cleanup(cc.Close)
 		return cc
 	}
-	windowScoped := newConn("client-1")
-	windowScoped.restrictToWindow(1)
 	paneScoped := newConn("client-2")
 	paneScoped.restrictToPane(1)
 	full := newConn("client-3")
 
 	mustSessionMutation(t, sess, func(sess *Session) {
-		sess.ensureClientManager().setClientsForTest(windowScoped, paneScoped, full)
+		sess.ensureClientManager().setClientsForTest(paneScoped, full)
 	})
 
 	snap, err := sess.captureClientSnapshotForActor(caputil.Request{}, 0, nil)

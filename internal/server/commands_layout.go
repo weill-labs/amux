@@ -9,7 +9,6 @@ import (
 	"github.com/weill-labs/amux/internal/render"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
-	mirrorpkg "github.com/weill-labs/amux/internal/server/mirror"
 )
 
 type killCommandArgs struct {
@@ -68,12 +67,6 @@ type createPaneSnapshot struct {
 	targetPaneID             uint32
 	autoRootSplit            bool
 	treatLeadPaneAsWindowRef bool
-	mirrorTarget             *mirroredCreatePaneTarget
-}
-
-type mirroredCreatePaneTarget struct {
-	windowRef      mirrorpkg.WindowRef
-	targetPaneName string
 }
 
 const (
@@ -112,9 +105,6 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 	if err != nil {
 		return commandpkg.Result{Err: err}
 	}
-	if snapshot.mirrorTarget != nil {
-		return runCreatePaneInRemoteMirror(ctx, command, placement, req, keepFocus, snapshot)
-	}
 
 	meta := mux.PaneMeta{
 		Name:  req.name,
@@ -143,84 +133,6 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 	}))
 }
 
-func runCreatePaneInRemoteMirror(ctx *CommandContext, command string, placement createPanePlacement, req createPaneRequest, keepFocus bool, snapshot createPaneSnapshot) commandpkg.Result {
-	target := snapshot.mirrorTarget
-	if target == nil {
-		return commandpkg.Result{Err: fmt.Errorf("remote mirror target is missing")}
-	}
-	host, err := lookupRemoteHost(target.windowRef.Host)
-	if err != nil {
-		return commandpkg.Result{Err: err}
-	}
-	args := remoteCreatePaneArgs(command, placement, req, keepFocus, *target)
-	msg, err := runRemoteOneShotCommand(ctx.context(), host, command, args)
-	if err != nil {
-		return commandpkg.Result{Err: err}
-	}
-	if msg == nil || msg.CmdOutput == "" {
-		return commandpkg.Result{Err: fmt.Errorf("%s forwarded to remote mirror produced no result", command)}
-	}
-	return commandpkg.Result{Output: msg.CmdOutput}
-}
-
-func remoteCreatePaneArgs(command string, placement createPanePlacement, req createPaneRequest, keepFocus bool, target mirroredCreatePaneTarget) []string {
-	args := make([]string, 0, 12)
-	if command == "split" {
-		if target.targetPaneName != "" {
-			args = append(args, target.targetPaneName)
-		}
-		if placement == createPanePlacementRootSplit {
-			args = append(args, "root")
-		}
-		args = appendCreatePaneDirArg(args, req.dir)
-		args = appendCreatePaneFocusArg(args, keepFocus)
-		return appendCreatePaneMetaArgs(args, req)
-	}
-
-	if placement == createPanePlacementColumnFill {
-		args = append(args, "--auto")
-	} else if placement == createPanePlacementRootSplit {
-		args = append(args, "--root")
-	}
-	if req.windowRef != "" {
-		args = append(args, "--window", target.windowRef.WindowName)
-	} else if target.targetPaneName != "" {
-		args = append(args, "--at", target.targetPaneName)
-	}
-	if placement != createPanePlacementColumnFill {
-		args = appendCreatePaneDirArg(args, req.dir)
-	}
-	args = appendCreatePaneFocusArg(args, keepFocus)
-	return appendCreatePaneMetaArgs(args, req)
-}
-
-func appendCreatePaneDirArg(args []string, dir mux.SplitDir) []string {
-	if dir == mux.SplitVertical {
-		return append(args, "--vertical")
-	}
-	return append(args, "--horizontal")
-}
-
-func appendCreatePaneFocusArg(args []string, keepFocus bool) []string {
-	if keepFocus {
-		return args
-	}
-	return append(args, "--focus")
-}
-
-func appendCreatePaneMetaArgs(args []string, req createPaneRequest) []string {
-	if req.name != "" {
-		args = append(args, "--name", req.name)
-	}
-	if req.task != "" {
-		args = append(args, "--task", req.task)
-	}
-	if req.color != "" {
-		args = append(args, "--color", req.color)
-	}
-	return args
-}
-
 func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, placement createPanePlacement, paneRef, windowRef string) (createPaneSnapshot, error) {
 	return enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (createPaneSnapshot, error) {
 		if placement == createPanePlacementColumnFill {
@@ -238,7 +150,7 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 			if resolvedWindow == nil {
 				return createPaneSnapshot{}, fmt.Errorf("pane not in any window")
 			}
-			return createPaneSnapshotWithMirrorTarget(sess, resolvedWindow, pane, createPaneSnapshot{
+			return createPaneSnapshot{
 				inheritPane:              pane,
 				windowWidth:              resolvedWindow.Width,
 				windowHeight:             resolvedWindow.Height,
@@ -246,7 +158,7 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 				inheritProxy:             pane.IsProxy(),
 				targetPaneID:             pane.ID,
 				treatLeadPaneAsWindowRef: command == "spawn",
-			})
+			}, nil
 		}
 		w, err := resolveCreatePaneTargetWindow(sess, actorPaneID, command, windowRef)
 		if err != nil {
@@ -258,12 +170,7 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 		if w.ActivePane == nil {
 			return createPaneSnapshot{}, fmt.Errorf("no active pane")
 		}
-		mirrorTargetPane := w.ActivePane
-		if windowRef != "" {
-			// Explicit --window forwarding only needs the remote window name.
-			mirrorTargetPane = nil
-		}
-		return createPaneSnapshotWithMirrorTarget(sess, w, mirrorTargetPane, createPaneSnapshot{
+		return createPaneSnapshot{
 			inheritPane:              w.ActivePane,
 			windowWidth:              w.Width,
 			windowHeight:             w.Height,
@@ -271,44 +178,8 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 			inheritProxy:             w.ActivePane.IsProxy(),
 			targetPaneID:             w.ActivePane.ID,
 			treatLeadPaneAsWindowRef: command == "spawn",
-		})
+		}, nil
 	})
-}
-
-func createPaneSnapshotWithMirrorTarget(sess *Session, w *mux.Window, pane *mux.Pane, snapshot createPaneSnapshot) (createPaneSnapshot, error) {
-	target, ok, err := remoteMirrorCreatePaneTarget(sess, w, pane)
-	if err != nil {
-		return createPaneSnapshot{}, err
-	}
-	if ok {
-		snapshot.mirrorTarget = &target
-	}
-	return snapshot, nil
-}
-
-func remoteMirrorCreatePaneTarget(sess *Session, w *mux.Window, pane *mux.Pane) (mirroredCreatePaneTarget, bool, error) {
-	if sess == nil || w == nil || sess.windowMirrorSigs == nil {
-		return mirroredCreatePaneTarget{}, false, nil
-	}
-	if _, ok := sess.windowMirrorSigs[w.ID]; !ok {
-		return mirroredCreatePaneTarget{}, false, nil
-	}
-	if sess.mirror == nil {
-		return mirroredCreatePaneTarget{}, false, fmt.Errorf("window %q is a remote mirror but mirror manager is not configured", w.Name)
-	}
-	info, ok := sess.mirror.WindowMirrorInfos()[w.ID]
-	if !ok {
-		return mirroredCreatePaneTarget{}, false, fmt.Errorf("window %q is not tracked by the remote mirror manager", w.Name)
-	}
-	target := mirroredCreatePaneTarget{windowRef: info.Ref}
-	if pane != nil {
-		ref, ok := sess.mirror.RemoteRef(pane.ID)
-		if !ok || ref == nil || ref.PaneName == "" {
-			return mirroredCreatePaneTarget{}, false, fmt.Errorf("pane %s is not tracked by the remote mirror manager", pane.Meta.Name)
-		}
-		target.targetPaneName = ref.PaneName
-	}
-	return target, true, nil
 }
 
 // resolveColumnFillWindow picks the window for a column-fill spawn: the window
@@ -355,7 +226,7 @@ func queryColumnFillCreatePaneSnapshot(sess *Session, w *mux.Window) (createPane
 	if plan.RootSplit {
 		targetPaneID = plan.InheritPaneID
 	}
-	return createPaneSnapshotWithMirrorTarget(sess, w, inheritPane, createPaneSnapshot{
+	return createPaneSnapshot{
 		inheritPane:   inheritPane,
 		windowWidth:   w.Width,
 		windowHeight:  w.Height,
@@ -363,7 +234,7 @@ func queryColumnFillCreatePaneSnapshot(sess *Session, w *mux.Window) (createPane
 		inheritProxy:  inheritPane.IsProxy(),
 		targetPaneID:  targetPaneID,
 		autoRootSplit: plan.RootSplit,
-	})
+	}, nil
 }
 
 func resolveCreatePaneWindow(ctx *MutationContext, snapshot createPaneSnapshot) (*mux.Window, error) {
@@ -983,8 +854,6 @@ func runCloseWindow(ctx *CommandContext) commandpkg.Result {
 			return commandMutationResult{err: fmt.Errorf("window %q has no panes", name)}
 		}
 
-		detachWindowMirror(mctx, w)
-
 		removedPanes := make([]*mux.Pane, 0, len(paneIDs))
 		removedCount := 0
 		for _, paneID := range paneIDs {
@@ -1022,19 +891,6 @@ func runCloseWindow(ctx *CommandContext) commandpkg.Result {
 			paneRenders:     activePaneRender(mctx.activeWindow()),
 		}
 	}))
-}
-
-func detachWindowMirror(mctx *MutationContext, w *mux.Window) {
-	if mctx == nil || mctx.sess == nil || w == nil {
-		return
-	}
-	if _, ok := mctx.sess.windowMirrorSigs[w.ID]; !ok {
-		return
-	}
-	if mctx.sess.mirror != nil {
-		mctx.sess.mirror.DetachWindow(w.ID)
-	}
-	delete(mctx.sess.windowMirrorSigs, w.ID)
 }
 
 func paneCountLabel(n int) string {
@@ -1283,4 +1139,14 @@ func runToggleLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
 
 func cmdToggleLead(ctx *CommandContext) {
 	ctx.applyCommandResult(layoutcmd.ToggleLead(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
+}
+
+func windowPaneIDs(w *mux.Window) []uint32 {
+	ids := make([]uint32, 0)
+	w.Root.Walk(func(cell *mux.LayoutCell) {
+		if cell.Pane != nil {
+			ids = append(ids, cell.Pane.ID)
+		}
+	})
+	return ids
 }

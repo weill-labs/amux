@@ -212,37 +212,6 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 	}
 }
 
-func TestBuildCrashCheckpointPreservesMirrorRemoteRef(t *testing.T) {
-	t.Parallel()
-
-	sess := newSession("mirror-crash-checkpoint")
-	defer stopSessionBackgroundLoops(t, sess)
-
-	ref := checkpoint.RemoteRef{Host: "remote", Session: "main", PaneName: "agent"}
-	mustSessionMutation(t, sess, func(sess *Session) {
-		pane := newProxyPane(1, mux.PaneMeta{Name: "mirror", Host: "remote", Color: config.AccentColor(0)}, 80, 23,
-			sess.paneOutputCallback(), sess.paneExitCallback(), sess.mirrorWriteOverride(1),
-		)
-		win := mux.NewWindow(pane, 80, 24)
-		win.ID = 1
-		win.Name = "window-1"
-		seedSessionPanesForTest(sess, pane)
-		sess.Windows = []*mux.Window{win}
-		sess.ActiveWindowID = win.ID
-		if err := sess.trackMirrorPane(pane, ref); err != nil {
-			t.Fatalf("trackMirrorPane: %v", err)
-		}
-	})
-
-	cp := sess.buildCrashCheckpoint()
-	if cp == nil || len(cp.PaneStates) != 1 {
-		t.Fatalf("crash checkpoint = %+v, want one pane state", cp)
-	}
-	if got := cp.PaneStates[0].RemoteRef; got == nil || *got != ref {
-		t.Fatalf("RemoteRef = %+v, want %+v", got, ref)
-	}
-}
-
 // Federation is being removed: restore must drop mirror (proxy) panes and
 // windows left empty by them, keeping the local panes and a valid layout.
 func TestCrashRestoreDropsProxyPanesAndEmptyWindows(t *testing.T) {

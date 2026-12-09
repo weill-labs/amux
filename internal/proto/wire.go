@@ -137,7 +137,7 @@ const (
 	// the subscriber receives layout updates (used by remote window mirroring to
 	// track a remote window's structure). Pane output is not delivered on this
 	// connection; it flows over separate per-pane subscriptions.
-	MsgTypeAttachWindow MsgType = 30
+	// 30 was MsgTypeAttachWindow (remote window mirroring); keep it reserved.
 )
 
 // Message is the wire protocol envelope. Only the fields relevant to
@@ -214,9 +214,6 @@ type Message struct {
 
 	// MsgTypeUIEvent
 	UIEvent string
-
-	// MsgTypeAttachWindow — the remote window to subscribe to, by name.
-	WindowName string
 }
 
 const maxMessageSize = 16 * 1024 * 1024 // 16 MB

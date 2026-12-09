@@ -213,7 +213,6 @@ func (s *Session) buildReloadCheckpointWithSnapshot(snapshot paneHistoryScreenSn
 			Generation:    sess.generation.Load(),
 			Layout:        *snap,
 		}
-		cp.WindowMirrors = windowMirrorCheckpoints(sess)
 
 		return reloadCheckpointWork{
 			cp:    cp,

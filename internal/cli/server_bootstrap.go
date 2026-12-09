@@ -205,7 +205,6 @@ func RunServer(sessionName string, buildVersion string) {
 			exitBootstrapError(logger, sessionName, "creating server failed", err)
 		}
 	}
-	s.ConfigureMirrors(cfg.Remote.Hosts, nil)
 
 	// Must be set before event loops can observe Env (e.g., exit-unattached).
 	s.Env = server.ReadServerEnv()

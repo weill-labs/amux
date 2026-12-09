@@ -245,9 +245,6 @@ func cmdSendKeys(ctx *CommandContext) {
 }
 
 func enqueueSendKeysInput(ctx context.Context, sess *Session, pane resolvedPaneRef, chunks []encodedKeyChunk, opts sendKeysOptions, uiWait *uiClientSnapshot) error {
-	if err := mirrorInputError(sess.mirror, pane.pane.ID, pane.paneName); err != nil {
-		return err
-	}
 	if opts.transport == sendKeysViaClient {
 		if uiWait == nil {
 			var err error
@@ -312,46 +309,14 @@ func (ctx inputCommandContext) Broadcast(actorPaneID uint32, args []string) ([]s
 		return nil, 0, err
 	}
 
-	// Broadcast is best-effort across panes: input goes to every target that
-	// can receive it, and the command fails listing any mirror panes whose
-	// mirror is not connected (their input would otherwise be silently
-	// dropped).
-	deliverable, skipped := partitionBroadcastMirrorTargets(ctx.Sess.mirror, targets)
-	byteCount := totalEncodedKeyBytes(chunks)
-	if len(deliverable) > 0 {
-		if err := enqueueBroadcastInput(ctx.Sess, deliverable, chunks); err != nil {
-			return nil, 0, err
-		}
+	if err := enqueueBroadcastInput(ctx.Sess, targets, chunks); err != nil {
+		return nil, 0, err
 	}
-
-	names := make([]string, 0, len(deliverable))
-	for _, target := range deliverable {
+	names := make([]string, 0, len(targets))
+	for _, target := range targets {
 		names = append(names, target.paneName)
 	}
-	if len(skipped) > 0 {
-		return nil, 0, broadcastSkippedError(names, byteCount, skipped, len(targets))
-	}
-	return names, byteCount, nil
-}
-
-func partitionBroadcastMirrorTargets(mirrors mirrorSnapshotSource, targets []resolvedPaneRef) (deliverable []resolvedPaneRef, skipped []string) {
-	deliverable = make([]resolvedPaneRef, 0, len(targets))
-	for _, target := range targets {
-		if err := mirrorInputError(mirrors, target.pane.ID, target.paneName); err != nil {
-			skipped = append(skipped, err.Error())
-			continue
-		}
-		deliverable = append(deliverable, target)
-	}
-	return deliverable, skipped
-}
-
-func broadcastSkippedError(sent []string, byteCount int, skipped []string, total int) error {
-	notForwarded := fmt.Sprintf("input not forwarded to %d/%d panes: %s", len(skipped), total, strings.Join(skipped, ", "))
-	if len(sent) == 0 {
-		return fmt.Errorf("broadcast: %s", notForwarded)
-	}
-	return fmt.Errorf("broadcast: sent %d bytes to %s; %s", byteCount, strings.Join(sent, ", "), notForwarded)
+	return names, totalEncodedKeyBytes(chunks), nil
 }
 
 func cmdBroadcast(ctx *CommandContext) {

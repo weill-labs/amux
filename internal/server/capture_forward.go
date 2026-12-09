@@ -93,7 +93,7 @@ func (s *Session) captureClientSnapshotForActor(req caputil.Request, actorPaneID
 			// Scoped subscribers (pane mirrors, window-layout mirrors) drop
 			// MsgTypeCaptureRequest in allowsServerMessage, so picking one
 			// turns the capture into a silent timeout.
-			if cc.isPaneScoped() || cc.isWindowScoped() {
+			if cc.isPaneScoped() {
 				continue
 			}
 			if cc.isBootstrapping() {
