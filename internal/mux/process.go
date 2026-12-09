@@ -36,6 +36,28 @@ type AgentStatus struct {
 	CurrentCommand string
 }
 
+// shellOnlyForegroundJob reports whether the foreground job is only the shell
+// itself: a chain of shell processes back to the pane shell (bash's own fork
+// before it execs a command) with no other program in the group. A process
+// named like the shell that runs a child program, such as a bash script on
+// macOS or `bash -c 'cmd; cmd'`, is a busy job, not an idle shell.
+func shellOnlyForegroundJob(shellPID int, shellName string, foregroundPgrp int) bool {
+	if !shellOnlyForegroundChain(shellPID, shellName, foregroundPgrp) {
+		return false
+	}
+	names, ok := processGroupMemberNames(foregroundPgrp)
+	return !ok || allNamed(names, shellName)
+}
+
+func allNamed(names []string, want string) bool {
+	for _, name := range names {
+		if name != want {
+			return false
+		}
+	}
+	return true
+}
+
 func shellOnlyForegroundChain(shellPID int, shellName string, foregroundPID int) bool {
 	return shellOnlyForegroundChainWithLookups(shellPID, shellName, foregroundPID, processName, processParentID)
 }
@@ -92,7 +114,7 @@ func (p *Pane) ForegroundJobState() ForegroundJobState {
 		state.Idle = true
 		state.ForegroundProcessGroup = 0
 	}
-	if foregroundPgrp == shellPgrp || shellOnlyForegroundChain(shellPid, p.ShellName(), foregroundPgrp) {
+	if foregroundPgrp == shellPgrp || shellOnlyForegroundJob(shellPid, p.ShellName(), foregroundPgrp) {
 		markIdle()
 	}
 

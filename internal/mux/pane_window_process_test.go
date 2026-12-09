@@ -1085,6 +1085,29 @@ func TestAgentStatusTracksBusyAndIdle(t *testing.T) {
 	}
 }
 
+func TestForegroundJobStateTreatsShellRunningChildAsBusy(t *testing.T) {
+	t.Parallel()
+
+	pane := newAgentStatusTestPane(t)
+	waitUntil(t, time.Second, func() bool { return pane.ForegroundJobState().Idle })
+
+	// The trailing ":" keeps bash from exec'ing sleep, so the foreground
+	// group leader stays a process named "bash" (as with a bash script on
+	// macOS) while sleep runs as its child.
+	if _, err := pane.Write([]byte("bash --noprofile --norc -c 'sleep 30; :'\n")); err != nil {
+		t.Fatalf("start nested shell job: %v", err)
+	}
+	waitUntil(t, time.Second, func() bool {
+		state := pane.ForegroundJobState()
+		return !state.Idle && state.ForegroundProcessGroup != 0
+	})
+
+	if _, err := pane.Write([]byte("\003")); err != nil {
+		t.Fatalf("interrupt nested shell job: %v", err)
+	}
+	waitUntil(t, time.Second, func() bool { return pane.ForegroundJobState().Idle })
+}
+
 func TestAgentStatusTreatsPromptTimeBashSelfForkAsIdle(t *testing.T) {
 	// Not parallel: this exercises prompt-time shell self-fork behavior against
 	// a live PTY-backed process tree.

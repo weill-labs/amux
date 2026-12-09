@@ -100,3 +100,25 @@ func TestShellOnlyForegroundChain(t *testing.T) {
 		})
 	}
 }
+
+func TestAllNamed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		names []string
+		want  bool
+	}{
+		{name: "empty group", names: nil, want: true},
+		{name: "only shells", names: []string{"bash", "bash"}, want: true},
+		{name: "shell running a program", names: []string{"bash", "python3"}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := allNamed(tt.names, "bash"); got != tt.want {
+				t.Fatalf("allNamed(%q, bash) = %v, want %v", tt.names, got, tt.want)
+			}
+		})
+	}
+}
