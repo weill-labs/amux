@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/weill-labs/amux/internal/testenv"
@@ -54,7 +55,7 @@ func repoPath(tb testing.TB, rel string) string {
 func TestSkipAuditDir(t *testing.T) {
 	t.Parallel()
 
-	skip := []string{".git", ".claude", "vendor", "testdata", "node_modules"}
+	skip := []string{".git", ".claude", ".orca", "_scratch", "vendor", "testdata", "node_modules"}
 	for _, name := range skip {
 		if !skipAuditDir(name) {
 			t.Errorf("skipAuditDir(%q) = false, want true", name)
@@ -68,11 +69,15 @@ func TestSkipAuditDir(t *testing.T) {
 }
 
 // skipAuditDir reports whether a directory (by base name) should be skipped by
-// repo-tree audit walks. It excludes VCS metadata, agent worktrees (.claude),
-// vendored deps, and test fixtures.
+// repo-tree audit walks. Like the go tool, it ignores directories starting with
+// "." or "_" (VCS metadata, agent worktrees, local tool state such as .orca
+// clones), plus vendored deps and test fixtures.
 func skipAuditDir(name string) bool {
+	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+		return true
+	}
 	switch name {
-	case ".git", ".claude", "vendor", "testdata", "node_modules":
+	case "vendor", "testdata", "node_modules":
 		return true
 	default:
 		return false
