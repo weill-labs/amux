@@ -124,17 +124,6 @@ func layoutCLICommands() map[string]commandHandler {
 			}
 			return inv.runSessionCommand("send-keys", args)
 		},
-		"mouse": func(inv invocation, args []string) int {
-			if hasHelpFlag(args) {
-				fmt.Fprintln(inv.runtime.Stdout, mouseUsage)
-				return 0
-			}
-			if len(args) == 0 {
-				fmt.Fprintln(inv.runtime.Stderr, mouseUsage)
-				return 1
-			}
-			return inv.runSessionCommand("mouse", args)
-		},
 		"broadcast": func(inv invocation, args []string) int {
 			if len(args) < 1 {
 				fmt.Fprintln(inv.runtime.Stderr, "usage: amux broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>...")
