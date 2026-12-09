@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -108,30 +107,32 @@ func MarkSocketLogFDsCloseOnExec(logDir string) {
 	if logDir == "" {
 		return
 	}
-	fdDir := "/proc/self/fd"
-	entries, err := os.ReadDir(fdDir)
-	if err != nil {
-		return
+	// fdPath reports resolved paths (macOS gives /private/var/... for
+	// /var/...), so also match against the resolved log dir.
+	dirs := []string{filepath.Clean(logDir)}
+	if resolved, err := filepath.EvalSymlinks(logDir); err == nil && resolved != dirs[0] {
+		dirs = append(dirs, resolved)
 	}
-	for _, entry := range entries {
-		fd, err := strconv.Atoi(entry.Name())
-		if err != nil || fd <= 2 {
+	for _, fd := range openFDs() {
+		if fd <= 2 {
 			continue
 		}
-		target, err := os.Readlink(filepath.Join(fdDir, entry.Name()))
+		target, err := fdPath(fd)
 		if err != nil {
 			continue
 		}
-		if isSocketLogFDTarget(logDir, target) {
-			unix.CloseOnExec(fd)
+		for _, dir := range dirs {
+			if isSocketLogFDTarget(dir, target) {
+				unix.CloseOnExec(fd)
+				break
+			}
 		}
 	}
 }
 
 func isSocketLogFDTarget(logDir, target string) bool {
-	cleanDir := filepath.Clean(logDir)
 	target = strings.TrimSuffix(target, " (deleted)")
-	if filepath.Dir(target) != cleanDir {
+	if filepath.Dir(target) != logDir {
 		return false
 	}
 	return strings.Contains(filepath.Base(target), ".log")
