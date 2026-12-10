@@ -48,3 +48,5 @@ require (
 replace github.com/charmbracelet/ultraviolet => github.com/weill-labs/ultraviolet v0.0.0-20261207030821-b9a204a6b9ce
 
 replace github.com/charmbracelet/x/vt => github.com/weill-labs/x/vt v0.0.0-20261207041726-d3a67e214453
+
+replace github.com/charmbracelet/x/ansi => github.com/weill-labs/x/ansi v0.11.7-0.20261210025744-2830a8d9e687

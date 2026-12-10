@@ -24,6 +24,35 @@ func TestVTEmulatorWriteRender(t *testing.T) {
 	}
 }
 
+// Titles with characters in U+2700-U+27FF (UTF-8 E2 9C xx) carry the byte
+// 0x9C, the 8-bit C1 String Terminator. It must not end the OSC early and
+// leak the rest of the title onto the screen, as Claude Code's spinner titles
+// ("✳ ...") did in its prompt box.
+func TestVTEmulatorOSCTitleWithUTF8ContinuationByte0x9CDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "BEL terminated", input: "ab\r\n\x1b]0;✳ Render package overview\x07cd"},
+		{name: "ESC ST terminated", input: "ab\r\n\x1b]2;✻ Working\x1b\\cd"},
+		{name: "C1 ST terminated", input: "ab\r\n\x1b]0;✳ x\x9ccd"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			emu := NewVTEmulator(40, 4)
+			mustWrite(t, emu, []byte(tt.input))
+
+			got := EmulatorContentLines(emu)[:2]
+			want := []string{"ab", "cd"}
+			if !slices.Equal(got, want) {
+				t.Errorf("screen = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestVTEmulatorSize(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
