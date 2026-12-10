@@ -57,13 +57,10 @@ func TestParseDebugCommand(t *testing.T) {
 			wantEnabled:  true,
 		},
 		{
-			name:         "parses dump",
-			loadConfig:   func() (*config.Config, error) { return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil },
-			args:         []string{"dump"},
-			wantPath:     "/debug/pprof/goroutine?debug=2",
-			wantTimeout:  5 * time.Second,
-			wantSockPath: wantSocket,
-			wantEnabled:  true,
+			name:       "rejects removed dump subcommand",
+			loadConfig: func() (*config.Config, error) { return &config.Config{}, nil },
+			args:       []string{"dump"},
+			wantErr:    debugUsage,
 		},
 		{
 			name:       "rejects extra goroutines args",

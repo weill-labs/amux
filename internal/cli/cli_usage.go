@@ -10,7 +10,7 @@ const (
 	sendKeysUsage     = "usage: amux send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
 	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors]"
 	logUsage          = "usage: amux log <clients|panes>"
-	debugUsage        = "usage: amux debug <dump|goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
+	debugUsage        = "usage: amux debug <goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
 	diagUsage         = "usage: amux _diag [dump|goroutines|heap|info] [--output <path>]"
 	leadUsage         = "usage: amux lead [pane] | amux lead --clear"
 	metaUsage         = "usage: amux meta <set|get|rm> ..."
@@ -185,7 +185,6 @@ Usage:
   amux [-s session] debug goroutines   Print a live goroutine dump from the server pprof endpoint
   amux [-s session] debug goroutines --summary
                                        Print a goroutine state histogram from the server pprof endpoint
-  amux [-s session] debug dump         Print a live goroutine dump from the server pprof endpoint
   amux [-s session] debug profile [--duration 30s]
                                        Stream a CPU profile from the server pprof endpoint
   amux [-s session] debug heap         Print a live heap profile summary from the server pprof endpoint

@@ -189,11 +189,6 @@ func parseDebugCommandWithConfigLoader(sessionName string, args []string, loadCo
 	}
 
 	switch args[0] {
-	case "dump":
-		if len(args) != 1 {
-			return debugEndpointRequest{}, errors.New(debugUsage)
-		}
-		req.path = "/debug/pprof/goroutine?debug=2"
 	case "goroutines":
 		summary, err := parseDebugGoroutinesArgs(args[1:])
 		if err != nil {

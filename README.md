@@ -411,7 +411,6 @@ debug wrappers use.
 Useful wrappers:
 
 ```bash
-amux debug dump
 amux debug goroutines
 amux debug goroutines --summary
 amux debug heap
@@ -426,7 +425,7 @@ amux debug client-profile --duration 30s > client-cpu.pprof.gz
 
 The old `amux _diag` entrypoint is deprecated. `amux _diag dump` and
 `amux _diag heap` remain as compatibility aliases during the deprecation window;
-new scripts should use `amux debug dump` and `amux debug heap --raw`.
+new scripts should use `amux debug goroutines` and `amux debug heap --raw`.
 
 ## AI Agent Support
 

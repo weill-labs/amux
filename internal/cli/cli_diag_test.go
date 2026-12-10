@@ -32,13 +32,6 @@ func TestRunDiagCommandFetchesExpectedEndpoints(t *testing.T) {
 			wantTimeout: 5 * time.Second,
 		},
 		{
-			name:        "dump dumps goroutines",
-			args:        []string{"dump"},
-			wantPath:    "/debug/pprof/goroutine?debug=2",
-			wantOutput:  "profile-body",
-			wantTimeout: 5 * time.Second,
-		},
-		{
 			name:        "heap writes binary profile to stdout",
 			args:        []string{"heap"},
 			wantPath:    "/debug/pprof/heap?gc=1",
@@ -132,7 +125,7 @@ func TestRunDiagCompatibilityAliasWarnsOnStderr(t *testing.T) {
 	if got := stdout.String(); got != "goroutine dump" {
 		t.Fatalf("stdout = %q, want raw dump only", got)
 	}
-	for _, want := range []string{"amux _diag dump is deprecated", "amux debug dump"} {
+	for _, want := range []string{"amux _diag dump is deprecated", "amux debug goroutines"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
 		}

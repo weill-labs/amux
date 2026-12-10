@@ -69,7 +69,7 @@ func parseDiagCompatCommand(args []string) ([]string, string, error) {
 		if len(args) != 1 {
 			return nil, "", errors.New(diagUsage)
 		}
-		return []string{"dump"}, `amux _diag dump is deprecated; use "amux debug dump"`, nil
+		return []string{"goroutines"}, `amux _diag dump is deprecated; use "amux debug goroutines"`, nil
 	case "goroutines":
 		if len(args) != 1 {
 			return nil, "", errors.New(diagUsage)
