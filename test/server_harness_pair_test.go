@@ -112,16 +112,12 @@ func (c *serverHarnessPairCleanup) verifyNoLeaks(tb testing.TB) {
 func waitForNoHarnessSocketFiles(tb testing.TB, entry serverHarnessPairCleanupEntry) {
 	tb.Helper()
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
+	leaked, ok := pollFor(2*time.Second, 20*time.Millisecond, func() ([]string, bool) {
 		leaked := harnessSocketFiles(entry.session, entry.socketPath)
-		if len(leaked) == 0 {
-			return
-		}
-		if !time.Now().Before(deadline) {
-			tb.Fatalf("%s harness leaked socket files after cleanup: %s", entry.label, strings.Join(leaked, ", "))
-		}
-		time.Sleep(20 * time.Millisecond)
+		return leaked, len(leaked) == 0
+	})
+	if !ok {
+		tb.Fatalf("%s harness leaked socket files after cleanup: %s", entry.label, strings.Join(leaked, ", "))
 	}
 }
 
@@ -161,16 +157,12 @@ func waitForNoHarnessProcessGroupMembers(tb testing.TB, entry serverHarnessPairC
 		return
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
+	members, ok := pollFor(2*time.Second, 20*time.Millisecond, func() ([]int, bool) {
 		members := processGroupMembers(entry.serverPID)
-		if len(members) == 0 {
-			return
-		}
-		if !time.Now().Before(deadline) {
-			tb.Fatalf("%s harness leaked process group members after cleanup: %v", entry.label, members)
-		}
-		time.Sleep(20 * time.Millisecond)
+		return members, len(members) == 0
+	})
+	if !ok {
+		tb.Fatalf("%s harness leaked process group members after cleanup: %v", entry.label, members)
 	}
 }
 

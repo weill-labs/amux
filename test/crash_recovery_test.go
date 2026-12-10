@@ -372,20 +372,14 @@ func waitForCrashCheckpointMatch(t *testing.T, h *ServerHarness, afterGen uint64
 func waitForHistoryCaptureContains(t *testing.T, h *ServerHarness, pane, substr string, timeout time.Duration) string {
 	t.Helper()
 
-	deadline := time.Now().Add(timeout)
-	ticker := time.NewTicker(25 * time.Millisecond)
-	defer ticker.Stop()
-	for time.Now().Before(deadline) {
+	out, ok := pollFor(timeout, 25*time.Millisecond, func() (string, bool) {
 		out := h.runCmd("capture", "--history", pane)
-		if strings.Contains(out, substr) {
-			return out
-		}
-		<-ticker.C
+		return out, strings.Contains(out, substr)
+	})
+	if !ok {
+		t.Fatalf("history capture for %s did not contain %q within %v, got:\n%s", pane, substr, timeout, out)
 	}
-
-	out := h.runCmd("capture", "--history", pane)
-	t.Fatalf("history capture for %s did not contain %q within %v, got:\n%s", pane, substr, timeout, out)
-	return ""
+	return out
 }
 
 func waitForCrashCheckpointPaneContains(t *testing.T, h *ServerHarness, paneName string, afterGen uint64, prev checkpoint.CrashCheckpoint, timeout time.Duration, substrs ...string) (crashCheckpointWrite, checkpoint.CrashCheckpoint) {

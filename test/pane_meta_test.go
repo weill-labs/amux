@@ -23,18 +23,16 @@ func decodeJSONMap(t *testing.T, raw string) map[string]any {
 func waitForJSONMap(t *testing.T, timeout time.Duration, capture func() string) map[string]any {
 	t.Helper()
 
-	deadline := time.Now().Add(timeout)
-	var last string
-	for time.Now().Before(deadline) {
-		last = capture()
-		var got map[string]any
-		if err := json.Unmarshal([]byte(last), &got); err == nil {
-			return got
-		}
-		time.Sleep(25 * time.Millisecond)
+	var got map[string]any
+	last, ok := pollFor(timeout, 25*time.Millisecond, func() (string, bool) {
+		last := capture()
+		got = nil
+		return last, json.Unmarshal([]byte(last), &got) == nil
+	})
+	if !ok {
+		t.Fatalf("timed out waiting for JSON capture within %v\nlast output:\n%s", timeout, last)
 	}
-	t.Fatalf("timed out waiting for JSON capture within %v\nlast output:\n%s", timeout, last)
-	return nil
+	return got
 }
 
 func jsonStringValue(t *testing.T, m map[string]any, key string) string {

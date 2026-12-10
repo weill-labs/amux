@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -485,12 +484,9 @@ func TestShutdownLeavesNoOrphans(t *testing.T) {
 	// Verify all child PIDs are dead (poll instead of sleep)
 	deadline := time.Now().Add(5 * time.Second)
 	for _, pid := range childPids {
-		for time.Now().Before(deadline) {
-			if syscall.Kill(pid, 0) != nil {
-				break
-			}
-			runtime.Gosched()
-		}
+		pollFor(time.Until(deadline), time.Millisecond, func() (struct{}, bool) {
+			return struct{}{}, syscall.Kill(pid, 0) != nil
+		})
 		if err := syscall.Kill(pid, 0); err == nil {
 			t.Errorf("child PID %d still alive after server shutdown", pid)
 			_ = syscall.Kill(pid, syscall.SIGKILL)

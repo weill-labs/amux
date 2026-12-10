@@ -49,15 +49,11 @@ func TestKittyKeyboardChooserEscape(t *testing.T) {
 	h := newServerHarnessPersistent(t)
 	h.client.close()
 	h.client = nil
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		if len(parseClientIDs(h.runCmd("list-clients"))) == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("expected persistent harness to detach the headless client before PTY attach, got:\n%s", h.runCmd("list-clients"))
-		}
-		time.Sleep(10 * time.Millisecond)
+	if clients, ok := pollFor(3*time.Second, 10*time.Millisecond, func() (string, bool) {
+		clients := h.runCmd("list-clients")
+		return clients, len(parseClientIDs(clients)) == 0
+	}); !ok {
+		t.Fatalf("expected persistent harness to detach the headless client before PTY attach, got:\n%s", clients)
 	}
 	client := newPTYClientHarness(t, h, "AMUX_CLIENT_CAPABILITIES=kitty_keyboard")
 

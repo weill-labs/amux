@@ -75,16 +75,10 @@ func mustHeadlessCaptureJSON(t *testing.T, hc *headlessClient) proto.CaptureJSON
 }
 
 func waitForHeadlessCaptureJSON(hc *headlessClient, timeout time.Duration, fn func(proto.CaptureJSON) bool) bool {
-	deadline := time.Now().Add(timeout)
-	ticker := time.NewTicker(25 * time.Millisecond)
-	defer ticker.Stop()
-
-	for time.Now().Before(deadline) {
+	_, ok := pollFor(timeout, 25*time.Millisecond, func() (struct{}, bool) {
 		var capture proto.CaptureJSON
-		if err := json.Unmarshal([]byte(hc.renderer.CaptureJSON(nil)), &capture); err == nil && fn(capture) {
-			return true
-		}
-		<-ticker.C
-	}
-	return false
+		err := json.Unmarshal([]byte(hc.renderer.CaptureJSON(nil)), &capture)
+		return struct{}{}, err == nil && fn(capture)
+	})
+	return ok
 }

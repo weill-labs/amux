@@ -15,25 +15,19 @@ import (
 func waitForListMetadata(t *testing.T, h *ServerHarness, want ...string) string {
 	t.Helper()
 
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	out, ok := pollFor(10*time.Second, 50*time.Millisecond, func() (string, bool) {
 		out := h.runCmd("list")
-		ok := true
 		for _, needle := range want {
 			if !strings.Contains(out, needle) {
-				ok = false
-				break
+				return out, false
 			}
 		}
-		if ok {
-			return out
-		}
-		time.Sleep(50 * time.Millisecond)
+		return out, true
+	})
+	if !ok {
+		t.Fatalf("timed out waiting for list metadata %v:\n%s", want, out)
 	}
-
-	out := h.runCmd("list")
-	t.Fatalf("timed out waiting for list metadata %v:\n%s", want, out)
-	return ""
+	return out
 }
 
 func TestIdleRefreshUpdatesPaneCwdAndBranch(t *testing.T) {

@@ -109,27 +109,17 @@ func linkBinaryAtomic(src, binPath string) error {
 func waitForOutput(tb testing.TB, timeout time.Duration, fn func() string, match func(string) bool) string {
 	tb.Helper()
 
-	last := fn()
-	if match(last) {
-		return last
+	// The timeout starts after the first check, as it always has: callers
+	// such as the reload tests pass a fetch that can block while the server
+	// restarts, and that first wait is not counted against timeout.
+	if out := fn(); match(out) {
+		return out
 	}
-
-	deadline := time.NewTimer(timeout)
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer deadline.Stop()
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-deadline.C:
-			return last
-		case <-ticker.C:
-			last = fn()
-			if match(last) {
-				return last
-			}
-		}
-	}
+	out, _ := pollFor(timeout, 100*time.Millisecond, func() (string, bool) {
+		out := fn()
+		return out, match(out)
+	})
+	return out
 }
 
 func newPersistentReloadHarness(tb testing.TB, binPath string) *AmuxHarness {
