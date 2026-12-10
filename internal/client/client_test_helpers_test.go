@@ -1,8 +1,6 @@
 package client
 
 import (
-	"errors"
-	"net"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -77,14 +75,6 @@ func readAttachBootstrap(reader *proto.Reader, cr *ClientRenderer) error {
 
 func readAttachBootstrapPaneReplays(reader *proto.Reader, cr *ClientRenderer, remainingOutputs int, timeout time.Duration) (int, error) {
 	return readAttachBootstrapPaneReplaysFromSource(newAttachMessageSource(reader), cr, remainingOutputs, timeout)
-}
-
-func isTimeoutNetError(err error) bool {
-	if err == nil {
-		return false
-	}
-	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (cr *ClientRenderer) copyBufferValue() string {

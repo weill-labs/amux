@@ -10,6 +10,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func cleanStaleSocketsIn(dir string) {
@@ -50,7 +51,7 @@ func TestCleanStaleSocketsIn(t *testing.T) {
 	ln.Close()
 
 	staleLog := staleSock + ".log"
-	mustWriteFile(t, staleLog, []byte("old log"), 0600)
+	testutil.MustWriteFile(t, staleLog, []byte("old log"), 0600)
 
 	// Create a live socket (server listening).
 	liveSock := filepath.Join(tmpDir, "live-session")
@@ -61,15 +62,15 @@ func TestCleanStaleSocketsIn(t *testing.T) {
 	defer liveLn.Close()
 
 	liveLog := liveSock + ".log"
-	mustWriteFile(t, liveLog, []byte("live log"), 0600)
+	testutil.MustWriteFile(t, liveLog, []byte("live log"), 0600)
 
 	// Create an orphaned log with no socket.
 	orphanLog := filepath.Join(tmpDir, "orphan-session.log")
-	mustWriteFile(t, orphanLog, []byte("orphan"), 0600)
+	testutil.MustWriteFile(t, orphanLog, []byte("orphan"), 0600)
 
 	// Create a regular file (not a socket) — should be ignored.
 	regularFile := filepath.Join(tmpDir, "not-a-socket")
-	mustWriteFile(t, regularFile, []byte("data"), 0600)
+	testutil.MustWriteFile(t, regularFile, []byte("data"), 0600)
 
 	cleanStaleSocketsIn(tmpDir)
 

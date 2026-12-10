@@ -12,6 +12,7 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func newTestVTEmulator(width, height int) mux.TerminalEmulator {
@@ -267,7 +268,7 @@ func TestPaneDataRenderScreenInCopyModeAppliesOverlayAndPreservesBaseStyle(t *te
 	if cell.Style.Fg == nil {
 		t.Fatal("CellAt(1, 0).Style.Fg = nil, want preserved base foreground")
 	}
-	assertSameColor(t, cell.Style.Fg, green)
+	testutil.AssertSameColor(t, cell.Style.Fg, green)
 }
 
 func TestPaneDataRenderScreenInCopyModeResetsTrailingStyle(t *testing.T) {

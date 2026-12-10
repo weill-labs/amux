@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 // amuxBin is the path to the built amux binary, set in TestMain.
@@ -260,29 +261,6 @@ func TestMain(m *testing.M) {
 	_ = os.Unsetenv(proto.SocketDirEnv)
 	removeTestRunLock()
 	os.Exit(code)
-}
-
-func upsertEnv(env []string, key, value string) []string {
-	prefix := key + "="
-	for i, e := range env {
-		if strings.HasPrefix(e, prefix) {
-			env[i] = prefix + value
-			return env
-		}
-	}
-	return append(env, prefix+value)
-}
-
-func removeEnv(env []string, key string) []string {
-	prefix := key + "="
-	filtered := env[:0]
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			continue
-		}
-		filtered = append(filtered, entry)
-	}
-	return filtered
 }
 
 func newTestHome(tb testing.TB) string {
@@ -800,4 +778,14 @@ func findHorizontalBorderRow(lines []string) int {
 		}
 	}
 	return -1
+}
+
+// upsertEnv and removeEnv stay as names because server_harness_test.go calls
+// them; they wrap the shared testenv helpers.
+func upsertEnv(env []string, key, value string) []string {
+	return testenv.UpsertEnv(env, key, value)
+}
+
+func removeEnv(env []string, key string) []string {
+	return testenv.RemoveEnvKey(env, key)
 }

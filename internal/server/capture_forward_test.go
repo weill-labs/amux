@@ -14,6 +14,7 @@ import (
 	caputil "github.com/weill-labs/amux/internal/capture"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestForwardCaptureAgentStatusScope(t *testing.T) {
@@ -1067,7 +1068,7 @@ func readCaptureRequestForTest(t *testing.T, conn net.Conn) *Message {
 	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatalf("SetReadDeadline: %v", err)
 	}
-	defer mustSetReadDeadline(t, conn, time.Time{})
+	defer testutil.MustSetReadDeadline(t, conn, time.Time{})
 
 	msg, err := readMsgOnConn(conn)
 	if err != nil {

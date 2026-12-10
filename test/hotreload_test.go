@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func captureHistoryPaneFromAmux(tb testing.TB, h *AmuxHarness, pane string) proto.CapturePane {
@@ -590,7 +591,7 @@ func TestServerReloadTUIRedraw(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-tui-%s.sh", h.session))
-	mustWriteFile(t, scriptPath, []byte(`#!/bin/bash
+	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/bash
 printf '\033[?1049h'
 draw() { printf '\033[2J\033[H'; echo TUIMARK_OK; }
 trap draw WINCH

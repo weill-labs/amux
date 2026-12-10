@@ -3,6 +3,8 @@ package test
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestGoBuildEnvUsesIsolatedCache(t *testing.T) {
@@ -12,7 +14,7 @@ func TestGoBuildEnvUsesIsolatedCache(t *testing.T) {
 	env := goBuildEnv([]string{"PATH=/bin", "GOCACHE=/shared"}, binPath)
 	want := childGoCachePath(filepath.Dir(binPath))
 
-	if got := issueMetaEnvValue(env, "GOCACHE"); got != want {
+	if got := testenv.EnvValue(env, "GOCACHE"); got != want {
 		t.Fatalf("GOCACHE = %q, want %q", got, want)
 	}
 }
@@ -24,7 +26,7 @@ func TestIssueMetaScriptEnvUsesPerTestGoCache(t *testing.T) {
 	env := issueMetaScriptEnv(tempDir)
 	want := childGoCachePath(tempDir)
 
-	if got := issueMetaEnvValue(env, "GOCACHE"); got != want {
+	if got := testenv.EnvValue(env, "GOCACHE"); got != want {
 		t.Fatalf("GOCACHE = %q, want %q", got, want)
 	}
 }

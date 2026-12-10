@@ -21,6 +21,7 @@ import (
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 type asyncOutputCollector struct {
@@ -806,7 +807,7 @@ func TestApplyAttachBootstrapMessagePreservesStyledPaneHistory(t *testing.T) {
 	if cell.Style.Fg == nil {
 		t.Fatal("copy-mode scrollback cell should preserve its foreground color")
 	}
-	assertSameColor(t, cell.Style.Fg, red)
+	testutil.AssertSameColor(t, cell.Style.Fg, red)
 }
 
 func TestReadImmediateAttachCorrectionReturnsErrorOnConnectionClose(t *testing.T) {
@@ -1641,7 +1642,7 @@ func TestRunSessionEnablesPprofEndpointWhenConfigured(t *testing.T) {
 	h.send(t, &proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 2, PaneData: []byte("right")})
 	h.output.waitContains(t, render.AltScreenEnter)
 
-	body := fetchUnixHTTP(t, PprofSocketPath(h.session), "/debug/pprof/goroutine?debug=2", 5*time.Second)
+	body := testutil.FetchUnixHTTP(t, PprofSocketPath(h.session), "/debug/pprof/goroutine?debug=2", 5*time.Second)
 	if !strings.Contains(body, "goroutine") {
 		t.Fatalf("goroutine dump missing goroutine text:\n%s", body)
 	}

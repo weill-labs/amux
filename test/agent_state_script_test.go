@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestAgentStateScript(t *testing.T) {
@@ -72,7 +74,7 @@ func TestAgentStateScript(t *testing.T) {
 			cmd.Stdin = strings.NewReader(`{"hook_event_name":"Stop"}`)
 			env := issueMetaScriptEnv(tempDir, "FAKE_AMUX_LOG="+logPath)
 			if tt.unsetPane {
-				env = withoutEnv(env, "AMUX_PANE")
+				env = testenv.RemoveEnvKey(env, "AMUX_PANE")
 			}
 			cmd.Env = env
 
@@ -129,14 +131,4 @@ func writeFakeAgentStateDate(t *testing.T, dir, now string) {
 	if err := os.WriteFile(filepath.Join(dir, "date"), []byte(script), 0755); err != nil {
 		t.Fatalf("write fake date: %v", err)
 	}
-}
-
-func withoutEnv(env []string, key string) []string {
-	out := make([]string, 0, len(env))
-	for _, kv := range env {
-		if !strings.HasPrefix(kv, key+"=") {
-			out = append(out, kv)
-		}
-	}
-	return out
 }

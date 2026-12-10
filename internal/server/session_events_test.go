@@ -19,6 +19,7 @@ import (
 	"github.com/weill-labs/amux/internal/render"
 	metacmd "github.com/weill-labs/amux/internal/server/commands/meta"
 	"github.com/weill-labs/amux/internal/testenv"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
@@ -2226,7 +2227,7 @@ func readMsgWithTimeoutDuration(t *testing.T, conn net.Conn, timeout time.Durati
 	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		t.Fatalf("SetReadDeadline: %v", err)
 	}
-	defer mustSetReadDeadline(t, conn, time.Time{})
+	defer testutil.MustSetReadDeadline(t, conn, time.Time{})
 
 	msg, err := readMsgOnConn(conn)
 	if err != nil {

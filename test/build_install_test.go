@@ -9,22 +9,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func envWithHome(home string) []string {
-	env := append([]string{}, os.Environ()...)
-	replaced := false
-	for i, e := range env {
-		if strings.HasPrefix(e, "HOME=") {
-			env[i] = "HOME=" + home
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		env = append(env, "HOME="+home)
-	}
-	env = upsertEnv(env, "GOFLAGS", appendGoFlag(envValue(env, "GOFLAGS"), "-modcacherw"))
+	env := testenv.UpsertEnv(append([]string{}, os.Environ()...), "HOME", home)
+	env = upsertEnv(env, "GOFLAGS", appendGoFlag(testenv.EnvValue(env, "GOFLAGS"), "-modcacherw"))
 	return env
 }
 
@@ -293,16 +284,6 @@ exit 1
 	if !strings.Contains(string(destData), "checkpoint_version\":1") {
 		t.Fatalf("dest should remain the original fake binary after refusal, got:\n%s", destData)
 	}
-}
-
-func envValue(env []string, key string) string {
-	prefix := key + "="
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			return strings.TrimPrefix(entry, prefix)
-		}
-	}
-	return ""
 }
 
 func appendGoFlag(current, flag string) string {

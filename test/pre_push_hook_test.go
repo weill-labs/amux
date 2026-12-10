@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestPrePushHookWarnsWhenOriginMainDiffersFromGitHubMain(t *testing.T) {
@@ -70,10 +72,10 @@ printf '%s\n' "$FAKE_GITHUB_MAIN_SHA"
 
 func issueMetaScriptEnv(tempDir string, extra ...string) []string {
 	env := append([]string{}, hermeticMainEnv()...)
-	env = upsertIssueMetaEnv(env, "PATH", tempDir+string(os.PathListSeparator)+issueMetaEnvValue(env, "PATH"))
-	env = upsertIssueMetaEnv(env, "GOCACHE", childGoCachePath(tempDir))
-	env = upsertIssueMetaEnv(env, "AMUX_PANE", "7")
-	env = upsertIssueMetaEnv(env, "AMUX_SESSION", "test-session")
+	env = testenv.UpsertEnv(env, "PATH", tempDir+string(os.PathListSeparator)+testenv.EnvValue(env, "PATH"))
+	env = testenv.UpsertEnv(env, "GOCACHE", childGoCachePath(tempDir))
+	env = testenv.UpsertEnv(env, "AMUX_PANE", "7")
+	env = testenv.UpsertEnv(env, "AMUX_SESSION", "test-session")
 	return append(env, extra...)
 }
 
@@ -119,27 +121,6 @@ func commitAll(t *testing.T, repoDir, message string) string {
 		t.Fatalf("git rev-parse HEAD: %v\n%s", err, out)
 	}
 	return strings.TrimSpace(string(out))
-}
-
-func issueMetaEnvValue(env []string, key string) string {
-	prefix := key + "="
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			return strings.TrimPrefix(entry, prefix)
-		}
-	}
-	return ""
-}
-
-func upsertIssueMetaEnv(env []string, key, value string) []string {
-	prefix := key + "="
-	for i, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			env[i] = prefix + value
-			return env
-		}
-	}
-	return append(env, prefix+value)
 }
 
 func copyIssueMetaFixture(t *testing.T, root, relPath string) string {

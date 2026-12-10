@@ -87,6 +87,38 @@ func shortSocketTempRoot() string {
 	return os.TempDir()
 }
 
+// LookupEnv returns the value of key in env, a list of KEY=VALUE entries, and
+// whether key is present. The first entry for key wins.
+func LookupEnv(env []string, key string) (string, bool) {
+	prefix := key + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return strings.TrimPrefix(entry, prefix), true
+		}
+	}
+	return "", false
+}
+
+// EnvValue returns the value of key in env, or "" when key is absent.
+func EnvValue(env []string, key string) string {
+	value, _ := LookupEnv(env, key)
+	return value
+}
+
+// UpsertEnv sets key to value in env: it overwrites the first entry for key
+// in place, or appends one when key is absent, and returns env.
+func UpsertEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	for i, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			env[i] = prefix + value
+			return env
+		}
+	}
+	return append(env, prefix+value)
+}
+
+// RemoveEnvKey returns a copy of env without any entry for key.
 func RemoveEnvKey(env []string, key string) []string {
 	prefix := key + "="
 	filtered := make([]string, 0, len(env))

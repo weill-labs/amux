@@ -15,6 +15,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 // AmuxHarness embeds a ServerHarness as the "outer" amux and launches an
@@ -44,20 +45,10 @@ var nestedHarnessStartupMu sync.Mutex
 
 func prepareInnerAmuxEnv(envVars []string) []string {
 	out := append([]string(nil), envVars...)
-	if _, ok := lookupInnerAmuxEnv(out, "AMUX_NO_WATCH"); !ok {
+	if _, ok := testenv.LookupEnv(out, "AMUX_NO_WATCH"); !ok {
 		out = append(out, "AMUX_NO_WATCH=1")
 	}
 	return out
-}
-
-func lookupInnerAmuxEnv(envVars []string, key string) (string, bool) {
-	prefix := key + "="
-	for _, ev := range envVars {
-		if strings.HasPrefix(ev, prefix) {
-			return strings.TrimPrefix(ev, prefix), true
-		}
-	}
-	return "", false
 }
 
 func needsNestedHarnessStartupLock(binPath string, _ []string) bool {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestDoctorFailsWhenServerSocketIsWedged(t *testing.T) {
@@ -88,7 +89,7 @@ func wedgedUnixSocket(t *testing.T, sockPath string) {
 	for attempts := 0; attempts < 64; attempts++ {
 		conn, err := net.DialTimeout("unix", sockPath, 5*time.Millisecond)
 		if err != nil {
-			if !isTimeoutNetError(err) && !errors.Is(err, syscall.EAGAIN) {
+			if !testutil.IsTimeoutNetError(err) && !errors.Is(err, syscall.EAGAIN) {
 				t.Fatalf("filling wedged socket queue: %v", err)
 			}
 			return

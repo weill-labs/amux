@@ -14,6 +14,7 @@ import (
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 const crashCheckpointTestTimeout = 15 * time.Second
@@ -539,7 +540,7 @@ func startServerForSession(t *testing.T, session, home string) *ServerHarness {
 	shutdownWritePipe.Close()
 	logFile.Close()
 
-	mustSetReadDeadline(t, readPipe, time.Now().Add(10*time.Second))
+	testutil.MustSetReadDeadline(t, readPipe, time.Now().Add(10*time.Second))
 	buf := make([]byte, 64)
 	n, err := readPipe.Read(buf)
 	readPipe.Close()

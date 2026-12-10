@@ -23,14 +23,14 @@ func TestHermeticAmuxEnvScrubsAmuxAndTerminalVars(t *testing.T) {
 		if key == "TERM" {
 			continue
 		}
-		if value, ok := lookupEnvEntry(env, key); ok {
+		if value, ok := LookupEnv(env, key); ok {
 			t.Fatalf("%s leaked into hermetic env as %q", key, value)
 		}
 	}
-	if value, ok := lookupEnvEntry(env, "PATH"); !ok || value != "/bin" {
+	if value, ok := LookupEnv(env, "PATH"); !ok || value != "/bin" {
 		t.Fatalf("PATH = %q, %t; want /bin, true", value, ok)
 	}
-	if value, ok := lookupEnvEntry(env, "TERM"); !ok || value != "xterm-256color" {
+	if value, ok := LookupEnv(env, "TERM"); !ok || value != "xterm-256color" {
 		t.Fatalf("TERM = %q, %t; want xterm-256color, true", value, ok)
 	}
 }
@@ -40,7 +40,7 @@ func TestHermeticMainEnvAddsHelper(t *testing.T) {
 
 	env := HermeticMainEnv()
 
-	if value, ok := lookupEnvEntry(env, "AMUX_MAIN_HELPER"); !ok || value != "1" {
+	if value, ok := LookupEnv(env, "AMUX_MAIN_HELPER"); !ok || value != "1" {
 		t.Fatalf("AMUX_MAIN_HELPER = %q, %t; want 1, true", value, ok)
 	}
 }
@@ -56,7 +56,7 @@ func TestNewCommandUsesHermeticEnv(t *testing.T) {
 	if !slices.Equal(cmd.Args, []string{"amux", "list"}) {
 		t.Fatalf("Args = %v, want [amux list]", cmd.Args)
 	}
-	if value, ok := lookupEnvEntry(cmd.Env, "AMUX_SESSION"); ok {
+	if value, ok := LookupEnv(cmd.Env, "AMUX_SESSION"); ok {
 		t.Fatalf("AMUX_SESSION leaked into command env as %q", value)
 	}
 }
@@ -129,12 +129,53 @@ func TestShortTempDirHoldsUnixSocketWithLongName(t *testing.T) {
 	}
 }
 
-func lookupEnvEntry(env []string, key string) (string, bool) {
-	prefix := key + "="
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			return strings.TrimPrefix(entry, prefix), true
-		}
+func TestLookupEnv(t *testing.T) {
+	t.Parallel()
+
+	env := []string{"A=1", "AB=2", "EMPTY=", "A=dup"}
+	tests := []struct {
+		name      string
+		key       string
+		wantValue string
+		wantOK    bool
+	}{
+		{name: "first entry wins", key: "A", wantValue: "1", wantOK: true},
+		{name: "key prefix is not a match", key: "ABC", wantOK: false},
+		{name: "empty value is present", key: "EMPTY", wantValue: "", wantOK: true},
+		{name: "missing", key: "NOPE", wantOK: false},
 	}
-	return "", false
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			value, ok := LookupEnv(env, tt.key)
+			if value != tt.wantValue || ok != tt.wantOK {
+				t.Fatalf("LookupEnv(%q) = %q, %v; want %q, %v", tt.key, value, ok, tt.wantValue, tt.wantOK)
+			}
+			if got := EnvValue(env, tt.key); got != tt.wantValue {
+				t.Fatalf("EnvValue(%q) = %q, want %q", tt.key, got, tt.wantValue)
+			}
+		})
+	}
+}
+
+func TestUpsertEnv(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		env  []string
+		want []string
+	}{
+		{name: "overwrites first entry in place", env: []string{"X=0", "K=old", "K=dup"}, want: []string{"X=0", "K=new", "K=dup"}},
+		{name: "appends when missing", env: []string{"X=0", "KEY=1"}, want: []string{"X=0", "KEY=1", "K=new"}},
+		{name: "appends to empty", env: nil, want: []string{"K=new"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := UpsertEnv(tt.env, "K", "new"); !slices.Equal(got, tt.want) {
+				t.Fatalf("UpsertEnv() = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }

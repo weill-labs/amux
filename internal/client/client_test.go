@@ -15,6 +15,7 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // twoPane80x23 returns a layout snapshot with two panes in a vertical split
@@ -461,7 +462,7 @@ func TestClientRendererCaptureJSON(t *testing.T) {
 	}
 	out2 := cr.CaptureJSON(status)
 	var capture2 proto.CaptureJSON
-	mustUnmarshalJSON(t, []byte(out2), &capture2)
+	testutil.MustUnmarshalJSON(t, []byte(out2), &capture2)
 
 	for _, p := range capture2.Panes {
 		if p.Name == "pane-1" && !p.Idle {

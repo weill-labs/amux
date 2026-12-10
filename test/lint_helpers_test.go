@@ -3,11 +3,12 @@ package test
 import (
 	"crypto/rand"
 	"errors"
-	"net"
 	"os"
 	"os/exec"
 	"testing"
 	"time"
+
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func mustRandRead(tb testing.TB, data []byte) {
@@ -24,24 +25,10 @@ func mustRun(tb testing.TB, cmd *exec.Cmd) {
 	}
 }
 
-func mustWriteFile(tb testing.TB, path string, data []byte, perm os.FileMode) {
-	tb.Helper()
-	if err := os.WriteFile(path, data, perm); err != nil {
-		tb.Fatalf("WriteFile(%q) error = %v", path, err)
-	}
-}
-
 func mustMkdirAll(tb testing.TB, path string, perm os.FileMode) {
 	tb.Helper()
 	if err := os.MkdirAll(path, perm); err != nil {
 		tb.Fatalf("MkdirAll(%q) error = %v", path, err)
-	}
-}
-
-func mustSetReadDeadline(tb testing.TB, conn interface{ SetReadDeadline(time.Time) error }, deadline time.Time) {
-	tb.Helper()
-	if err := conn.SetReadDeadline(deadline); err != nil {
-		tb.Fatalf("SetReadDeadline() error = %v", err)
 	}
 }
 
@@ -80,7 +67,8 @@ func exitErrorCode(err error) (int, bool) {
 	return exitErr.ExitCode(), true
 }
 
-func isTimeoutNetError(err error) bool {
-	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout()
+// mustSetReadDeadline stays as a name because server_harness_test.go calls it.
+func mustSetReadDeadline(tb testing.TB, conn interface{ SetReadDeadline(time.Time) error }, deadline time.Time) {
+	tb.Helper()
+	testutil.MustSetReadDeadline(tb, conn, deadline)
 }

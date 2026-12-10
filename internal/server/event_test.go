@@ -11,6 +11,7 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func eventHexColor(c color.Color) string {
@@ -132,7 +133,7 @@ func TestEventJSONOmitsZeroFields(t *testing.T) {
 	}
 
 	var raw map[string]interface{}
-	mustUnmarshalJSON(t, data, &raw)
+	testutil.MustUnmarshalJSON(t, data, &raw)
 
 	if _, ok := raw["generation"]; ok {
 		t.Error("generation should be omitted when zero")
@@ -428,7 +429,7 @@ func TestEmitEventFiltered(t *testing.T) {
 	select {
 	case data := <-res.sub.Ch:
 		var ev Event
-		mustUnmarshalJSON(t, data, &ev)
+		testutil.MustUnmarshalJSON(t, data, &ev)
 		if ev.Type != EventIdle {
 			t.Errorf("expected idle event, got %q", ev.Type)
 		}

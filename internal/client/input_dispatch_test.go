@@ -17,6 +17,7 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 type fakeDragTimer struct {
@@ -537,7 +538,7 @@ func TestHandleSplitBindingShowsErrorWhenLayoutNotReady(t *testing.T) {
 	if _, err := inputDispatchReader(serverConn).ReadMsg(); err == nil {
 		t.Fatal("split binding without layout should not send a command")
 	} else {
-		if !isTimeoutNetError(err) {
+		if !testutil.IsTimeoutNetError(err) {
 			t.Fatalf("read command message error = %v, want timeout", err)
 		}
 	}

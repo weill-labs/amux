@@ -2,9 +2,7 @@ package test
 
 import (
 	"context"
-	"io"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,43 +12,8 @@ import (
 
 	"github.com/weill-labs/amux/internal/client"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testutil"
 )
-
-func fetchUnixHTTP(t *testing.T, sockPath, path string, timeout time.Duration) string {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sockPath)
-		},
-	}
-	t.Cleanup(transport.CloseIdleConnections)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://amux"+path, nil)
-	if err != nil {
-		t.Fatalf("NewRequest(%q): %v", path, err)
-	}
-
-	resp, err := (&http.Client{Transport: transport}).Do(req)
-	if err != nil {
-		t.Fatalf("GET %s over %s: %v", path, sockPath, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("GET %s status = %s, want 200 OK\nbody:\n%s", path, resp.Status, body)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("ReadAll(%s): %v", path, err)
-	}
-	return string(body)
-}
 
 func TestDebugEndpointServesGoroutineDump(t *testing.T) {
 	t.Parallel()
@@ -58,7 +21,7 @@ func TestDebugEndpointServesGoroutineDump(t *testing.T) {
 	h := newServerHarnessWithConfig(t, 80, 24, "[debug]\npprof = true\n")
 	sockPath := filepath.Join(server.SocketDir(), h.session+".pprof")
 
-	body := fetchUnixHTTP(t, sockPath, "/debug/pprof/goroutine?debug=2", 5*time.Second)
+	body := testutil.FetchUnixHTTP(t, sockPath, "/debug/pprof/goroutine?debug=2", 5*time.Second)
 	if !strings.Contains(body, "goroutine") {
 		t.Fatalf("goroutine dump missing goroutine text:\n%s", body)
 	}

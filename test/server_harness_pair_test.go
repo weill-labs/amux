@@ -13,6 +13,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 // newServerHarnessPair starts two independent amux servers in the same test.
@@ -261,27 +262,17 @@ func assertHarnessEnvScrubbed(t *testing.T, label string, h *ServerHarness) {
 		if key == proto.SocketDirEnv {
 			continue
 		}
-		if value, ok := harnessEnvValue(h.cmd.Env, key); ok {
+		if value, ok := testenv.LookupEnv(h.cmd.Env, key); ok {
 			t.Fatalf("%s server env leaked %s=%q", label, key, value)
 		}
 	}
-	if got, ok := harnessEnvValue(h.cmd.Env, proto.SocketDirEnv); !ok || filepath.Clean(got) != filepath.Clean(testSocketDir()) {
+	if got, ok := testenv.LookupEnv(h.cmd.Env, proto.SocketDirEnv); !ok || filepath.Clean(got) != filepath.Clean(testSocketDir()) {
 		t.Fatalf("%s server %s = %q, want %q", label, proto.SocketDirEnv, got, testSocketDir())
 	}
-	if got, ok := harnessEnvValue(h.cmd.Env, "HOME"); !ok || filepath.Clean(got) != filepath.Clean(h.home) {
+	if got, ok := testenv.LookupEnv(h.cmd.Env, "HOME"); !ok || filepath.Clean(got) != filepath.Clean(h.home) {
 		t.Fatalf("%s server HOME = %q, want %q", label, got, h.home)
 	}
-	if got, ok := harnessEnvValue(h.cmd.Env, "AMUX_LOG_DIR"); !ok || filepath.Clean(got) != filepath.Clean(testLogDir(h.home)) {
+	if got, ok := testenv.LookupEnv(h.cmd.Env, "AMUX_LOG_DIR"); !ok || filepath.Clean(got) != filepath.Clean(testLogDir(h.home)) {
 		t.Fatalf("%s server AMUX_LOG_DIR = %q, want %q", label, got, testLogDir(h.home))
 	}
-}
-
-func harnessEnvValue(env []string, key string) (string, bool) {
-	prefix := key + "="
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			return strings.TrimPrefix(entry, prefix), true
-		}
-	}
-	return "", false
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/weill-labs/amux/internal/mouse"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func readResizeMessage(t *testing.T, conn net.Conn) *proto.Message {
@@ -38,7 +39,7 @@ func assertNoMessage(t *testing.T, conn net.Conn) {
 	if err == nil {
 		t.Fatalf("unexpected message: %+v", msg)
 	}
-	if !isTimeoutNetError(err) {
+	if !testutil.IsTimeoutNetError(err) {
 		t.Fatalf("read error = %v, want timeout", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestPaneBufferSnapshotCellAccess(t *testing.T) {
@@ -24,7 +25,7 @@ func TestPaneBufferSnapshotCellAccess(t *testing.T) {
 	if screen.Style.Fg == nil {
 		t.Fatal("ScreenCellAt(0, 0).Style.Fg = nil, want green")
 	}
-	assertSameColor(t, screen.Style.Fg, ansi.BasicColor(2))
+	testutil.AssertSameColor(t, screen.Style.Fg, ansi.BasicColor(2))
 
 	base := snap.ScrollbackCellAt(0, 0)
 	if base.Char != "b" {
@@ -41,7 +42,7 @@ func TestPaneBufferSnapshotCellAccess(t *testing.T) {
 	if live.Style.Fg == nil {
 		t.Fatal("ScrollbackCellAt(0, 1).Style.Fg = nil, want red")
 	}
-	assertSameColor(t, live.Style.Fg, ansi.BasicColor(1))
+	testutil.AssertSameColor(t, live.Style.Fg, ansi.BasicColor(1))
 }
 
 func TestPaneBufferSnapshotScrollbackCellAtOutOfRange(t *testing.T) {
@@ -54,15 +55,5 @@ func TestPaneBufferSnapshotScrollbackCellAtOutOfRange(t *testing.T) {
 	}
 	if got := snap.ScrollbackCellAt(99, 0); got.Char != " " || got.Width != 1 {
 		t.Fatalf("ScrollbackCellAt(99, 0) = %+v, want space width 1", got)
-	}
-}
-
-func assertSameColor(t *testing.T, got, want interface{ RGBA() (r, g, b, a uint32) }) {
-	t.Helper()
-	gotR, gotG, gotB, gotA := got.RGBA()
-	wantR, wantG, wantB, wantA := want.RGBA()
-	if gotR != wantR || gotG != wantG || gotB != wantB || gotA != wantA {
-		t.Fatalf("color = (%d,%d,%d,%d), want (%d,%d,%d,%d)",
-			gotR, gotG, gotB, gotA, wantR, wantG, wantB, wantA)
 	}
 }

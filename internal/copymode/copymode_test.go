@@ -8,6 +8,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // fakeEmulator implements TerminalEmulator for testing.
@@ -791,7 +792,7 @@ func TestViewportCellAt_PreservesForegroundStyle(t *testing.T) {
 	if cell.Style.Fg == nil {
 		t.Fatal("selected cell should preserve its foreground color")
 	}
-	assertSameColor(t, cell.Style.Fg, red)
+	testutil.AssertSameColor(t, cell.Style.Fg, red)
 }
 
 func TestViewportCellAt_PreservesScrollbackStyle(t *testing.T) {
@@ -814,7 +815,7 @@ func TestViewportCellAt_PreservesScrollbackStyle(t *testing.T) {
 	if cell.Style.Fg == nil {
 		t.Fatal("scrollback cell should preserve its foreground color")
 	}
-	assertSameColor(t, cell.Style.Fg, blue)
+	testutil.AssertSameColor(t, cell.Style.Fg, blue)
 }
 
 func TestViewportCellAt_NormalizesEmptyCharAndNegativeWidth(t *testing.T) {
@@ -831,16 +832,6 @@ func TestViewportCellAt_NormalizesEmptyCharAndNegativeWidth(t *testing.T) {
 	}
 	if cell.Width != 1 {
 		t.Fatalf("ViewportCellAt(0, 0).Width = %d, want 1", cell.Width)
-	}
-}
-
-func assertSameColor(t *testing.T, got, want interface{ RGBA() (r, g, b, a uint32) }) {
-	t.Helper()
-	gotR, gotG, gotB, gotA := got.RGBA()
-	wantR, wantG, wantB, wantA := want.RGBA()
-	if gotR != wantR || gotG != wantG || gotB != wantB || gotA != wantA {
-		t.Fatalf("color = (%d,%d,%d,%d), want (%d,%d,%d,%d)",
-			gotR, gotG, gotB, gotA, wantR, wantG, wantB, wantA)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/weill-labs/amux/internal/client"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // attachAt connects to the server as a client with the given terminal size,
@@ -34,7 +35,7 @@ func (h *ServerHarness) attachAt(cols, rows int) *server.Message {
 		h.tb.Fatalf("attachAt: write: %v", err)
 	}
 
-	mustSetReadDeadline(h.tb, conn, time.Now().Add(10*time.Second))
+	testutil.MustSetReadDeadline(h.tb, conn, time.Now().Add(10*time.Second))
 	for {
 		msg, err := readMsgOnConn(conn)
 		if err != nil {
@@ -68,7 +69,7 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 		h.tb.Fatalf("attachRendererAt: write: %v", err)
 	}
 
-	mustSetReadDeadline(h.tb, conn, time.Now().Add(10*time.Second))
+	testutil.MustSetReadDeadline(h.tb, conn, time.Now().Add(10*time.Second))
 
 	// Drain until the initial layout arrives (pane output may arrive first
 	// under -race).
@@ -112,7 +113,7 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 	for {
 		msg, err := readMsgOnConn(conn)
 		if err != nil {
-			if isTimeoutNetError(err) {
+			if testutil.IsTimeoutNetError(err) {
 				return r
 			}
 			if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || strings.Contains(err.Error(), "use of closed network connection") {
