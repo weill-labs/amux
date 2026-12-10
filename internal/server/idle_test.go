@@ -143,20 +143,6 @@ func TestParseWaitIdleArgs(t *testing.T) {
 	}
 }
 
-func TestCmdWaitIdleImmediateWhenAlreadySettled(t *testing.T) {
-	t.Parallel()
-
-	srv, sess, pane, cleanup := setupWaitIdleTestPane(t)
-	defer cleanup()
-
-	pane.SetCreatedAt(time.Now().Add(-time.Second))
-
-	res := runTestCommand(t, srv, sess, "wait", "idle", "pane-1", "--settle", "20ms", "--timeout", "100ms")
-	if got := strings.TrimSpace(res.output); got != "idle" || res.cmdErr != "" {
-		t.Fatalf("wait-idle result = %#v", res)
-	}
-}
-
 func TestCmdWaitIdleTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -185,6 +171,31 @@ func TestCmdWaitIdleTimeout(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("wait-idle timeout command did not return")
+	}
+}
+
+func TestCmdWaitIdleImmediateWhenAlreadySettled(t *testing.T) {
+	t.Parallel()
+
+	clk := NewFakeClock(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
+	srv, sess, pane, cleanup := setupWaitIdleTestPane(t)
+	defer cleanup()
+	sess.Clock = clk
+	pane.SetCreatedAt(clk.Now().Add(-time.Minute))
+
+	// The pane settled long ago, so wait idle must answer without any timer
+	// firing: the fake clock never advances here.
+	clientConn, _, done := startAsyncCommand(t, srv, sess, "wait", "idle", "pane-1", "--settle", "200ms", "--timeout", "5s")
+
+	msg := readMsgWithTimeout(t, clientConn)
+	if got := strings.TrimSpace(msg.CmdOutput); got != "idle" || msg.CmdErr != "" {
+		t.Fatalf("wait-idle result = output %q, err %q; want idle", got, msg.CmdErr)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("wait-idle command did not return")
 	}
 }
 

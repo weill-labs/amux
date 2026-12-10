@@ -131,7 +131,14 @@ func waitForPaneIdle(ctx context.Context, sess *Session, paneRef string, paneID 
 	}
 
 	clk := sess.clock()
-	settleTimer := clk.NewTimer(state.remaining(opts.settle, clk.Now()))
+	initialRemaining := state.remaining(opts.settle, clk.Now())
+	if initialRemaining == 0 {
+		// Already settled. Waiting on a zero settle timer here would race the
+		// timeout timer in the select below, and a late-scheduled goroutine
+		// could see both ready and report a timeout for an idle pane.
+		return nil
+	}
+	settleTimer := clk.NewTimer(initialRemaining)
 	defer settleTimer.Stop()
 
 	timeoutTimer := clk.NewTimer(opts.timeout)
