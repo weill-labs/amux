@@ -183,6 +183,12 @@ func wideTwoPaneStatus80x23(task string) *proto.LayoutSnapshot {
 }
 
 // buildTestRenderer creates a ClientRenderer with two panes in a vertical split.
+// renderHangTimeout bounds waits for a frame that must arrive. It only has
+// to catch a render loop that never renders, not measure render latency: a
+// loaded machine running the unit suite under -race delayed frames past
+// 200ms.
+const renderHangTimeout = 10 * time.Second
+
 func buildTestRenderer(t *testing.T) *ClientRenderer {
 	t.Helper()
 	cr := NewClientRenderer(80, 24)
@@ -1787,24 +1793,22 @@ func TestRenderCoalescedPaneOutputRespectsFrameBudget(t *testing.T) {
 		close(done)
 	}()
 
+	// Taken before the first render starts, so the second render can only
+	// come later than this plus the frame interval. A slow machine makes
+	// it later still, never earlier.
+	beforeFirst := time.Now()
 	msgCh <- &RenderMsg{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte("first")}
-	first := <-rendered
+	<-rendered
 
 	msgCh <- &RenderMsg{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte(" second")}
 
 	select {
 	case ts := <-rendered:
-		t.Fatalf("second pane output rendered too early after %v", ts.Sub(first))
-	case <-time.After(15 * time.Millisecond):
-	}
-
-	select {
-	case ts := <-rendered:
-		if delta := ts.Sub(first); delta < 35*time.Millisecond {
-			t.Fatalf("second pane output rendered after %v, want it deferred close to frame interval %v", delta, cr.renderFrameInterval)
+		if delta := ts.Sub(beforeFirst); delta < cr.renderFrameInterval {
+			t.Fatalf("second pane output rendered %v after the first started, want at least the frame interval %v", delta, cr.renderFrameInterval)
 		}
-	case <-time.After(150 * time.Millisecond):
-		t.Fatalf("second pane output did not render within frame interval %v", cr.renderFrameInterval)
+	case <-time.After(renderHangTimeout):
+		t.Fatalf("second pane output never rendered (frame interval %v)", cr.renderFrameInterval)
 	}
 
 	msgCh <- &RenderMsg{Typ: RenderMsgExit}
@@ -1850,8 +1854,11 @@ func TestRenderCoalescedPrioritizesActivePaneOutputAfterLocalInput(t *testing.T)
 	t.Parallel()
 
 	cr := buildTestRenderer(t)
-	cr.renderFrameInterval = 250 * time.Millisecond
-	cr.renderPriorityWindow = 250 * time.Millisecond
+	// With an hour-long frame interval, output that waits for the frame
+	// budget never renders within the test; any render proves the bypass.
+	// The hour-long priority window keeps a slow machine from expiring it.
+	cr.renderFrameInterval = time.Hour
+	cr.renderPriorityWindow = time.Hour
 	msgCh := make(chan *RenderMsg, 4)
 	rendered := make(chan time.Time, 4)
 	done := make(chan struct{})
@@ -1867,16 +1874,12 @@ func TestRenderCoalescedPrioritizesActivePaneOutputAfterLocalInput(t *testing.T)
 	<-rendered
 
 	cr.MarkLocalInput()
-	start := time.Now()
 	msgCh <- &RenderMsg{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte("typed")}
 
 	select {
-	case ts := <-rendered:
-		if ts.Sub(start) >= 100*time.Millisecond {
-			t.Fatalf("active pane output rendered after %v, want immediate render while priority window %v is active", ts.Sub(start), cr.renderPriorityWindow)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Fatalf("active pane output did not bypass frame budget after local input")
+	case <-rendered:
+	case <-time.After(renderHangTimeout):
+		t.Fatal("active pane output did not bypass frame budget after local input")
 	}
 
 	msgCh <- &RenderMsg{Typ: RenderMsgExit}
@@ -1888,8 +1891,11 @@ func TestRenderCoalescedPrioritizesActivePaneCursorOnlyOutputAfterLocalInput(t *
 	t.Parallel()
 
 	cr := buildTestRenderer(t)
-	cr.renderFrameInterval = 250 * time.Millisecond
-	cr.renderPriorityWindow = 250 * time.Millisecond
+	// With an hour-long frame interval, output that waits for the frame
+	// budget never renders within the test; any render proves the bypass.
+	// The hour-long priority window keeps a slow machine from expiring it.
+	cr.renderFrameInterval = time.Hour
+	cr.renderPriorityWindow = time.Hour
 	msgCh := make(chan *RenderMsg, 4)
 	rendered := make(chan time.Time, 4)
 	done := make(chan struct{})
@@ -1905,15 +1911,11 @@ func TestRenderCoalescedPrioritizesActivePaneCursorOnlyOutputAfterLocalInput(t *
 	<-rendered
 
 	cr.MarkLocalInput()
-	start := time.Now()
 	msgCh <- &RenderMsg{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte("\r")}
 
 	select {
-	case ts := <-rendered:
-		if ts.Sub(start) >= 100*time.Millisecond {
-			t.Fatalf("active pane cursor-only output rendered after %v, want immediate render while priority window %v is active", ts.Sub(start), cr.renderPriorityWindow)
-		}
-	case <-time.After(100 * time.Millisecond):
+	case <-rendered:
+	case <-time.After(renderHangTimeout):
 		t.Fatal("active pane cursor-only output did not bypass frame budget after local input")
 	}
 
@@ -2954,7 +2956,7 @@ func TestRenderCoalescedWrapsFramesInSynchronizedOutput(t *testing.T) {
 	var frame string
 	select {
 	case frame = <-rendered:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(renderHangTimeout):
 		t.Fatal("timed out waiting for rendered frame")
 	}
 
