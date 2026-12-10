@@ -233,8 +233,10 @@ func TestRespawnPreservesPaneMetadataAndCwdWhileResettingState(t *testing.T) {
 	}
 
 	// printf assembles the marker so the tty echo of the typed command cannot
-	// satisfy the wait before the command has run.
-	h.runShellCommand("worker", fmt.Sprintf("cd %q && pwd -P && printf 'RESPAWN-%%s\\n' HISTORY", tmpDir), "RESPAWN-HISTORY")
+	// satisfy the wait before the command has run; once it appears the cd is
+	// done, so no idle wait is needed.
+	h.sendKeys("worker", fmt.Sprintf("cd %q && pwd -P && printf 'RESPAWN-%%s\\n' HISTORY", tmpDir), "Enter")
+	h.waitFor("worker", "RESPAWN-HISTORY")
 
 	before := h.captureJSON()
 	beforePane := h.jsonPane(before, "worker")
@@ -266,7 +268,8 @@ func TestRespawnPreservesPaneMetadataAndCwdWhileResettingState(t *testing.T) {
 		t.Fatalf("pane history should be cleared after respawn, got:\n%s", clearedHistory)
 	}
 
-	h.runShellCommand("worker", "pwd -P", wantCwd)
+	h.sendKeys("worker", printCwdCommand, "Enter")
+	h.waitFor("worker", cwdMarker(wantCwd))
 	h.sendKeys("worker", "echo RESPAWN-NEW-OUTPUT", "Enter")
 	h.waitFor("worker", "RESPAWN-NEW-OUTPUT")
 
