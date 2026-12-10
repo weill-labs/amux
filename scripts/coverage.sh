@@ -35,6 +35,17 @@ for arg in "$@"; do
   esac
 done
 
+# Run every go subprocess with the toolchain go.mod selects. When the go on
+# PATH is older than go.mod's version it switches toolchains, but cmd/go
+# starts child go processes by PATH lookup; for packages without test files
+# under -coverprofile those children are the old go paired with the new
+# GOROOT, and every compile fails with "version ... does not match go tool
+# version". Putting the selected toolchain's bin first avoids the mismatch.
+if goroot=$(go env GOROOT) && [[ -n "$goroot" ]]; then
+  PATH="$goroot/bin:$PATH"
+  export PATH
+fi
+
 COVDIR=$(mktemp -d)
 if [[ "$KEEP_FILES" == true ]]; then
   # CI needs coverage files for Codecov upload and JSON for timing summary
