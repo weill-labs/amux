@@ -2,12 +2,14 @@ package test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,28 +54,65 @@ func linesWithPrefix(lines []string, prefix string) []string {
 	return out
 }
 
-func buildAmuxAtomic(binPath, buildCommit string) error {
-	tmp, err := os.CreateTemp(filepath.Dir(binPath), ".amux-reload-*")
-	if err != nil {
-		return fmt.Errorf("creating temp binary path: %w", err)
+// Build markers reported by `amux status` ("build: oldbuild") for the two
+// binaries markedAmuxBinaries shares.
+const (
+	oldBuildMarker = "oldbuild"
+	newBuildMarker = "newbuild"
+)
+
+var markedBins struct {
+	once     sync.Once
+	old, new string
+	err      error
+}
+
+// markedAmuxBinaries returns two builds of amux that report the build markers
+// oldBuildMarker and newBuildMarker, for reload tests that tell the binaries
+// apart through status. They are built once per test run, concurrently, and
+// launched once so they have paid macOS's first-launch scan. Like the shared
+// amux binary they are read-only: link them into place (privateMarkedAmuxBin,
+// linkBinaryAtomic) rather than writing into them.
+func markedAmuxBinaries(tb testing.TB) (oldBin, newBin string) {
+	tb.Helper()
+	markedBins.once.Do(func() {
+		dir := filepath.Dir(amuxBin)
+		markedBins.old = filepath.Join(dir, "amux-"+oldBuildMarker)
+		markedBins.new = filepath.Join(dir, "amux-"+newBuildMarker)
+		errs := make(chan error, 2)
+		for path, marker := range map[string]string{markedBins.old: oldBuildMarker, markedBins.new: newBuildMarker} {
+			go func() { errs <- buildWarmReadOnlyAmux(path, marker) }()
+		}
+		markedBins.err = errors.Join(<-errs, <-errs)
+	})
+	if markedBins.err != nil {
+		tb.Fatalf("building marked amux binaries: %v", markedBins.err)
 	}
-	tmpPath := tmp.Name()
-	if closeErr := tmp.Close(); closeErr != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("closing temp binary path: %w", closeErr)
-	}
-	if err := os.Remove(tmpPath); err != nil {
-		return fmt.Errorf("removing temp placeholder: %w", err)
-	}
-	if err := buildAmuxWithCommit(tmpPath, buildCommit); err != nil {
-		os.Remove(tmpPath)
+	return markedBins.old, markedBins.new
+}
+
+func buildWarmReadOnlyAmux(path, marker string) error {
+	if err := buildAmuxWithCommit(path, marker); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, binPath); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("renaming rebuilt binary into place: %w", err)
+	if out, err := exec.Command(path, "version").CombinedOutput(); err != nil {
+		return fmt.Errorf("first launch of %s: %w\n%s", path, err, out)
+	}
+	if err := os.Chmod(path, 0o555); err != nil {
+		return fmt.Errorf("making %s read-only: %w", path, err)
 	}
 	return nil
+}
+
+// privateMarkedAmuxBin hard-links src, one of the markedAmuxBinaries, to name
+// in a test-owned directory.
+func privateMarkedAmuxBin(tb testing.TB, src, name string) string {
+	tb.Helper()
+	dst := filepath.Join(tb.TempDir(), name)
+	if err := os.Link(src, dst); err != nil {
+		tb.Fatalf("linking %s: %v", src, err)
+	}
+	return dst
 }
 
 // rewriteBinaryAtomic simulates an install over binPath: it renames a link
@@ -191,11 +230,8 @@ func TestHotReloadAutoDetect(t *testing.T) {
 func TestHotReloadRebuildConvergesFromOutsideRepoWithMismatchedInstallMetadata(t *testing.T) {
 	t.Parallel()
 
-	privateDir := t.TempDir()
-	privateBin := filepath.Join(privateDir, "amux")
-	if err := buildAmuxWithCommit(privateBin, "beforeoutside"); err != nil {
-		t.Fatalf("building private amux binary: %v", err)
-	}
+	oldBin, newBin := markedAmuxBinaries(t)
+	privateBin := privateMarkedAmuxBin(t, oldBin, "amux")
 
 	otherRepo := filepath.Join(t.TempDir(), "amux-other")
 	if err := os.MkdirAll(filepath.Join(otherRepo, ".git"), 0755); err != nil {
@@ -216,22 +252,22 @@ func TestHotReloadRebuildConvergesFromOutsideRepoWithMismatchedInstallMetadata(t
 	before := waitForOutput(t, 10*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build: beforeoutside")
+		return strings.Contains(out, "build: "+oldBuildMarker)
 	})
-	if !strings.Contains(before, "build: beforeoutside") {
+	if !strings.Contains(before, "build: "+oldBuildMarker) {
 		t.Fatalf("status before binary rewrite = %q, want before build marker", before)
 	}
 	reloadGen := h.generation()
-	if err := buildAmuxAtomic(privateBin, "srvonlyreload"); err != nil {
+	if err := linkBinaryAtomic(newBin, privateBin); err != nil {
 		t.Fatalf("rewriting private amux binary atomically: %v", err)
 	}
 
 	after := waitForOutput(t, 10*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build: srvonlyreload")
+		return strings.Contains(out, "build: "+newBuildMarker)
 	})
-	if !strings.Contains(after, "build: srvonlyreload") {
+	if !strings.Contains(after, "build: "+newBuildMarker) {
 		t.Fatalf("status after binary rewrite = %q, want new build marker", after)
 	}
 	h.waitForReloadedClient(reloadGen, 15*time.Second)
@@ -277,20 +313,18 @@ func TestServerHotReload(t *testing.T) {
 func TestReloadServerExecsReplacementBinaryAfterAtomicInstall(t *testing.T) {
 	t.Parallel()
 
-	privateBin := filepath.Join(t.TempDir(), "amux")
-	if err := buildAmuxWithCommit(privateBin, "oldbuild"); err != nil {
-		t.Fatalf("building old amux binary: %v", err)
-	}
+	oldBin, newBin := markedAmuxBinaries(t)
+	privateBin := privateMarkedAmuxBin(t, oldBin, "amux")
 
 	h := newPersistentReloadHarness(t, privateBin)
 
 	before := h.runCmd("status")
-	if !strings.Contains(before, "build: oldbuild") {
+	if !strings.Contains(before, "build: "+oldBuildMarker) {
 		t.Fatalf("status before reload = %q, want old build marker", before)
 	}
 
-	if err := buildAmuxAtomic(privateBin, "newbuild"); err != nil {
-		t.Fatalf("atomically rebuilding amux binary: %v", err)
+	if err := linkBinaryAtomic(newBin, privateBin); err != nil {
+		t.Fatalf("atomically installing new amux binary: %v", err)
 	}
 
 	h.runCmd("reload-server")
@@ -298,12 +332,12 @@ func TestReloadServerExecsReplacementBinaryAfterAtomicInstall(t *testing.T) {
 	after := waitForOutput(t, 10*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build: newbuild")
+		return strings.Contains(out, "build: "+newBuildMarker)
 	})
-	if !strings.Contains(after, "build: newbuild") {
+	if !strings.Contains(after, "build: "+newBuildMarker) {
 		t.Fatalf("status after reload = %q, want new build marker", after)
 	}
-	if strings.Contains(after, "build: oldbuild") {
+	if strings.Contains(after, "build: "+oldBuildMarker) {
 		t.Fatalf("status after reload should not report old build, got %q", after)
 	}
 }
@@ -351,13 +385,10 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 		t.Skip("symlinked launch-path auto-reload reproduces on macOS")
 	}
 
-	binDir := t.TempDir()
-	realPath := filepath.Join(binDir, "amux-real")
-	if err := buildAmuxWithCommit(realPath, "oldbuild"); err != nil {
-		t.Fatalf("building old amux binary: %v", err)
-	}
+	oldBin, _ := markedAmuxBinaries(t)
+	realPath := privateMarkedAmuxBin(t, oldBin, "amux-real")
 
-	linkPath := filepath.Join(binDir, "amux")
+	linkPath := filepath.Join(filepath.Dir(realPath), "amux")
 	if err := os.Symlink(realPath, linkPath); err != nil {
 		t.Fatalf("creating symlinked amux path: %v", err)
 	}
@@ -367,9 +398,9 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 	before := waitForOutput(t, 10*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build: oldbuild")
+		return strings.Contains(out, "build: "+oldBuildMarker)
 	})
-	if !strings.Contains(before, "build: oldbuild") {
+	if !strings.Contains(before, "build: "+oldBuildMarker) {
 		t.Fatalf("status before symlinked auto-reload = %q, want old build marker", before)
 	}
 
@@ -388,9 +419,9 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 	after := waitForOutput(t, 15*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build:") && !strings.Contains(out, "build: oldbuild")
+		return strings.Contains(out, "build:") && !strings.Contains(out, "build: "+oldBuildMarker)
 	})
-	if strings.Contains(after, "build: oldbuild") {
+	if strings.Contains(after, "build: "+oldBuildMarker) {
 		t.Fatalf("status after symlinked auto-reload should not report old build, got %q", after)
 	}
 	if !strings.Contains(after, "build:") {
