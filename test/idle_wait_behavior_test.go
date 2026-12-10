@@ -70,7 +70,10 @@ func TestWaitIdleReturnsWhenOutputQuiescesEvenIfChildStillRuns(t *testing.T) {
 
 	h := newServerHarness(t)
 
-	h.sendKeys("pane-1", "sh -c 'echo START; sleep 4'", "Enter")
+	// ST""ART prints START but the echoed command line does not contain it,
+	// so the wait proves the shell ran the command (and is past startup,
+	// where a C-c would kill it) rather than matching the tty echo.
+	h.sendKeys("pane-1", `sh -c 'echo ST""ART; sleep 4'`, "Enter")
 	h.waitFor("pane-1", "START")
 
 	out := h.runCmd("wait", "idle", "pane-1", "--timeout", "5s")
