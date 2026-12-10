@@ -6,24 +6,20 @@ import (
 	"testing"
 )
 
-// The pane shell wrapper is written once per package: every harness must get
-// the same file, because each newly written executable costs a 1.5-5s macOS
-// first-launch scan.
+// The pane shell wrapper is written once per package: every test must get
+// TestMain's file, not a fresh per-test copy, because each newly written
+// executable costs a 1.5-5s macOS first-launch scan.
 func TestHarnessShellIsSharedAcrossTests(t *testing.T) {
 	t.Parallel()
 
-	paths := make(chan string, 2)
 	for _, name := range []string{"first", "second"} {
 		t.Run(name, func(t *testing.T) {
-			paths <- harnessShellPath(t)
+			t.Parallel()
+
+			if got := harnessShellPath(t); got != harnessShell {
+				t.Fatalf("harnessShellPath = %q, want TestMain's shared wrapper %q", got, harnessShell)
+			}
 		})
-	}
-	first, second := <-paths, <-paths
-	if first != second {
-		t.Fatalf("harnessShellPath = %q then %q, want one shared wrapper", first, second)
-	}
-	if first != harnessShell {
-		t.Fatalf("harnessShellPath = %q, want TestMain's wrapper %q", first, harnessShell)
 	}
 }
 
