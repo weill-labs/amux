@@ -441,12 +441,3 @@ func (s *Session) queryUIClientContext(ctx context.Context, requestedClientID, e
 		return s.resolveUIClientSnapshot(requestedClientID, eventName)
 	})
 }
-
-func (s *Session) queryFirstClientContext(ctx context.Context) (*clientConn, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) (*clientConn, error) {
-		if s.ensureClientManager().clientCount() == 0 {
-			return nil, fmt.Errorf("no client attached")
-		}
-		return s.ensureClientManager().firstClient(), nil
-	})
-}

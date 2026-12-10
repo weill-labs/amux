@@ -607,18 +607,18 @@ func TestClientConnTypeKeyQueueDoesNotBlockOnBlockedWriter(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- cc.enqueueTypeKeys([]encodedKeyChunk{{data: []byte("ab")}})
+		done <- cc.enqueueTypeKeysToPane(1, []encodedKeyChunk{{data: []byte("ab")}})
 	}()
 
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("enqueueTypeKeys() = %v", err)
+			t.Fatalf("enqueueTypeKeysToPane() = %v", err)
 		}
 	case <-time.After(200 * time.Millisecond):
 		cc.Close()
 		<-done
-		t.Fatal("enqueueTypeKeys blocked on a stuck client writer")
+		t.Fatal("enqueueTypeKeysToPane blocked on a stuck client writer")
 	}
 }
 

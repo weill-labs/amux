@@ -130,14 +130,6 @@ func (cc *clientConn) Close() {
 	cc.ensureWriter().close()
 }
 
-func (cc *clientConn) enqueueTypeKeys(chunks []encodedKeyChunk) error {
-	queue := cc.typeKeyQueue
-	if queue == nil {
-		return errPacedInputClosed
-	}
-	return queue.enqueue(chunks)
-}
-
 func (cc *clientConn) enqueueTypeKeysToPane(paneID uint32, chunks []encodedKeyChunk) error {
 	queue := cc.typeKeyQueue
 	if queue == nil {

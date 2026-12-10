@@ -25,7 +25,6 @@ const tokenKeyGap = 150 * time.Millisecond
 const (
 	broadcastUsage              = "usage: broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>..."
 	sendKeysUsage               = "usage: send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
-	typeKeysUsage               = "usage: type-keys [--wait ui=input-idle] [--timeout <duration>] [--hex] <keys>..."
 	defaultCommandUIWaitTimeout = 5 * time.Second
 )
 
@@ -113,13 +112,6 @@ func disableAutomaticEnterPacingForIdlePane(chunks []encodedKeyChunk, pane *mux.
 	}
 }
 
-type typeKeysOptions struct {
-	waitInputIdle bool
-	waitTimeout   time.Duration
-	hexMode       bool
-	keys          []string
-}
-
 type inputCommandContext struct {
 	*CommandContext
 }
@@ -140,53 +132,6 @@ func parseSendKeysTarget(args []string) (sendKeysTarget, []string, error) {
 		return sendKeysTarget{windowRef: args[1]}, args[2:], nil
 	}
 	return sendKeysTarget{paneRef: args[0]}, args[1:], nil
-}
-
-func parseTypeKeysArgs(args []string) (typeKeysOptions, error) {
-	opts := typeKeysOptions{waitTimeout: defaultCommandUIWaitTimeout}
-	timeoutSet := false
-
-	for i := 0; i < len(args); {
-		switch args[i] {
-		case "--wait":
-			if i+1 >= len(args) {
-				return typeKeysOptions{}, fmt.Errorf("missing value for --wait")
-			}
-			i++
-			if args[i] != "ui=input-idle" {
-				return typeKeysOptions{}, fmt.Errorf("type-keys: unsupported --wait target %q (want ui=input-idle)", args[i])
-			}
-			opts.waitInputIdle = true
-			i++
-		case "--timeout":
-			if i+1 >= len(args) {
-				return typeKeysOptions{}, fmt.Errorf("missing value for --timeout")
-			}
-			i++
-			timeout, err := time.ParseDuration(args[i])
-			if err != nil {
-				return typeKeysOptions{}, fmt.Errorf("invalid timeout: %s", args[i])
-			}
-			opts.waitTimeout = timeout
-			timeoutSet = true
-			i++
-		case "--hex":
-			opts.hexMode = true
-			i++
-		default:
-			if strings.HasPrefix(args[i], "-") {
-				return typeKeysOptions{}, fmt.Errorf("unknown flag: %s", args[i])
-			}
-			opts.keys = append(opts.keys, args[i:]...)
-			i = len(args)
-		}
-	}
-
-	if timeoutSet && !opts.waitInputIdle {
-		return typeKeysOptions{}, fmt.Errorf("type-keys: --timeout requires --wait ui=input-idle")
-	}
-
-	return opts, nil
 }
 
 func (ctx inputCommandContext) SendKeys(actorPaneID uint32, args []string) (string, int, bool, error) {
@@ -513,49 +458,4 @@ func enqueueBroadcastInput(sess *Session, targets []resolvedPaneRef, chunks []en
 	}
 	slices.Sort(failures)
 	return fmt.Errorf("broadcast: failed for %d/%d panes: %s", len(failures), len(targets), strings.Join(failures, ", "))
-}
-
-func (ctx inputCommandContext) TypeKeys(args []string) (int, error) {
-	opts, err := parseTypeKeysArgs(args)
-	if err != nil {
-		return 0, err
-	}
-	if len(opts.keys) == 0 {
-		return 0, errors.New(typeKeysUsage)
-	}
-	chunks, err := encodeKeyChunks(opts.hexMode, opts.keys)
-	if err != nil {
-		return 0, err
-	}
-
-	var (
-		client *clientConn
-		uiWait uiClientSnapshot
-	)
-	if opts.waitInputIdle {
-		uiWait, err = ctx.Sess.queryUIClientContext(ctx.context(), "", proto.UIEventInputIdle)
-		if err != nil {
-			return 0, err
-		}
-		client = uiWait.client
-	} else {
-		client, err = ctx.Sess.queryFirstClientContext(ctx.context())
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	if err := client.enqueueTypeKeys(chunks); err != nil {
-		return 0, err
-	}
-	if opts.waitInputIdle {
-		if err := waitForNextUIEventContext(ctx.context(), ctx.Sess, uiWait, proto.UIEventInputIdle, opts.waitTimeout); err != nil {
-			return 0, err
-		}
-	}
-	return totalEncodedKeyBytes(chunks), nil
-}
-
-func cmdTypeKeys(ctx *CommandContext) {
-	ctx.applyCommandResult(inputcmd.TypeKeys(inputCommandContext{ctx}, ctx.Args))
 }

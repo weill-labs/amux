@@ -379,17 +379,17 @@ func TestCommandPaneMutationsAndMetadata(t *testing.T) {
 		t.Fatalf("rotate result = %#v", rotateRes)
 	}
 
-	setKVUsage := runTestCommand(t, srv, sess, "set-kv", "pane-1")
-	if setKVUsage.cmdErr != "usage: set-kv <pane> key=value [key=value...]" {
+	setKVUsage := runTestCommand(t, srv, sess, "meta", "set", "pane-1")
+	if setKVUsage.cmdErr != "usage: meta set <pane> key=value [key=value...]" {
 		t.Fatalf("set-kv usage error = %q", setKVUsage.cmdErr)
 	}
 
-	setKVErr := runTestCommand(t, srv, sess, "set-kv", "pane-1", "nope")
+	setKVErr := runTestCommand(t, srv, sess, "meta", "set", "pane-1", "nope")
 	if setKVErr.cmdErr != `invalid key=value: "nope"` {
 		t.Fatalf("set-kv invalid kv error = %q", setKVErr.cmdErr)
 	}
 
-	setKVRes := runTestCommand(t, srv, sess, "set-kv", "pane-1", "foo=bar", "task=ship", "branch=feature/x", "pr=456")
+	setKVRes := runTestCommand(t, srv, sess, "meta", "set", "pane-1", "foo=bar", "task=ship", "branch=feature/x", "pr=456")
 	if setKVRes.cmdErr != "" {
 		t.Fatalf("set-kv error: %s", setKVRes.cmdErr)
 	}
@@ -405,7 +405,7 @@ func TestCommandPaneMutationsAndMetadata(t *testing.T) {
 		t.Fatalf("KV[foo] = %#v, want bar", got)
 	}
 
-	getKVRes := runTestCommand(t, srv, sess, "get-kv", "pane-1")
+	getKVRes := runTestCommand(t, srv, sess, "meta", "get", "pane-1")
 	if getKVRes.cmdErr != "" {
 		t.Fatalf("get-kv error: %s", getKVRes.cmdErr)
 	}
@@ -415,7 +415,7 @@ func TestCommandPaneMutationsAndMetadata(t *testing.T) {
 		}
 	}
 
-	getKVSubset := runTestCommand(t, srv, sess, "get-kv", "pane-1", "foo", "task")
+	getKVSubset := runTestCommand(t, srv, sess, "meta", "get", "pane-1", "foo", "task")
 	if getKVSubset.cmdErr != "" {
 		t.Fatalf("get-kv subset error: %s", getKVSubset.cmdErr)
 	}
@@ -428,19 +428,19 @@ func TestCommandPaneMutationsAndMetadata(t *testing.T) {
 		}
 	}
 
-	rmKVUsage := runTestCommand(t, srv, sess, "rm-kv", "pane-1")
-	if rmKVUsage.cmdErr != "usage: rm-kv <pane> key [key...]" {
+	rmKVUsage := runTestCommand(t, srv, sess, "meta", "rm", "pane-1")
+	if rmKVUsage.cmdErr != "usage: meta rm <pane> key [key...]" {
 		t.Fatalf("rm-kv usage error = %q", rmKVUsage.cmdErr)
 	}
 
-	rmKVRes := runTestCommand(t, srv, sess, "rm-kv", "pane-1", "task")
+	rmKVRes := runTestCommand(t, srv, sess, "meta", "rm", "pane-1", "task")
 	if rmKVRes.cmdErr != "" {
 		t.Fatalf("rm-kv error: %s", rmKVRes.cmdErr)
 	}
 	if got := mustSessionQuery(t, sess, func(sess *Session) string { return sess.findPaneByID(p1.ID).Meta.Task }); got != "" {
 		t.Fatalf("task after rm-kv = %q, want empty", got)
 	}
-	getKVAfterRmKV := runTestCommand(t, srv, sess, "get-kv", "pane-1")
+	getKVAfterRmKV := runTestCommand(t, srv, sess, "meta", "get", "pane-1")
 	if strings.Contains(getKVAfterRmKV.output, "task=") {
 		t.Fatalf("get-kv after rm-kv should not include task key:\n%s", getKVAfterRmKV.output)
 	}
@@ -575,7 +575,7 @@ func TestCommandCaptureJSONIncludesTerminalMetadata(t *testing.T) {
 	}
 }
 
-func TestCommandWaitClientsAndTypeKeys(t *testing.T) {
+func TestCommandWaitAndClients(t *testing.T) {
 	t.Parallel()
 
 	srv, sess, cleanup := newCommandTestSession(t)
@@ -678,32 +678,6 @@ func TestCommandWaitClientsAndTypeKeys(t *testing.T) {
 		t.Fatalf("list-clients result = %#v", listClientsRes)
 	}
 
-	type typeKeyRead struct {
-		msg *Message
-		err error
-	}
-	readCh := make(chan typeKeyRead, 1)
-	go func() {
-		if err := peerConn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
-			readCh <- typeKeyRead{err: err}
-			return
-		}
-		msg, err := readMsgOnConn(peerConn)
-		readCh <- typeKeyRead{msg: msg, err: err}
-	}()
-
-	typeKeysRes := runTestCommand(t, srv, sess, "type-keys", "ab")
-	if typeKeysRes.cmdErr != "" || !strings.Contains(typeKeysRes.output, "Typed 2 bytes") {
-		t.Fatalf("type-keys result = %#v", typeKeysRes)
-	}
-
-	read := <-readCh
-	if read.err != nil {
-		t.Fatalf("reading type-keys message: %v", read.err)
-	}
-	if read.msg.Type != MsgTypeTypeKeys || string(read.msg.Input) != "ab" {
-		t.Fatalf("type-keys message = %#v", read.msg)
-	}
 }
 
 func TestCommandSplitSpawnKillAndEvents(t *testing.T) {

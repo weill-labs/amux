@@ -60,32 +60,6 @@ func MetaRm(ctx Context, args []string) commandpkg.Result {
 	return rmKV(ctx, paneRef, keys)
 }
 
-func SetKV(ctx Context, args []string) commandpkg.Result {
-	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: set-kv <pane> key=value [key=value...]")}
-	}
-	paneRef := args[0]
-	kvPairs := append([]string(nil), args[1:]...)
-	return setKV(ctx, paneRef, kvPairs)
-}
-
-func GetKV(ctx Context, args []string) commandpkg.Result {
-	if len(args) < 1 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: get-kv <pane> [key...]")}
-	}
-	output, err := ctx.QueryPaneKV(args[0], args[1:])
-	return commandpkg.Result{Output: output, Err: err}
-}
-
-func RmKV(ctx Context, args []string) commandpkg.Result {
-	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: rm-kv <pane> key [key...]")}
-	}
-	paneRef := args[0]
-	keys := append([]string(nil), args[1:]...)
-	return rmKV(ctx, paneRef, keys)
-}
-
 func setKV(ctx Context, paneRef string, kvPairs []string) commandpkg.Result {
 	return commandpkg.Result{
 		Mutate: func() commandpkg.Result {
