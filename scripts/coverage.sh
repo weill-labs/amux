@@ -9,7 +9,7 @@
 #   scripts/coverage.sh              # local: run tests, print summary, clean up
 #   scripts/coverage.sh --keep-files # local: keep coverage artifacts for reuse
 #   scripts/coverage.sh --ci         # CI: also emit JSON test results, keep files
-#   scripts/coverage.sh --unit-only  # unit tests only (./internal/...): the
+#   scripts/coverage.sh --unit-only  # unit tests only (./internal/..., ./cmd/...): the
 #                                    # fast pre-push run; skips root and ./test
 set -uo pipefail
 
@@ -76,7 +76,7 @@ fi
 # --- Unit tests ---
 echo ""
 echo "=== Unit tests ==="
-unit_args=(-race -coverprofile=unit-coverage.txt -covermode=atomic ./internal/... -timeout 60s)
+unit_args=(-race -coverprofile=unit-coverage.txt -covermode=atomic ./internal/... ./cmd/... -timeout 60s)
 if [[ "$CI_MODE" == true ]]; then
   go test -json "${unit_args[@]}" | tee unit-results.json || unit_rc=$?
 else
