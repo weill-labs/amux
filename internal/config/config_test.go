@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -82,77 +81,6 @@ status_style = "powerline"
 
 	if got := cfg.EffectiveStatusStyle(); got != "powerline" {
 		t.Fatalf("EffectiveStatusStyle() = %q, want powerline", got)
-	}
-}
-
-func TestLoadIgnoresRemovedSectionsWithWarning(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		content      string
-		wantWarnings []string
-	}{
-		{
-			name: "remote hosts from an old config",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "user@host"
-session = "main"
-socket_path = "/tmp/amux-1000/main"
-`,
-			wantWarnings: []string{RemoteIgnoredWarning},
-		},
-		{
-			name: "local echo settings from an old config",
-			content: `
-[client]
-local_echo = "always"
-local_echo_style = "underline"
-`,
-			wantWarnings: []string{ClientIgnoredWarning},
-		},
-		{
-			name: "both removed sections",
-			content: `
-[client]
-local_echo = "off"
-[remote.hosts.hetzner-1]
-ssh = "user@host"
-`,
-			wantWarnings: []string{RemoteIgnoredWarning, ClientIgnoredWarning},
-		},
-		{
-			name:         "no removed sections",
-			content:      "scrollback_lines = 100\n",
-			wantWarnings: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			path := filepath.Join(t.TempDir(), "config.toml")
-			if err := os.WriteFile(path, []byte(tt.content), 0644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-			cfg, err := Load(path)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if got := cfg.Warnings(); !reflect.DeepEqual(got, tt.wantWarnings) {
-				t.Fatalf("Warnings() = %q, want %q", got, tt.wantWarnings)
-			}
-		})
-	}
-}
-
-func TestNilConfigHasNoWarnings(t *testing.T) {
-	t.Parallel()
-
-	var cfg *Config
-	if got := cfg.Warnings(); got != nil {
-		t.Fatalf("nil Warnings() = %q, want nil", got)
 	}
 }
 
@@ -320,6 +248,22 @@ prefix = "C-b"
 s = "split"
 `,
 			wantErr: "unknown config key(s): keys.bind, keys.bind.s",
+		},
+		{
+			name: "removed remote hosts section",
+			content: `
+[remote.hosts.hetzner-1]
+ssh = "user@host"
+`,
+			wantErr: "unknown config key(s): remote.hosts.hetzner-1, remote.hosts.hetzner-1.ssh",
+		},
+		{
+			name: "removed local echo section",
+			content: `
+[client]
+local_echo = "always"
+`,
+			wantErr: "unknown config key(s): client, client.local_echo",
 		},
 		{
 			name: "misspelled key in known section",

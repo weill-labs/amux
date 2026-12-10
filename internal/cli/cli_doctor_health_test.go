@@ -202,29 +202,6 @@ func TestRunDoctorNamedChecksReportExpectedSeverities(t *testing.T) {
 	}
 }
 
-func TestDoctorConfigCheckWarnsOnIgnoredRemoteSection(t *testing.T) {
-	t.Parallel()
-
-	deps := newHealthyDoctorDeps(t, "unit")
-	configPath := deps.configPath()
-	content := `
-[remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
-session = "main"
-`
-	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
-		t.Fatalf("WriteFile(%q): %v", configPath, err)
-	}
-
-	report := runDoctor(context.Background(), "unit", doctorOptions{checkName: "config"}, deps)
-	if report.Overall != doctorStatusWarn {
-		t.Fatalf("overall = %s, want warn\n%+v", report.Overall, report.Checks)
-	}
-	if got := report.Checks[0].Hint; got != config.RemoteIgnoredWarning {
-		t.Fatalf("config hint = %q, want %q", got, config.RemoteIgnoredWarning)
-	}
-}
-
 func TestDoctorSocketCheckFailsOnOwnerMismatch(t *testing.T) {
 	t.Parallel()
 

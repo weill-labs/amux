@@ -115,42 +115,6 @@ type Config struct {
 	ScrollbackLines *int        `toml:"scrollback_lines"`
 	Debug           DebugConfig `toml:"debug"`
 	Theme           ThemeConfig `toml:"theme"`
-	// ignoredSections records sections for features that were removed, such
-	// as [remote]. Such a config still loads; see Warnings.
-	ignoredSections []string
-}
-
-// RemoteIgnoredWarning is reported when a config still has a [remote] section.
-const RemoteIgnoredWarning = "[remote] is ignored: remote hosts were removed from amux; delete the section"
-
-// ClientIgnoredWarning is reported when a config still has a [client] section,
-// which only held the removed local echo settings.
-const ClientIgnoredWarning = "[client] is ignored: local echo was removed from amux; delete the section"
-
-// removedSectionWarning reports the warning for a top-level section whose
-// feature was removed, or false if the section is not one of them.
-func removedSectionWarning(section string) (string, bool) {
-	switch section {
-	case "remote":
-		return RemoteIgnoredWarning, true
-	case "client":
-		return ClientIgnoredWarning, true
-	default:
-		return "", false
-	}
-}
-
-// Warnings lists settings in the config that load but have no effect.
-func (c *Config) Warnings() []string {
-	if c == nil || len(c.ignoredSections) == 0 {
-		return nil
-	}
-	warnings := make([]string, 0, len(c.ignoredSections))
-	for _, section := range c.ignoredSections {
-		warning, _ := removedSectionWarning(section)
-		warnings = append(warnings, warning)
-	}
-	return warnings
 }
 
 // DefaultPath returns the default config file path.
@@ -183,12 +147,7 @@ func parseConfig(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	for _, section := range []string{"remote", "client"} {
-		if md.IsDefined(section) {
-			cfg.ignoredSections = append(cfg.ignoredSections, section)
-		}
-	}
-	undecoded := withoutRemovedSectionKeys(md.Undecoded())
+	undecoded := md.Undecoded()
 	if len(undecoded) > 0 {
 		// A typo such as `[debug] prof = true` would otherwise load silently
 		// and leave the intended setting at its default.
@@ -216,19 +175,6 @@ func parseConfig(data []byte) (*Config, error) {
 // withoutRemovedSectionKeys drops keys under sections whose feature was
 // removed, which are ignored rather than rejected so configs written for older
 // builds still load.
-func withoutRemovedSectionKeys(keys []toml.Key) []toml.Key {
-	kept := keys[:0]
-	for _, key := range keys {
-		if len(key) > 0 {
-			if _, removed := removedSectionWarning(key[0]); removed {
-				continue
-			}
-		}
-		kept = append(kept, key)
-	}
-	return kept
-}
-
 // ResolveScrollbackLines validates a configured scrollback limit and returns
 // the effective value. Zero means "use the built-in default".
 func ResolveScrollbackLines(lines *int) (int, error) {
