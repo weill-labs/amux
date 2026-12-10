@@ -254,13 +254,13 @@ func TestLegacyKeyHelpersAndClientPaneDataAccessors(t *testing.T) {
 
 	pd := &clientPaneData{
 		emu: newTestVTEmulator(20, 2),
-		info: proto.PaneSnapshot{
+		PaneMeta: render.PaneMeta{Info: proto.PaneSnapshot{
 			ID:    1,
 			Name:  "pane-1",
 			Host:  "local",
 			Task:  "task",
 			Color: "f5e0dc",
-		},
+		}},
 		cm: cm,
 	}
 	if pd.ID() != 1 {

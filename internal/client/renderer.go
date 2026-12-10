@@ -680,34 +680,10 @@ func (r *Renderer) buildCapturePaneFromEmulator(emu mux.TerminalEmulator, snap *
 	content := mux.EmulatorContentLines(emu)
 	if includeHistory {
 		buffer := capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), snap.scrollbackLines)
-		content = make([]string, 0, len(buffer.scrollback)+len(buffer.screen))
-		for _, line := range buffer.scrollback {
-			content = append(content, line.text)
-		}
-		for _, line := range buffer.screen {
-			content = append(content, line.text)
-		}
+		content = paneBufferText(buffer.scrollback, buffer.screen)
 	}
-	cp := caputil.BuildPane(caputil.PaneInput{
-		ID:            info.ID,
-		Name:          info.Name,
-		Active:        info.ID == snap.activePaneID,
-		Lead:          info.ID == snap.leadPaneID,
-		Zoomed:        info.ID == snap.zoomedPaneID,
-		Host:          info.Host,
-		Task:          info.Task,
-		Color:         info.Color,
-		ColumnIndex:   info.ColumnIndex,
-		GitBranch:     info.GitBranch,
-		PR:            info.PR,
-		KV:            info.KV,
-		TrackedPRs:    info.TrackedPRs,
-		TrackedIssues: info.TrackedIssues,
-		Cursor:        caputil.CursorFromState(col, row, emu.CursorHidden(), state),
-		Terminal:      caputil.TerminalFromState(state),
-		Content:       content,
-	}, agentStatus)
-	return cp, true
+	cursor := caputil.CursorFromState(col, row, emu.CursorHidden(), state)
+	return caputil.BuildPane(capturePaneInput(info, snap, cursor, state, content), agentStatus), true
 }
 
 func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, snap *rendererSnapshot, paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, includeHistory bool, baseHistory []proto.StyledLine) (proto.CapturePane, bool) {
@@ -718,15 +694,15 @@ func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, sna
 	content := paneRenderSnapshotLines(pane.screen)
 	if includeHistory {
 		scrollback, screen := paneRenderSnapshotBuffer(pane, proto.CloneStyledLines(baseHistory), snap.scrollbackLines)
-		content = make([]string, 0, len(scrollback)+len(screen))
-		for _, line := range scrollback {
-			content = append(content, line.text)
-		}
-		for _, line := range screen {
-			content = append(content, line.text)
-		}
+		content = paneBufferText(scrollback, screen)
 	}
-	cp := caputil.BuildPane(caputil.PaneInput{
+	cursor := caputil.CursorFromState(pane.cursorCol, pane.cursorRow, pane.cursorHidden, pane.terminal)
+	return caputil.BuildPane(capturePaneInput(info, snap, cursor, pane.terminal, content), agentStatus), true
+}
+
+// capturePaneInput builds the capture input for pane info in snap.
+func capturePaneInput(info proto.PaneSnapshot, snap *rendererSnapshot, cursor proto.CaptureCursor, state proto.TerminalState, content []string) caputil.PaneInput {
+	return caputil.PaneInput{
 		ID:            info.ID,
 		Name:          info.Name,
 		Active:        info.ID == snap.activePaneID,
@@ -741,11 +717,23 @@ func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, sna
 		KV:            info.KV,
 		TrackedPRs:    info.TrackedPRs,
 		TrackedIssues: info.TrackedIssues,
-		Cursor:        caputil.CursorFromState(pane.cursorCol, pane.cursorRow, pane.cursorHidden, pane.terminal),
-		Terminal:      caputil.TerminalFromState(pane.terminal),
+		Cursor:        cursor,
+		Terminal:      caputil.TerminalFromState(state),
 		Content:       content,
-	}, agentStatus)
-	return cp, true
+	}
+}
+
+// paneBufferText returns the text of the scrollback lines then the screen
+// lines.
+func paneBufferText(scrollback, screen []paneBufferLine) []string {
+	content := make([]string, 0, len(scrollback)+len(screen))
+	for _, line := range scrollback {
+		content = append(content, line.text)
+	}
+	for _, line := range screen {
+		content = append(content, line.text)
+	}
+	return content
 }
 
 func (r *Renderer) resizeSnapshotEmulators(next *rendererSnapshot, emulators map[uint32]mux.TerminalEmulator) {

@@ -677,10 +677,8 @@ func leafSnapshot(paneID uint32, x, y, w, h int) proto.CellSnapshot {
 }
 
 type cursorPaneData struct {
-	id    uint32
-	name  string
-	color string
-	emu   mux.TerminalEmulator
+	PaneMeta
+	emu mux.TerminalEmulator
 }
 
 func (e *cursorPaneData) RenderScreen(active bool) string {
@@ -717,21 +715,11 @@ func (e *cursorPaneData) CellAt(col, row int, active bool) ScreenCell {
 	return cell
 }
 
-func (e *cursorPaneData) CursorPos() (int, int)               { return e.emu.CursorPosition() }
-func (e *cursorPaneData) CursorHidden() bool                  { return e.emu.CursorHidden() }
-func (e *cursorPaneData) HasCursorBlock() bool                { return e.emu.HasCursorBlock() }
-func (e *cursorPaneData) ID() uint32                          { return e.id }
-func (e *cursorPaneData) Name() string                        { return e.name }
-func (e *cursorPaneData) TrackedPRs() []proto.TrackedPR       { return nil }
-func (e *cursorPaneData) TrackedIssues() []proto.TrackedIssue { return nil }
-func (e *cursorPaneData) Issue() string                       { return "" }
-func (e *cursorPaneData) Host() string                        { return "local" }
-func (e *cursorPaneData) Task() string                        { return "" }
-func (e *cursorPaneData) Color() string                       { return e.color }
-func (e *cursorPaneData) Idle() bool                          { return true }
-func (e *cursorPaneData) IsLead() bool                        { return false }
-func (e *cursorPaneData) InCopyMode() bool                    { return false }
-func (e *cursorPaneData) CopyModeSearch() string              { return "" }
+func (e *cursorPaneData) CursorPos() (int, int)  { return e.emu.CursorPosition() }
+func (e *cursorPaneData) CursorHidden() bool     { return e.emu.CursorHidden() }
+func (e *cursorPaneData) HasCursorBlock() bool   { return e.emu.HasCursorBlock() }
+func (e *cursorPaneData) InCopyMode() bool       { return false }
+func (e *cursorPaneData) CopyModeSearch() string { return "" }
 func (e *cursorPaneData) CopyModeOverlay() *proto.ViewportOverlay {
 	return nil
 }
@@ -808,7 +796,7 @@ func TestRenderCursorIgnoresOffCursorReverseVideoSpace(t *testing.T) {
 		if id != 1 {
 			return nil
 		}
-		return &cursorPaneData{id: 1, name: "pane-1", color: "f5e0dc", emu: emu}
+		return &cursorPaneData{PaneMeta: PaneMeta{Info: proto.PaneSnapshot{ID: 1, Name: "pane-1", Host: "local", Color: "f5e0dc", Idle: true}}, emu: emu}
 	})
 
 	if !strings.Contains(output, ShowCursor) {

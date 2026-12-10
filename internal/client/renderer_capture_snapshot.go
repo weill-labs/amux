@@ -252,7 +252,7 @@ func (s *rendererSnapshot) paneLookupFromCaptureSnapshot(paneID uint32) render.P
 	if !ok {
 		return nil
 	}
-	return &snapshotPaneData{pane: pane, info: info, caps: s.capabilities}
+	return &snapshotPaneData{PaneMeta: render.PaneMeta{Info: info}, pane: pane, caps: s.capabilities}
 }
 
 func paneRenderSnapshotLines(lines []paneBufferLine) []string {
@@ -281,8 +281,8 @@ func paneRenderSnapshotBuffer(pane paneRenderSnapshot, baseHistory []proto.Style
 }
 
 type snapshotPaneData struct {
+	render.PaneMeta
 	pane paneRenderSnapshot
-	info proto.PaneSnapshot
 	caps proto.ClientCapabilities
 }
 
@@ -321,25 +321,6 @@ func (p *snapshotPaneData) CursorHidden() bool { return p.pane.cursorHidden }
 func (p *snapshotPaneData) HasCursorBlock() bool {
 	return p.pane.hasCursorBlock
 }
-func (p *snapshotPaneData) ID() uint32   { return p.info.ID }
-func (p *snapshotPaneData) Name() string { return p.info.Name }
-func (p *snapshotPaneData) TrackedPRs() []proto.TrackedPR {
-	return proto.CloneTrackedPRs(p.info.TrackedPRs)
-}
-func (p *snapshotPaneData) TrackedIssues() []proto.TrackedIssue {
-	return proto.CloneTrackedIssues(p.info.TrackedIssues)
-}
-func (p *snapshotPaneData) Issue() string {
-	if p.info.KV == nil {
-		return ""
-	}
-	return p.info.KV["issue"]
-}
-func (p *snapshotPaneData) Host() string     { return p.info.Host }
-func (p *snapshotPaneData) Task() string     { return p.info.Task }
-func (p *snapshotPaneData) Color() string    { return p.info.Color }
-func (p *snapshotPaneData) Idle() bool       { return p.info.Idle }
-func (p *snapshotPaneData) IsLead() bool     { return p.info.Lead }
 func (p *snapshotPaneData) InCopyMode() bool { return false }
 func (p *snapshotPaneData) CopyModeSearch() string {
 	return ""

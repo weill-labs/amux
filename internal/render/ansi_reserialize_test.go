@@ -15,10 +15,7 @@ import (
 )
 
 type ansiGoldenPaneData struct {
-	id     uint32
-	name   string
-	color  string
-	idle   bool
+	PaneMeta
 	hidden bool
 	emu    *vt.SafeEmulator
 }
@@ -31,20 +28,10 @@ func (p *ansiGoldenPaneData) CursorPos() (int, int) {
 	pos := p.emu.CursorPosition()
 	return pos.X, pos.Y
 }
-func (p *ansiGoldenPaneData) CursorHidden() bool                  { return p.hidden }
-func (p *ansiGoldenPaneData) HasCursorBlock() bool                { return false }
-func (p *ansiGoldenPaneData) ID() uint32                          { return p.id }
-func (p *ansiGoldenPaneData) Name() string                        { return p.name }
-func (p *ansiGoldenPaneData) TrackedPRs() []proto.TrackedPR       { return nil }
-func (p *ansiGoldenPaneData) TrackedIssues() []proto.TrackedIssue { return nil }
-func (p *ansiGoldenPaneData) Issue() string                       { return "" }
-func (p *ansiGoldenPaneData) Host() string                        { return "local" }
-func (p *ansiGoldenPaneData) Task() string                        { return "" }
-func (p *ansiGoldenPaneData) Color() string                       { return p.color }
-func (p *ansiGoldenPaneData) Idle() bool                          { return p.idle }
-func (p *ansiGoldenPaneData) IsLead() bool                        { return false }
-func (p *ansiGoldenPaneData) InCopyMode() bool                    { return false }
-func (p *ansiGoldenPaneData) CopyModeSearch() string              { return "" }
+func (p *ansiGoldenPaneData) CursorHidden() bool     { return p.hidden }
+func (p *ansiGoldenPaneData) HasCursorBlock() bool   { return false }
+func (p *ansiGoldenPaneData) InCopyMode() bool       { return false }
+func (p *ansiGoldenPaneData) CopyModeSearch() string { return "" }
 func (p *ansiGoldenPaneData) CopyModeOverlay() *proto.ViewportOverlay {
 	return nil
 }
@@ -58,11 +45,9 @@ func newANSIGoldenPaneData(t *testing.T, width int, rendered string) *ansiGolden
 	}
 
 	return &ansiGoldenPaneData{
-		id:     1,
-		name:   "pane-1",
-		color:  "f5e0dc",
-		hidden: true,
-		emu:    emu,
+		PaneMeta: PaneMeta{Info: proto.PaneSnapshot{ID: 1, Name: "pane-1", Host: "local", Color: "f5e0dc"}},
+		hidden:   true,
+		emu:      emu,
 	}
 }
 

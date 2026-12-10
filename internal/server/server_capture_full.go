@@ -36,7 +36,7 @@ func (s serverFullSessionCapture) lookup(paneID uint32) render.PaneData {
 	if pane == nil {
 		return nil
 	}
-	return &serverPaneData{pane: pane}
+	return &serverPaneData{PaneMeta: render.PaneMeta{Info: pane.info}, pane: pane}
 }
 
 func (s serverFullSessionCapture) agentStatusPanes() []*mux.Pane {
@@ -111,6 +111,7 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 }
 
 type serverPaneData struct {
+	render.PaneMeta
 	pane *serverCapturePane
 }
 
@@ -158,25 +159,6 @@ func (p *serverPaneData) CursorHidden() bool { return p.pane.render.CursorHidden
 func (p *serverPaneData) HasCursorBlock() bool {
 	return p.pane.render.HasCursorBlock
 }
-func (p *serverPaneData) ID() uint32   { return p.pane.info.ID }
-func (p *serverPaneData) Name() string { return p.pane.info.Name }
-func (p *serverPaneData) TrackedPRs() []proto.TrackedPR {
-	return proto.CloneTrackedPRs(p.pane.info.TrackedPRs)
-}
-func (p *serverPaneData) TrackedIssues() []proto.TrackedIssue {
-	return proto.CloneTrackedIssues(p.pane.info.TrackedIssues)
-}
-func (p *serverPaneData) Issue() string {
-	if p.pane.info.KV == nil {
-		return ""
-	}
-	return p.pane.info.KV["issue"]
-}
-func (p *serverPaneData) Host() string           { return p.pane.info.Host }
-func (p *serverPaneData) Task() string           { return p.pane.info.Task }
-func (p *serverPaneData) Color() string          { return p.pane.info.Color }
-func (p *serverPaneData) Idle() bool             { return p.pane.info.Idle }
-func (p *serverPaneData) IsLead() bool           { return p.pane.info.Lead }
 func (p *serverPaneData) InCopyMode() bool       { return false }
 func (p *serverPaneData) CopyModeSearch() string { return "" }
 

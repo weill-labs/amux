@@ -748,3 +748,30 @@ func TestCapturePaneTextActorFallbackUsesCurrentCapabilities(t *testing.T) {
 		t.Fatalf("actor fallback should use current hyperlink capability, got %q", ansi)
 	}
 }
+
+func TestPaneBufferTextJoinsScrollbackThenScreen(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		scrollback []paneBufferLine
+		screen     []paneBufferLine
+		want       []string
+	}{
+		{name: "empty", want: []string{}},
+		{
+			name:       "scrollback before screen",
+			scrollback: []paneBufferLine{{text: "old-1"}, {text: "old-2"}},
+			screen:     []paneBufferLine{{text: "live"}},
+			want:       []string{"old-1", "old-2", "live"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := paneBufferText(tt.scrollback, tt.screen); !slices.Equal(got, tt.want) {
+				t.Fatalf("paneBufferText() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

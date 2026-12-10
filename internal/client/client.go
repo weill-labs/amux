@@ -259,7 +259,7 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 		cm := state.ui.copyModes[paneID]
 		return &clientPaneData{
 			emu:        emu,
-			info:       info,
+			PaneMeta:   render.PaneMeta{Info: info},
 			cm:         cm,
 			hideCursor: paneDragHidesCursor(state, st.snapshot.activePaneID, paneID),
 			caps:       st.snapshot.capabilities,
@@ -1092,8 +1092,8 @@ func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[ui
 // clientPaneData adapts an emulator + snapshot metadata for the render.PaneData
 // interface, including optional copy mode overlay.
 type clientPaneData struct {
-	emu        mux.TerminalEmulator
-	info       proto.PaneSnapshot
+	emu mux.TerminalEmulator
+	render.PaneMeta
 	cm         *copymode.CopyMode // nil when not in copy mode
 	hideCursor bool
 	caps       proto.ClientCapabilities
@@ -1173,25 +1173,6 @@ func (c *clientPaneData) HasCursorBlock() bool {
 	return c.emu.HasCursorBlock()
 }
 
-func (c *clientPaneData) ID() uint32   { return c.info.ID }
-func (c *clientPaneData) Name() string { return c.info.Name }
-func (c *clientPaneData) TrackedPRs() []proto.TrackedPR {
-	return proto.CloneTrackedPRs(c.info.TrackedPRs)
-}
-func (c *clientPaneData) TrackedIssues() []proto.TrackedIssue {
-	return proto.CloneTrackedIssues(c.info.TrackedIssues)
-}
-func (c *clientPaneData) Issue() string {
-	if c.info.KV == nil {
-		return ""
-	}
-	return c.info.KV["issue"]
-}
-func (c *clientPaneData) Host() string  { return c.info.Host }
-func (c *clientPaneData) Task() string  { return c.info.Task }
-func (c *clientPaneData) Color() string { return c.info.Color }
-func (c *clientPaneData) Idle() bool    { return c.info.Idle }
-func (c *clientPaneData) IsLead() bool  { return c.info.Lead }
 func (c *clientPaneData) InCopyMode() bool {
 	return c.cm != nil
 }

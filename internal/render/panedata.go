@@ -46,3 +46,24 @@ type PaneData interface {
 type PaneCellReader interface {
 	CellFieldsAt(col, row int, active bool) (char string, link uv.Link, style uv.Style, width int)
 }
+
+// PaneMeta implements PaneData's metadata methods (ID through IsLead) from a
+// pane snapshot. Embed it in a PaneData implementation.
+type PaneMeta struct {
+	Info proto.PaneSnapshot
+}
+
+func (m PaneMeta) ID() uint32   { return m.Info.ID }
+func (m PaneMeta) Name() string { return m.Info.Name }
+func (m PaneMeta) TrackedPRs() []proto.TrackedPR {
+	return proto.CloneTrackedPRs(m.Info.TrackedPRs)
+}
+func (m PaneMeta) TrackedIssues() []proto.TrackedIssue {
+	return proto.CloneTrackedIssues(m.Info.TrackedIssues)
+}
+func (m PaneMeta) Issue() string { return m.Info.KV["issue"] }
+func (m PaneMeta) Host() string  { return m.Info.Host }
+func (m PaneMeta) Task() string  { return m.Info.Task }
+func (m PaneMeta) Color() string { return m.Info.Color }
+func (m PaneMeta) Idle() bool    { return m.Info.Idle }
+func (m PaneMeta) IsLead() bool  { return m.Info.Lead }

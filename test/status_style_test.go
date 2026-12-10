@@ -11,13 +11,7 @@ import (
 )
 
 type statusStylePaneData struct {
-	id            uint32
-	name          string
-	color         string
-	trackedPRs    []proto.TrackedPR
-	trackedIssues []proto.TrackedIssue
-	host          string
-	task          string
+	render.PaneMeta
 }
 
 func (p *statusStylePaneData) RenderScreen(bool) string { return "" }
@@ -28,16 +22,6 @@ func (p *statusStylePaneData) CopyModeOverlay() *proto.ViewportOverlay { return 
 func (p *statusStylePaneData) CursorPos() (int, int)                   { return 0, 0 }
 func (p *statusStylePaneData) CursorHidden() bool                      { return true }
 func (p *statusStylePaneData) HasCursorBlock() bool                    { return false }
-func (p *statusStylePaneData) ID() uint32                              { return p.id }
-func (p *statusStylePaneData) Name() string                            { return p.name }
-func (p *statusStylePaneData) TrackedPRs() []proto.TrackedPR           { return p.trackedPRs }
-func (p *statusStylePaneData) TrackedIssues() []proto.TrackedIssue     { return p.trackedIssues }
-func (p *statusStylePaneData) Issue() string                           { return "" }
-func (p *statusStylePaneData) Host() string                            { return p.host }
-func (p *statusStylePaneData) Task() string                            { return p.task }
-func (p *statusStylePaneData) Color() string                           { return p.color }
-func (p *statusStylePaneData) Idle() bool                              { return false }
-func (p *statusStylePaneData) IsLead() bool                            { return false }
 func (p *statusStylePaneData) InCopyMode() bool                        { return false }
 func (p *statusStylePaneData) CopyModeSearch() string                  { return "" }
 
@@ -72,19 +56,19 @@ func renderStatusStyleFrame(style string) string {
 	)
 
 	root := mux.NewLeafByID(1, 0, 0, width, layoutHeight)
-	pane := &statusStylePaneData{
-		id:    1,
-		name:  "pane-1",
-		color: config.AccentColor(0),
-		trackedPRs: []proto.TrackedPR{
+	pane := &statusStylePaneData{PaneMeta: render.PaneMeta{Info: proto.PaneSnapshot{
+		ID:    1,
+		Name:  "pane-1",
+		Color: config.AccentColor(0),
+		TrackedPRs: []proto.TrackedPR{
 			{Number: 42},
 		},
-		trackedIssues: []proto.TrackedIssue{
+		TrackedIssues: []proto.TrackedIssue{
 			{ID: "LAB-1651"},
 		},
-		host: "gpu",
-		task: "build",
-	}
+		Host: "gpu",
+		Task: "build",
+	}}}
 
 	comp := render.NewCompositor(width, totalHeight, sessionName)
 	comp.SetStatusStyle(style)

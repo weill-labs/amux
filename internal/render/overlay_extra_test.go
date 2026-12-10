@@ -8,6 +8,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestChooserOverlayGuardsAndWindowing(t *testing.T) {
@@ -398,7 +399,7 @@ func TestCompositorHelpersAndClipLine(t *testing.T) {
 	if _, err := emu.Write([]byte("hello")); err != nil {
 		t.Fatalf("emu.Write: %v", err)
 	}
-	pd := &cursorPaneData{id: 1, name: "pane-1", color: config.AccentColor(0), emu: emu}
+	pd := &cursorPaneData{PaneMeta: PaneMeta{Info: proto.PaneSnapshot{ID: 1, Name: "pane-1", Host: "local", Color: config.AccentColor(0), Idle: true}}, emu: emu}
 	rendered := c.RenderDiff(root, 1, func(uint32) PaneData { return pd })
 	if rendered == "" {
 		t.Fatal("RenderDiff returned empty output")

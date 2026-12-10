@@ -134,7 +134,7 @@ func TestPaneDataAccessors(t *testing.T) {
 	emu := newTestVTEmulator(20, 4)
 	pane := &clientPaneData{
 		emu: emu,
-		info: proto.PaneSnapshot{
+		PaneMeta: render.PaneMeta{Info: proto.PaneSnapshot{
 			ID:            7,
 			Name:          "pane-7",
 			TrackedPRs:    []proto.TrackedPR{{Number: 42}, {Number: 314}},
@@ -143,7 +143,7 @@ func TestPaneDataAccessors(t *testing.T) {
 			Task:          "tail -f",
 			Color:         "89dceb",
 			Idle:          true,
-		},
+		}},
 	}
 
 	if got := pane.ID(); got != 7 {

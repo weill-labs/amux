@@ -744,10 +744,7 @@ type mutationGoldenHarness struct {
 }
 
 type mutationGoldenPaneData struct {
-	id    uint32
-	name  string
-	color string
-	lead  bool
+	render.PaneMeta
 }
 
 func (p *mutationGoldenPaneData) RenderScreen(bool) string { return "" }
@@ -758,16 +755,6 @@ func (p *mutationGoldenPaneData) CopyModeOverlay() *proto.ViewportOverlay { retu
 func (p *mutationGoldenPaneData) CursorPos() (int, int)                   { return 0, 0 }
 func (p *mutationGoldenPaneData) CursorHidden() bool                      { return true }
 func (p *mutationGoldenPaneData) HasCursorBlock() bool                    { return false }
-func (p *mutationGoldenPaneData) ID() uint32                              { return p.id }
-func (p *mutationGoldenPaneData) Name() string                            { return p.name }
-func (p *mutationGoldenPaneData) TrackedPRs() []proto.TrackedPR           { return nil }
-func (p *mutationGoldenPaneData) TrackedIssues() []proto.TrackedIssue     { return nil }
-func (p *mutationGoldenPaneData) Issue() string                           { return "" }
-func (p *mutationGoldenPaneData) Host() string                            { return mux.DefaultHost }
-func (p *mutationGoldenPaneData) Task() string                            { return "" }
-func (p *mutationGoldenPaneData) Color() string                           { return p.color }
-func (p *mutationGoldenPaneData) Idle() bool                              { return true }
-func (p *mutationGoldenPaneData) IsLead() bool                            { return p.lead }
 func (p *mutationGoldenPaneData) InCopyMode() bool                        { return false }
 func (p *mutationGoldenPaneData) CopyModeSearch() string                  { return "" }
 
@@ -788,7 +775,7 @@ func (h *mutationGoldenHarness) newPane() *mux.Pane {
 	h.nextID++
 	name := fmt.Sprintf("pane-%d", id)
 	color := config.AccentColor(id - 1)
-	h.panes[id] = &mutationGoldenPaneData{id: id, name: name, color: color}
+	h.panes[id] = &mutationGoldenPaneData{PaneMeta: render.PaneMeta{Info: proto.PaneSnapshot{ID: id, Name: name, Host: mux.DefaultHost, Color: color, Idle: true}}}
 	return &mux.Pane{
 		ID: id,
 		Meta: mux.PaneMeta{
@@ -938,7 +925,7 @@ func (h *mutationGoldenHarness) renderANSI() string {
 		if pane == nil {
 			return nil
 		}
-		pane.lead = h.window.IsLeadPane(id)
+		pane.Info.Lead = h.window.IsLeadPane(id)
 		return pane
 	}, render.OverlayState{}, true)
 }
