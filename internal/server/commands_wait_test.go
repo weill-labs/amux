@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -304,5 +306,50 @@ func TestCmdWaitCheckpointTimeout(t *testing.T) {
 	res := runTestCommand(t, srv, sess, "wait", "checkpoint", "--after", "99", "--timeout", "1ms")
 	if got := res.cmdErr; got != "timeout waiting for checkpoint write after 99" {
 		t.Fatalf("wait checkpoint timeout error = %q", got)
+	}
+}
+
+func TestQueryPaneForegroundState(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		paneID   uint32
+		cancel   bool
+		wantIdle bool
+		wantErr  string
+	}{
+		{name: "existing pane reports its state", paneID: 1, wantIdle: true},
+		{name: "missing pane names the wait goal", paneID: 9, wantErr: `pane "pane-9" disappeared while waiting to become busy`},
+		{name: "query error is returned", paneID: 1, cancel: true, wantErr: context.Canceled.Error()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, sess, cleanup := newCommandTestSession(t)
+			defer cleanup()
+			pane := newTestPane(sess, 1, "pane-1")
+			if _, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (struct{}, error) {
+				sess.Panes = append(sess.Panes, pane)
+				return struct{}{}, nil
+			}); err != nil {
+				t.Fatalf("add pane: %v", err)
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.cancel {
+				cancel()
+			}
+			st, err := queryPaneForegroundState(ctx, sess, tt.paneID, fmt.Sprintf("pane-%d", tt.paneID), "busy")
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if gotErr != tt.wantErr || st.Idle != tt.wantIdle {
+				t.Fatalf("queryPaneForegroundState() = idle %v, err %q; want idle %v, err %q", st.Idle, gotErr, tt.wantIdle, tt.wantErr)
+			}
+		})
 	}
 }

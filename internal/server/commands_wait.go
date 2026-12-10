@@ -118,19 +118,8 @@ func (ctx waitCommandContext) WaitExited(actorPaneID uint32, paneRef string, tim
 	paneID := pane.paneID
 
 	checkIdle := func() (bool, error) {
-		pane, err := enqueueSessionQueryOnState(ctx.context(), ctx.Sess, func(sess *Session) (*mux.Pane, error) {
-			return sess.findPaneByID(paneID), nil
-		})
-		if err != nil {
-			return false, err
-		}
-		if pane == nil {
-			return false, fmt.Errorf("pane %q disappeared while waiting to become exited", paneRef)
-		}
-		if !pane.ForegroundJobState().Idle {
-			return false, nil
-		}
-		return true, nil
+		st, err := queryPaneForegroundState(ctx.context(), ctx.Sess, paneID, paneRef, "exited")
+		return st.Idle, err
 	}
 
 	res := ctx.Sess.enqueueEventSubscribe(ctx.context(), eventFilter{Types: []string{EventExited}, PaneID: paneID}, true)
@@ -223,29 +212,8 @@ func cmdLayoutJSON(ctx *CommandContext) {
 }
 
 func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef string, timeout time.Duration) error {
-	checkBusy := func() (bool, error) {
-		pane, err := enqueueSessionQueryOnState(ctx, sess, func(sess *Session) (*mux.Pane, error) {
-			return sess.findPaneByID(paneID), nil
-		})
-		if err != nil {
-			return false, err
-		}
-		if pane == nil {
-			return false, fmt.Errorf("pane %q disappeared while waiting to become busy", paneRef)
-		}
-		return !pane.ForegroundJobState().Idle, nil
-	}
 	checkBusyStatus := func() (mux.ForegroundJobState, error) {
-		pane, err := enqueueSessionQueryOnState(ctx, sess, func(sess *Session) (*mux.Pane, error) {
-			return sess.findPaneByID(paneID), nil
-		})
-		if err != nil {
-			return mux.ForegroundJobState{}, err
-		}
-		if pane == nil {
-			return mux.ForegroundJobState{}, fmt.Errorf("pane %q disappeared while waiting to become busy", paneRef)
-		}
-		return pane.ForegroundJobState(), nil
+		return queryPaneForegroundState(ctx, sess, paneID, paneRef, "busy")
 	}
 
 	outputCh := sess.enqueuePaneOutputSubscribe(ctx, paneID)
@@ -254,11 +222,11 @@ func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef 
 	}
 	defer sess.enqueuePaneOutputUnsubscribe(paneID, outputCh)
 
-	busy, err := checkBusy()
+	busy, err := checkBusyStatus()
 	if err != nil {
 		return err
 	}
-	if busy {
+	if !busy.Idle {
 		st, err := checkBusyStatus()
 		if err != nil {
 			return err
@@ -302,6 +270,22 @@ func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef 
 		}
 		candidateProcessGroup = nextProcessGroup
 	}
+}
+
+// queryPaneForegroundState looks up paneID on the session loop and returns
+// its foreground job state. If the pane is gone, the error names paneRef and
+// the state being waited for (for example "busy").
+func queryPaneForegroundState(ctx context.Context, sess *Session, paneID uint32, paneRef, waitingFor string) (mux.ForegroundJobState, error) {
+	pane, err := enqueueSessionQueryOnState(ctx, sess, func(sess *Session) (*mux.Pane, error) {
+		return sess.findPaneByID(paneID), nil
+	})
+	if err != nil {
+		return mux.ForegroundJobState{}, err
+	}
+	if pane == nil {
+		return mux.ForegroundJobState{}, fmt.Errorf("pane %q disappeared while waiting to become %s", paneRef, waitingFor)
+	}
+	return pane.ForegroundJobState(), nil
 }
 
 func waitForUIEvent(ctx context.Context, sess *Session, requestedClientID, eventName string, afterGen uint64, afterSet bool, timeout time.Duration) (string, error) {
