@@ -202,7 +202,7 @@ func TestRunDoctorNamedChecksReportExpectedSeverities(t *testing.T) {
 	}
 }
 
-func TestDoctorConfigCheckFailsOnMalformedRemoteHost(t *testing.T) {
+func TestDoctorConfigCheckWarnsOnIgnoredRemoteSection(t *testing.T) {
 	t.Parallel()
 
 	deps := newHealthyDoctorDeps(t, "unit")
@@ -217,12 +217,11 @@ session = "main"
 	}
 
 	report := runDoctor(context.Background(), "unit", doctorOptions{checkName: "config"}, deps)
-	if report.Overall != doctorStatusFail {
-		t.Fatalf("overall = %s, want fail\n%+v", report.Overall, report.Checks)
+	if report.Overall != doctorStatusWarn {
+		t.Fatalf("overall = %s, want warn\n%+v", report.Overall, report.Checks)
 	}
-	check := report.Checks[0]
-	if !strings.Contains(check.Hint, "remote.hosts.hetzner-1.socket_path is required") {
-		t.Fatalf("config hint = %q, want remote host validation error", check.Hint)
+	if got := report.Checks[0].Hint; got != config.RemoteIgnoredWarning {
+		t.Fatalf("config hint = %q, want %q", got, config.RemoteIgnoredWarning)
 	}
 }
 

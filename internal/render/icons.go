@@ -13,7 +13,6 @@ type IconSet struct {
 	PaneStuck     string
 	PaneNameOpen  string
 	PaneNameClose string
-	RemoteHost    string
 	PR            string
 	Issue         string
 	Task          string
@@ -63,7 +62,6 @@ func UnicodeIconSet() IconSet {
 		PaneStuck:     "◈",
 		PaneNameOpen:  "[",
 		PaneNameClose: "]",
-		RemoteHost:    "@",
 		PR:            "#",
 		Issue:         "",
 		Task:          "",
@@ -84,7 +82,6 @@ func ASCIIIconSet() IconSet {
 		PaneStuck:     "x",
 		PaneNameOpen:  "[",
 		PaneNameClose: "]",
-		RemoteHost:    "@",
 		PR:            "#",
 		Issue:         "I",
 		Task:          "T",
@@ -105,7 +102,6 @@ func NerdFontIconSet() IconSet {
 		PaneStuck:     "\ueaaf",
 		PaneNameOpen:  "[",
 		PaneNameClose: "]",
-		RemoteHost:    "\ueb50",
 		PR:            "\uf407",
 		Issue:         "\uf41b",
 		Task:          "\ueb67",

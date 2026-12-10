@@ -17,7 +17,6 @@ type capturePaneTarget struct {
 	active      bool
 	zoomed      bool
 	lead        bool
-	mirror      *proto.CaptureMirror
 }
 
 func (s *Session) resolveCapturePaneTargetForActor(actorPaneID uint32, ref string) (capturePaneTarget, error) {
@@ -94,7 +93,6 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 		KV:            mux.CloneMetaKV(mux.NormalizedMetaKV(target.pane.Meta)),
 		TrackedPRs:    target.pane.Meta.TrackedPRs,
 		TrackedIssues: target.pane.Meta.TrackedIssues,
-		Mirror:        target.mirror,
 		Cursor:        cursor,
 		Terminal:      caputil.TerminalFromState(textSnap.Terminal),
 		Content:       content,

@@ -54,26 +54,17 @@ func TestRoundTrip(t *testing.T) {
 				Screen: "hello world",
 			},
 			{
-				ID:      2,
-				Meta:    proto.PaneMeta{Name: "pane-2", Host: "remote", Task: "TASK-1", Color: "a6e3a1"},
-				PtmxFd:  -1,
-				PID:     0,
-				Cols:    39,
-				Rows:    22,
-				IsProxy: true,
-				RemoteRef: &RemoteRef{
-					Host:     "remote",
-					Session:  "main",
-					PaneName: "pane-1786",
-				},
+				ID:     2,
+				Meta:   proto.PaneMeta{Name: "pane-2", Host: "remote", Task: "TASK-1", Color: "a6e3a1"},
+				PtmxFd: -1,
+				PID:    0,
+				Cols:   39,
+				Rows:   22,
 				History: []string{
 					"remote-old-1",
 				},
 				Screen: "$ echo test\ntest",
 			},
-		},
-		WindowMirrors: map[uint32]RemoteWindowRef{
-			7: {Host: "remote", Session: "main", WindowName: "amux", Cols: 200, Rows: 50, Signature: "(0[a][b])"},
 		},
 	}
 	setMetaCollections(t, &cp.Panes[0].Meta, []int{42, 73}, []string{"LAB-338", "LAB-412"})
@@ -103,9 +94,6 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if got.ListenerFd != cp.ListenerFd {
 		t.Errorf("ListenerFd = %d, want %d", got.ListenerFd, cp.ListenerFd)
-	}
-	if want := cp.WindowMirrors[7]; got.WindowMirrors[7] != want {
-		t.Errorf("WindowMirrors[7] = %+v, want %+v", got.WindowMirrors[7], want)
 	}
 	if got.SessionLockFd != cp.SessionLockFd {
 		t.Errorf("SessionLockFd = %d, want %d", got.SessionLockFd, cp.SessionLockFd)
@@ -147,9 +135,6 @@ func TestRoundTrip(t *testing.T) {
 		}
 		if got.Screen != want.Screen {
 			t.Errorf("Pane[%d].Screen = %q, want %q", i, got.Screen, want.Screen)
-		}
-		if !reflect.DeepEqual(got.RemoteRef, want.RemoteRef) {
-			t.Errorf("Pane[%d].RemoteRef = %+v, want %+v", i, got.RemoteRef, want.RemoteRef)
 		}
 		gotPRs, gotIssues := metaCollections(t, got.Meta)
 		wantPRs, wantIssues := metaCollections(t, want.Meta)

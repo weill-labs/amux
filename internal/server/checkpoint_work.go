@@ -28,8 +28,6 @@ type checkpointPaneWork struct {
 	cols         int
 	rows         int
 	createdAt    time.Time
-	isProxy      bool
-	remoteRef    *checkpoint.RemoteRef
 	ptmxFd       int
 	pid          int
 }
@@ -46,8 +44,6 @@ func (w checkpointPaneWork) paneCheckpoint(snapshot paneHistoryScreenSnapshot) c
 		History:      snapshot.history,
 		Screen:       snapshot.screen,
 		CreatedAt:    w.createdAt,
-		IsProxy:      w.isProxy,
-		RemoteRef:    w.remoteRef,
 	}
 }
 
@@ -61,8 +57,6 @@ func (w checkpointPaneWork) crashPaneState(snapshot paneHistoryScreenSnapshot) c
 		History:      snapshot.history,
 		Screen:       snapshot.screen,
 		CreatedAt:    w.createdAt,
-		IsProxy:      w.isProxy,
-		RemoteRef:    w.remoteRef,
 	}
 }
 
@@ -78,14 +72,9 @@ func (s *Session) collectCheckpointPaneWork() []checkpointPaneWork {
 			cols:         cols,
 			rows:         rows,
 			createdAt:    p.CreatedAt(),
-			isProxy:      p.IsProxy(),
 		}
-		if item.isProxy {
-			item.ptmxFd = -1
-		} else {
-			item.ptmxFd = p.PtmxFd()
-			item.pid = p.ProcessPid()
-		}
+		item.ptmxFd = p.PtmxFd()
+		item.pid = p.ProcessPid()
 		work[i] = item
 	}
 	return work

@@ -29,7 +29,6 @@ type serverCapturePane struct {
 	info     proto.PaneSnapshot
 	position proto.CapturePos
 	render   mux.PaneRenderSnapshot
-	mirror   *proto.CaptureMirror
 }
 
 func (s serverFullSessionCapture) lookup(paneID uint32) render.PaneData {
@@ -90,7 +89,6 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 			KV:            pane.info.KV,
 			TrackedPRs:    pane.info.TrackedPRs,
 			TrackedIssues: pane.info.TrackedIssues,
-			Mirror:        pane.mirror,
 			Cursor: caputil.CursorFromState(
 				pane.render.CursorCol,
 				pane.render.CursorRow,

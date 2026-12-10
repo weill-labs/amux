@@ -94,7 +94,7 @@ func (s *Server) Reload(execPath string) error {
 	}
 	sess.logCheckpointWrite("reload", cpPath, time.Since(reloadStarted), nil)
 
-	// Clear FD_CLOEXEC on inherited FDs (skip proxy panes — they have no PTY).
+	// Clear FD_CLOEXEC on inherited FDs.
 	// Every return below this point means the exec did not happen, so the
 	// flags must be put back or later child processes inherit these FDs.
 	restoreCloexec, err := clearCheckpointCloexec(cp)
@@ -168,9 +168,6 @@ func (s *Session) pausePaneReads() (resume func()) {
 
 	resumes := make([]func(), 0, len(panes))
 	for _, pane := range panes {
-		if pane.IsProxy() {
-			continue
-		}
 		resumePane, err := pane.PauseReads(ctx)
 		if err != nil {
 			s.logger.Warn("pausing pane reads for reload failed",
@@ -311,15 +308,11 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 		onOutput := sess.paneOutputCallback()
 		onExit := sess.paneExitCallback()
 
-		if pc.IsProxy {
-			sess.logDroppedProxyPane("reload", pc.ID, pc.Meta.Name)
-			continue
-		}
 		restoredPane, restoreErr := mux.RestorePaneWithScrollback(pc.ID, pc.Meta, pc.PtmxFd, pc.PID, pc.Cols, pc.Rows, sess.scrollbackLinesForHost(pc.Meta.Host),
 			onOutput, onExit,
 		)
 		if restoreErr != nil {
-			continue // Skip pane on restore failure
+			continue // Skip panes that cannot be restored, such as ones saved without a PTY
 		}
 		pane := sess.ownPane(restoredPane)
 
@@ -356,15 +349,12 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 	}
 	sess.refreshInputTarget()
 
-	// Start PTY read loops for all restored panes (skip proxy panes)
+	// Start PTY read loops for all restored panes.
 	for _, p := range sess.Panes {
-		if !p.IsProxy() {
-			p.Start()
-		}
+		p.Start()
 	}
 
 	// Force TUI apps to do a full screen redraw via SIGWINCH.
-	// Skip proxy panes (no PTY to SIGWINCH).
 	go func() {
 		type resizeTarget struct {
 			pane *mux.Pane
@@ -377,9 +367,6 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 				var targets []resizeTarget
 				for _, w := range sess.Windows {
 					for _, p := range sess.Panes {
-						if p.IsProxy() {
-							continue
-						}
 						if cell := w.Root.FindPane(p.ID); cell != nil {
 							targets = append(targets, resizeTarget{
 								pane: p,
@@ -457,7 +444,7 @@ func checkpointInheritedFDs(cp *checkpoint.ServerCheckpoint) []inheritedFD {
 		fds = append(fds, inheritedFD{fd: cp.SessionLockFd, label: "session lock"})
 	}
 	for _, pc := range cp.Panes {
-		if pc.IsProxy || pc.PtmxFd < 0 {
+		if pc.PtmxFd < 0 {
 			continue
 		}
 		fds = append(fds, inheritedFD{fd: pc.PtmxFd, label: fmt.Sprintf("pane %d PTY", pc.ID)})
@@ -491,7 +478,7 @@ func clearCheckpointCloexec(cp *checkpoint.ServerCheckpoint) (restore func(), er
 // server do not inherit every other pane's PTY master.
 func restoreCheckpointPaneCloexec(panes []checkpoint.PaneCheckpoint) {
 	for _, pc := range panes {
-		if pc.IsProxy || pc.PtmxFd < 0 {
+		if pc.PtmxFd < 0 {
 			continue
 		}
 		syscall.CloseOnExec(pc.PtmxFd)

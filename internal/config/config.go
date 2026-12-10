@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -116,23 +115,26 @@ type ThemeConfig struct {
 	Icons       *string `toml:"icons"`
 }
 
-type RemoteConfig struct {
-	Hosts map[string]Host `toml:"hosts"`
-}
-
-type Host struct {
-	SSH        string `toml:"ssh"`
-	Session    string `toml:"session"`
-	SocketPath string `toml:"socket_path"`
-}
-
 // Config is the top-level amux configuration.
 type Config struct {
 	ScrollbackLines *int         `toml:"scrollback_lines"`
 	Debug           DebugConfig  `toml:"debug"`
 	Client          ClientConfig `toml:"client"`
 	Theme           ThemeConfig  `toml:"theme"`
-	Remote          RemoteConfig `toml:"remote"`
+	// hasRemote records a [remote] section from before remote hosts were
+	// removed. Such a config still loads; see Warnings.
+	hasRemote bool
+}
+
+// RemoteIgnoredWarning is reported when a config still has a [remote] section.
+const RemoteIgnoredWarning = "[remote] is ignored: remote hosts were removed from amux; delete the section"
+
+// Warnings lists settings in the config that load but have no effect.
+func (c *Config) Warnings() []string {
+	if c == nil || !c.hasRemote {
+		return nil
+	}
+	return []string{RemoteIgnoredWarning}
 }
 
 // DefaultPath returns the default config file path.
@@ -158,39 +160,6 @@ func Load(path string) (*Config, error) {
 	return parseConfig(data)
 }
 
-// Save writes cfg to path as TOML, creating the parent directory when needed.
-func Save(path string, cfg *Config) error {
-	if cfg == nil {
-		cfg = &Config{}
-	}
-	var buf bytes.Buffer
-	if err := toml.NewEncoder(&buf).Encode(cfg); err != nil {
-		return fmt.Errorf("encoding config: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("creating config directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.toml")
-	if err != nil {
-		return fmt.Errorf("creating config temp file: %w", err)
-	}
-	tmpPath := tmp.Name()
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
-		return fmt.Errorf("writing config temp file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("closing config temp file: %w", err)
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("replacing config: %w", err)
-	}
-	return nil
-}
-
 func parseConfig(data []byte) (*Config, error) {
 	cfg := &Config{}
 
@@ -198,7 +167,8 @@ func parseConfig(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	undecoded := md.Undecoded()
+	cfg.hasRemote = md.IsDefined("remote")
+	undecoded := withoutRemoteKeys(md.Undecoded())
 	if hasLegacyKeysConfig(undecoded) {
 		return nil, fmt.Errorf(`unsupported config section "keys"`)
 	}
@@ -228,11 +198,21 @@ func parseConfig(data []byte) (*Config, error) {
 	if _, err := ResolveThemeIcons(cfg.Theme.Icons); err != nil {
 		return nil, err
 	}
-	if err := ValidateRemoteHosts(cfg.Remote.Hosts); err != nil {
-		return nil, err
-	}
 
 	return cfg, nil
+}
+
+// withoutRemoteKeys drops keys under the removed [remote] section, which is
+// ignored rather than rejected so configs written for older builds still load.
+func withoutRemoteKeys(keys []toml.Key) []toml.Key {
+	kept := keys[:0]
+	for _, key := range keys {
+		if len(key) > 0 && key[0] == "remote" {
+			continue
+		}
+		kept = append(kept, key)
+	}
+	return kept
 }
 
 func hasLegacyKeysConfig(undecoded []toml.Key) bool {
@@ -365,34 +345,4 @@ func (c *Config) EffectiveThemeIcons() string {
 		return ThemeIconsUnicode
 	}
 	return icons
-}
-
-func ValidateRemoteHosts(hosts map[string]Host) error {
-	names := make([]string, 0, len(hosts))
-	for name := range hosts {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-
-	for _, name := range names {
-		host := hosts[name]
-		ssh := strings.TrimSpace(host.SSH)
-		socketPath := strings.TrimSpace(host.SocketPath)
-		if ssh == "" {
-			return fmt.Errorf("remote.hosts.%s.ssh is required", name)
-		}
-		if strings.HasPrefix(ssh, "-") {
-			return fmt.Errorf("remote.hosts.%s.ssh must not start with '-'", name)
-		}
-		if strings.TrimSpace(host.Session) == "" {
-			return fmt.Errorf("remote.hosts.%s.session is required", name)
-		}
-		if socketPath == "" {
-			return fmt.Errorf("remote.hosts.%s.socket_path is required", name)
-		}
-		if !filepath.IsAbs(socketPath) {
-			return fmt.Errorf("remote.hosts.%s.socket_path must be absolute", name)
-		}
-	}
-	return nil
 }

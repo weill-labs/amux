@@ -43,17 +43,6 @@ const (
 
 	// Server → Client — retained pane history bootstrap during attach.
 	MsgTypePaneHistory = proto.MsgTypePaneHistory
-
-	// Client → Server — restricted pane subscription support.
-	MsgTypeListPanes  = proto.MsgTypeListPanes
-	MsgTypeAttachPane = proto.MsgTypeAttachPane
-
-	// Client → Server — window layout subscription (remote window mirroring).
-
-	// Server → Client — work metadata/status for a restricted pane subscription.
-	MsgTypePaneMetaUpdate = proto.MsgTypePaneMetaUpdate
-
-	// Server → Client — open a client-local chooser populated by server data.
 )
 
 // WriteMsg encodes and writes a message to w.

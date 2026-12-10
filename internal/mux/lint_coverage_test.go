@@ -263,40 +263,6 @@ func TestWindowOperationsPropagateResizeFailures(t *testing.T) {
 				t.Fatal("Zoom() error = nil, want resize failure while clearing prior zoom")
 			}
 		})
-
-		t.Run("splice pane single", func(t *testing.T) {
-			p1 := fakePaneID(1)
-			w := NewWindow(p1, 80, 24)
-			replacement := fakePaneID(2)
-			markPaneResizeError(t, replacement)
-			if _, err := w.SplicePane(p1.ID, []*Pane{replacement}); err == nil {
-				t.Fatal("SplicePane(single) error = nil, want resize failure")
-			}
-		})
-
-		t.Run("splice pane multi", func(t *testing.T) {
-			p1 := fakePaneID(1)
-			w := NewWindow(p1, 80, 24)
-			p3, p4 := fakePaneID(3), fakePaneID(4)
-			markPaneResizeError(t, p3)
-			if _, err := w.SplicePane(p1.ID, []*Pane{p3, p4}); err == nil {
-				t.Fatal("SplicePane(multi) error = nil, want resize failure")
-			}
-		})
-
-		t.Run("unsplice pane", func(t *testing.T) {
-			proxy := fakePaneID(1)
-			proxy.Meta.Host = "gpu-box"
-			proxy.writeOverride = func([]byte) (int, error) { return 0, nil }
-			w := NewWindow(proxy, 80, 24)
-
-			replacement := fakePaneID(2)
-			markPaneResizeError(t, replacement)
-
-			if err := w.UnsplicePane("gpu-box", replacement); err == nil {
-				t.Fatal("UnsplicePane() error = nil, want resize failure")
-			}
-		})
 	})
 }
 

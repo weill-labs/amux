@@ -446,7 +446,7 @@ func (p *Pane) ScreenContains(substr string) bool {
 }
 
 // drainResponsesDiscard reads and discards terminal responses from the
-// emulator. Proxy panes have no PTY to forward responses to, but the
+// emulator. Panes without a process have no PTY to forward responses to, but the
 // emulator's pipe must be drained to prevent blocking.
 func (p *Pane) drainResponsesDiscard(emulator TerminalEmulator, done chan struct{}) {
 	if done != nil {
@@ -474,9 +474,8 @@ func closeTerminalResponsePipe(emulator TerminalEmulator) {
 	_ = closer.closeResponsePipe(io.ErrClosedPipe)
 }
 
-// FeedOutput feeds remote PTY output into this proxy pane's local emulator
-// and broadcasts it to connected clients. Called by the remote host connection
-// when it receives pane output from the remote amux server.
+// FeedOutput feeds output into a pane without a process and broadcasts it to
+// connected clients, as if the pane's program had written it.
 func (p *Pane) FeedOutput(data []byte) {
 	seq := p.applyOutput(data)
 	if p.onOutput != nil {

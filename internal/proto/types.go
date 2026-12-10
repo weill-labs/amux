@@ -29,7 +29,6 @@ type WindowSnapshot struct {
 	ActivePaneID uint32         `json:"active_pane_id"`
 	Zoomed       bool           `json:"zoomed"`
 	ZoomedPaneID uint32         `json:"zoomed_pane_id"`
-	RemoteMirror bool           `json:"remote_mirror,omitempty"`
 	LeadPaneID   uint32         `json:"lead_pane_id,omitempty"`
 	Root         CellSnapshot   `json:"root"`
 	Panes        []PaneSnapshot `json:"panes"`
@@ -102,16 +101,6 @@ type CaptureMeta struct {
 	TrackedIssues []TrackedIssue    `json:"tracked_issues,omitempty"`
 }
 
-// CaptureMirror describes the remote mirror backing a local proxy pane.
-type CaptureMirror struct {
-	State        string `json:"state"`
-	Host         string `json:"host"`
-	Session      string `json:"session"`
-	PaneName     string `json:"pane_name"`
-	RemotePaneID uint32 `json:"remote_pane_id,omitempty"`
-	LastError    string `json:"last_error,omitempty"`
-}
-
 // CaptureError describes an unavailable or invalid JSON capture result.
 type CaptureError struct {
 	Code    string `json:"code"`
@@ -136,7 +125,6 @@ type CapturePane struct {
 	Content     []string         `json:"content"`
 	History     []string         `json:"history,omitempty"`
 	CopyMode    bool             `json:"copy_mode,omitempty"`
-	Mirror      *CaptureMirror   `json:"mirror,omitempty"`
 
 	// CWD/branch metadata.
 	Cwd       string `json:"cwd,omitempty"`
@@ -173,16 +161,6 @@ type PaneAgentStatus struct {
 	Idle           bool
 	IdleSince      string // RFC3339 or ""
 	LastOutput     string // RFC3339 or ""
-}
-
-// PaneMetaUpdate is forwarded to a restricted subscriber for its pane. Host is
-// deliberately absent: mirror panes own their local Host as the remote identity.
-type PaneMetaUpdate struct {
-	GitBranch     string
-	PR            string
-	TrackedPRs    []TrackedPR
-	TrackedIssues []TrackedIssue
-	AgentStatus   PaneAgentStatus
 }
 
 // CapturePos holds a pane's position and size within the layout.
@@ -239,14 +217,6 @@ func (cp *CapturePane) ApplyAgentStatus(status map[uint32]PaneAgentStatus) {
 	cp.IdleSince = st.IdleSince
 	cp.CurrentCommand = st.CurrentCommand
 	cp.LastOutput = st.LastOutput
-}
-
-func CloneCaptureMirror(src *CaptureMirror) *CaptureMirror {
-	if src == nil {
-		return nil
-	}
-	dst := *src
-	return &dst
 }
 
 // FindCellInSnapshot finds a leaf cell by pane ID in a CellSnapshot tree.

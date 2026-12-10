@@ -90,13 +90,8 @@ func (s *Session) buildWatchdogRecoveryCheckpoint() (*checkpoint.ServerCheckpoin
 			Meta:         p.Meta,
 			ManualBranch: p.MetaManualBranch(),
 			CreatedAt:    p.CreatedAt(),
-			IsProxy:      p.IsProxy(),
-		}
-		if p.IsProxy() {
-			pc.PtmxFd = -1
-		} else {
-			pc.PtmxFd = p.PtmxFd()
-			pc.PID = p.ProcessPid()
+			PtmxFd:       p.PtmxFd(),
+			PID:          p.ProcessPid(),
 		}
 		for _, w := range s.Windows {
 			if cell := w.Root.FindPane(p.ID); cell != nil {
@@ -308,8 +303,6 @@ func crashCheckpointFromReloadCheckpoint(cp *checkpoint.ServerCheckpoint) *check
 			History:      pane.History,
 			Screen:       pane.Screen,
 			CreatedAt:    pane.CreatedAt,
-			IsProxy:      pane.IsProxy,
-			RemoteRef:    pane.RemoteRef,
 		}
 	}
 	return crashCP

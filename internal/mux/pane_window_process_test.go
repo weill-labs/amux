@@ -280,14 +280,11 @@ func TestPaneWithoutProcessFeedOutputSnapshotsAndClose(t *testing.T) {
 		return len(data), nil
 	})
 
-	if !p.IsProxy() {
-		t.Fatal("proxy pane should report IsProxy")
-	}
 	if got, err := p.Write([]byte("input")); err != nil || got != 5 {
 		t.Fatalf("Write() = (%d, %v), want (5, nil)", got, err)
 	}
 	if len(writes) != 1 || string(writes[0]) != "input" {
-		t.Fatalf("write override captured %q, want %q", writes, "input")
+		t.Fatalf("input captured %q, want %q", writes, "input")
 	}
 
 	p.FeedOutput([]byte("first\r\nsecond"))

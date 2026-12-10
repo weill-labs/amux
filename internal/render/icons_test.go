@@ -82,7 +82,6 @@ func TestCompositorUsesConfiguredIconSetForPaneStatus(t *testing.T) {
 		PaneStuck:     "S",
 		PaneNameOpen:  "{",
 		PaneNameClose: "}",
-		RemoteHost:    "R",
 		PR:            "P",
 		Issue:         "J",
 		Task:          "T",
@@ -114,12 +113,12 @@ func TestCompositorUsesConfiguredIconSetForPaneStatus(t *testing.T) {
 func assertStatusUsesSentinelIcons(t *testing.T, rendered string) {
 	t.Helper()
 
-	for _, want := range []string{"A", "{pane-1}", "C /query", "P42", "JLAB-1647", "Rgpu", "T task"} {
+	for _, want := range []string{"A", "{pane-1}", "C /query", "P42", "JLAB-1647", "T task"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("rendered status missing %q:\n%s", want, rendered)
 		}
 	}
-	for _, old := range []string{"●", "[pane-1]", "[copy]", "#42", "@gpu"} {
+	for _, old := range []string{"●", "[pane-1]", "[copy]", "#42"} {
 		if strings.Contains(rendered, old) {
 			t.Fatalf("rendered status still contains old glyph %q:\n%s", old, rendered)
 		}
@@ -138,7 +137,6 @@ func TestNerdFontIconSetUsesPublishedGlyphs(t *testing.T) {
 		PaneStuck:     "\ueaaf", // nf-cod-bug
 		PaneNameOpen:  "[",
 		PaneNameClose: "]",
-		RemoteHost:    "\ueb50", // nf-cod-server
 		PR:            "\uf407", // nf-oct-git_pull_request
 		Issue:         "\uf41b", // nf-oct-issue_opened
 		Task:          "\ueb67", // nf-cod-tasklist
@@ -186,14 +184,13 @@ func TestCompositorUsesNerdFontIconSetForPaneStatusMetadata(t *testing.T) {
 		icons.CopyMode + " /query",
 		icons.PR + "42",
 		icons.Issue + "LAB-1650",
-		icons.RemoteHost + "gpu",
 		icons.Task + " build LAB-1650",
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("Nerd status missing %q:\n%s", want, rendered)
 		}
 	}
-	for _, old := range []string{"●", "[copy]", "#42", "@gpu"} {
+	for _, old := range []string{"●", "[copy]", "#42"} {
 		if strings.Contains(rendered, old) {
 			t.Fatalf("Nerd status still contains fallback marker %q:\n%s", old, rendered)
 		}
@@ -263,7 +260,6 @@ func TestIconSetPresetsAndHelpers(t *testing.T) {
 		"PaneStuck":     ascii.PaneStuck,
 		"PaneNameOpen":  ascii.PaneNameOpen,
 		"PaneNameClose": ascii.PaneNameClose,
-		"RemoteHost":    ascii.RemoteHost,
 		"PR":            ascii.PR,
 		"Issue":         ascii.Issue,
 		"Task":          ascii.Task,
@@ -309,7 +305,6 @@ func iconSetFieldMap(icons IconSet) map[string]string {
 		"PaneLead":      icons.PaneLead,
 		"PaneEscalated": icons.PaneEscalated,
 		"PaneStuck":     icons.PaneStuck,
-		"RemoteHost":    icons.RemoteHost,
 		"PR":            icons.PR,
 		"Issue":         icons.Issue,
 		"Task":          icons.Task,

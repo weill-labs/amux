@@ -71,7 +71,6 @@ func representativeDiagnosticGlyphs(icons render.IconSet) map[string]string {
 		"lead":      icons.PaneLead,
 		"escalated": icons.PaneEscalated,
 		"stuck":     icons.PaneStuck,
-		"remote":    icons.RemoteHost,
 		"pr":        icons.PR,
 		"issue":     icons.Issue,
 		"task":      icons.Task,

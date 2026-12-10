@@ -150,6 +150,13 @@ func RunServer(sessionName string, buildVersion string) {
 		)
 		cfg = &config.Config{}
 	}
+	for _, warning := range cfg.Warnings() {
+		logger.Warn("config setting ignored",
+			"event", "server_config",
+			"session", sessionName,
+			"warning", warning,
+		)
+	}
 	scrollback := server.NewScrollbackConfig(cfg.EffectiveScrollbackLines(), nil)
 
 	if cpPath := os.Getenv("AMUX_CHECKPOINT"); cpPath != "" {

@@ -44,7 +44,7 @@ func TestClearCheckpointCloexecRestoreSetsFlagsAgain(t *testing.T) {
 		SessionLockFd: lockFD,
 		Panes: []checkpoint.PaneCheckpoint{
 			{ID: 1, PtmxFd: paneFD},
-			{ID: 2, PtmxFd: -1, IsProxy: true},
+			{ID: 2, PtmxFd: -1},
 		},
 	}
 
@@ -100,7 +100,7 @@ func TestRestoreCheckpointPaneCloexecSetsFlagOnInheritedPTYs(t *testing.T) {
 
 	restoreCheckpointPaneCloexec([]checkpoint.PaneCheckpoint{
 		{ID: 1, PtmxFd: paneFD},
-		{ID: 2, PtmxFd: -1, IsProxy: true},
+		{ID: 2, PtmxFd: -1},
 	})
 
 	if !fdCloexec(t, paneFD) {

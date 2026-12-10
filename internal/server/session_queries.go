@@ -15,7 +15,6 @@ type activeWindowSnapshot struct {
 	activePID  int
 	width      int
 	height     int
-	proxyHost  string
 }
 
 type resolvedPaneRef struct {
@@ -29,7 +28,6 @@ type resolvedPaneRef struct {
 type killTargetSnapshot struct {
 	paneID   uint32
 	paneName string
-	proxy    bool
 }
 
 type paneListEntry struct {
@@ -244,9 +242,6 @@ func (s *Session) queryActiveWindowSnapshotContext(ctx context.Context) (activeW
 		if w.ActivePane != nil {
 			snap.activePane = w.ActivePane
 			snap.activePID = w.ActivePane.ProcessPid()
-			if w.ActivePane.IsProxy() {
-				snap.proxyHost = w.ActivePane.Meta.Host
-			}
 		}
 		return snap, nil
 	})
@@ -309,7 +304,6 @@ func (s *Session) queryKillTargetContext(ctx context.Context, actorPaneID uint32
 		return killTargetSnapshot{
 			paneID:   pane.ID,
 			paneName: pane.Meta.Name,
-			proxy:    pane.IsProxy(),
 		}, nil
 	})
 }

@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/weill-labs/amux/internal/eventloop"
 	"github.com/weill-labs/amux/internal/proto"
@@ -42,17 +41,6 @@ type detachClientEvent struct {
 	reason string
 }
 
-type attachPaneClientEvent struct {
-	cc     *clientConn
-	paneID uint32
-	reply  chan attachPaneClientResult
-}
-
-type attachPaneClientResult struct {
-	snapshot attachPaneSnapshot
-	err      error
-}
-
 func (e detachClientEvent) handle(_ context.Context, s *Session) {
 	if !s.hasClient(e.cc) {
 		return
@@ -60,32 +48,7 @@ func (e detachClientEvent) handle(_ context.Context, s *Session) {
 	s.appendConnectionLog(connectionLogEventDetach, e.cc.ID, e.cc.cols, e.cc.rows, e.cc.disconnectReasonValue())
 	s.emitClientDisconnectEvent(e.cc, e.reason)
 	s.logClientDisconnect(e.cc, e.cc.disconnectReasonValue())
-	if e.cc.isPaneScoped() {
-		s.removeClientWithoutLayout(e.cc)
-		return
-	}
 	s.removeClient(e.cc)
-}
-
-func (e attachPaneClientEvent) handle(_ context.Context, s *Session) {
-	pane := s.findPaneByID(e.paneID)
-	if e.paneID == 0 || pane == nil || s.findWindowByPaneID(e.paneID) == nil {
-		e.reply <- attachPaneClientResult{err: fmt.Errorf("pane %d not found", e.paneID)}
-		return
-	}
-	s.ensureClientManager().addClient(e.cc)
-	s.appendConnectionLog(connectionLogEventAttach, e.cc.ID, e.cc.cols, e.cc.rows, "")
-	history, screen, seq, historyVersion, historyCache := pane.StyledHistoryScreenSnapshotWithCache()
-	e.reply <- attachPaneClientResult{
-		snapshot: attachPaneSnapshot{
-			paneID:         pane.ID,
-			styledHistory:  history,
-			historyVersion: historyVersion,
-			historyCache:   historyCache,
-			screen:         []byte(screen),
-			outputSeq:      seq,
-		},
-	}
 }
 
 type resizeClientEvent struct {
@@ -117,10 +80,6 @@ func (e liveInputEvent) handle(_ context.Context, s *Session) {
 		e.cc.notePredictionEpoch(pane.ID, e.epoch, e.data)
 	}
 	s.logLiveInputError(pane.ID, pane.Meta.Name, s.enqueueLivePaneInput(pane, e.data))
-	if s.hasScopedPaneClientsNow(pane.ID) {
-		s.broadcastPaneMetaUpdateNow(pane.ID)
-		s.schedulePaneMetaUpdateAfterInput(pane.ID)
-	}
 }
 
 type liveInputPaneEvent struct {
@@ -139,10 +98,6 @@ func (e liveInputPaneEvent) handle(_ context.Context, s *Session) {
 		e.cc.notePredictionEpoch(pane.ID, e.epoch, e.data)
 	}
 	s.logLiveInputError(pane.ID, pane.Meta.Name, s.enqueueLivePaneInput(pane, e.data))
-	if s.hasScopedPaneClientsNow(pane.ID) {
-		s.broadcastPaneMetaUpdateNow(pane.ID)
-		s.schedulePaneMetaUpdateAfterInput(pane.ID)
-	}
 }
 
 func (s *Session) logLiveInputError(paneID uint32, paneName string, err error) {
@@ -194,28 +149,6 @@ func (s *Session) enqueueDetachClient(cc *clientConn, reason string) {
 	s.enqueueEvent(s.context(), detachClientEvent{cc: cc, reason: reason})
 }
 
-func (s *Session) enqueueAttachPaneClient(cc *clientConn, paneID uint32) attachPaneClientResult {
-	ctx := s.context()
-	if cc != nil {
-		ctx = cc.context()
-	}
-	reply := make(chan attachPaneClientResult, 1)
-	if !s.enqueueEvent(ctx, attachPaneClientEvent{cc: cc, paneID: paneID, reply: reply}) {
-		if err := ctx.Err(); err != nil {
-			return attachPaneClientResult{err: err}
-		}
-		return attachPaneClientResult{err: errSessionShuttingDown}
-	}
-	select {
-	case res := <-reply:
-		return res
-	case <-ctx.Done():
-		return attachPaneClientResult{err: ctx.Err()}
-	case <-s.sessionEventDone:
-		return attachPaneClientResult{err: errSessionShuttingDown}
-	}
-}
-
 func (s *Session) enqueueResizeClient(cc *clientConn, cols, rows int) {
 	ctx := s.context()
 	if cc != nil {
@@ -244,16 +177,6 @@ func (s *Session) enqueueLiveInputPaneFromClient(cc *clientConn, paneID uint32, 
 		ctx = cc.context()
 	}
 	return s.enqueueEvent(ctx, liveInputPaneEvent{cc: cc, paneID: paneID, data: append([]byte(nil), data...), epoch: epoch})
-}
-
-func (s *Session) queryListPanesSnapshot(ctx context.Context) (*proto.LayoutSnapshot, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) (*proto.LayoutSnapshot, error) {
-		snap := s.snapshotLayout(s.snapshotIdleState())
-		if snap == nil {
-			return nil, fmt.Errorf("no layout")
-		}
-		return snap, nil
-	})
 }
 
 // --- Event subscribe/unsubscribe through the event loop ---

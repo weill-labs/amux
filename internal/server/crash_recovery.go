@@ -12,7 +12,7 @@ const archivedCrashScreenMarker = "amux: archived pre-crash visible screen"
 
 func restoreCrashHistory(ps checkpoint.CrashPaneState) []string {
 	history := append([]string{}, ps.History...)
-	if ps.IsProxy || ps.WasIdle {
+	if ps.WasIdle {
 		return history
 	}
 
@@ -26,12 +26,6 @@ func restoreCrashHistory(ps checkpoint.CrashPaneState) []string {
 }
 
 func replayCrashRecoveredScreen(pane *mux.Pane, ps checkpoint.CrashPaneState) {
-	if ps.IsProxy {
-		if ps.Screen != "" {
-			pane.ReplayScreen(ps.Screen)
-		}
-		return
-	}
 	if ps.WasIdle {
 		if ps.Screen != "" {
 			pane.ReplayScreen(ps.Screen)

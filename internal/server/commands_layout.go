@@ -63,7 +63,6 @@ type createPaneSnapshot struct {
 	windowWidth              int
 	windowHeight             int
 	inheritHost              string
-	inheritProxy             bool
 	targetPaneID             uint32
 	autoRootSplit            bool
 	treatLeadPaneAsWindowRef bool
@@ -155,7 +154,6 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 				windowWidth:              resolvedWindow.Width,
 				windowHeight:             resolvedWindow.Height,
 				inheritHost:              pane.Meta.Host,
-				inheritProxy:             pane.IsProxy(),
 				targetPaneID:             pane.ID,
 				treatLeadPaneAsWindowRef: command == "spawn",
 			}, nil
@@ -175,7 +173,6 @@ func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, 
 			windowWidth:              w.Width,
 			windowHeight:             w.Height,
 			inheritHost:              w.ActivePane.Meta.Host,
-			inheritProxy:             w.ActivePane.IsProxy(),
 			targetPaneID:             w.ActivePane.ID,
 			treatLeadPaneAsWindowRef: command == "spawn",
 		}, nil
@@ -231,7 +228,6 @@ func queryColumnFillCreatePaneSnapshot(sess *Session, w *mux.Window) (createPane
 		windowWidth:   w.Width,
 		windowHeight:  w.Height,
 		inheritHost:   inheritPane.Meta.Host,
-		inheritProxy:  inheritPane.IsProxy(),
 		targetPaneID:  targetPaneID,
 		autoRootSplit: plan.RootSplit,
 	}, nil
@@ -570,10 +566,6 @@ func cmdRespawn(ctx *CommandContext) {
 	target, err := queryRespawnTarget(ctx.Sess, ctx.ActorPaneID, ctx.Args)
 	if err != nil {
 		ctx.replyErr(err.Error())
-		return
-	}
-	if target.pane.IsProxy() {
-		ctx.replyErr("cannot respawn proxy pane")
 		return
 	}
 

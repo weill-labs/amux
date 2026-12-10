@@ -373,9 +373,12 @@ func (s *doctorRunState) diagInfoForSession(ctx context.Context, session string)
 
 func doctorCheckConfig(_ context.Context, state *doctorRunState, _ string) doctorCheckResult {
 	path := state.deps.configPath()
-	_, err := state.loadConfig()
+	cfg, err := state.loadConfig()
 	if err != nil {
 		return checkFail("config", "global", "", "config.toml failed to parse", "TOML parse error at "+path+": "+err.Error())
+	}
+	if warnings := cfg.Warnings(); len(warnings) > 0 {
+		return checkWarn("config", "global", "", path+" parses with ignored settings", strings.Join(warnings, "; "))
 	}
 	if _, err := state.deps.stat(path); errors.Is(err, os.ErrNotExist) {
 		return checkOK("config", "global", "", path+" not present; built-in defaults apply")

@@ -69,7 +69,4 @@ func assertParsedConfigValid(t *testing.T, cfg *Config) {
 	if _, err := ResolveThemeIcons(cfg.Theme.Icons); err != nil {
 		t.Fatalf("theme.icons did not validate after parse: %v", err)
 	}
-	if err := ValidateRemoteHosts(cfg.Remote.Hosts); err != nil {
-		t.Fatalf("remote hosts did not validate after parse: %v", err)
-	}
 }

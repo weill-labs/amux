@@ -75,7 +75,7 @@ func TestRenderPaneStatusVariants(t *testing.T) {
 				copyMode:   true,
 				copySearch: "/query",
 			},
-			contains: []string{"●", "[pane-1]", "[copy] /query", "@gpu-box", "train"},
+			contains: []string{"●", "[pane-1]", "[copy] /query", "train"},
 		},
 		{
 			name:   "inactive idle pane",
@@ -138,7 +138,7 @@ func TestRenderPaneStatusShowsMetadata(t *testing.T) {
 	})
 
 	line := MaterializeGrid(buf.String(), cell.W, 1)
-	for _, want := range []string{"[pane-1]", "#42, #314, LAB-339", "@gpu-box", "train"} {
+	for _, want := range []string{"[pane-1]", "#42, #314, LAB-339", "train"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("status line %q missing %q", line, want)
 		}
@@ -199,7 +199,7 @@ func TestRenderPaneStatusTruncatesMetadata(t *testing.T) {
 	})
 
 	line := strings.TrimRight(MaterializeGrid(buf.String(), cell.W, 1), " ")
-	for _, want := range []string{"#101", "…", "@gpu", "sync"} {
+	for _, want := range []string{"#101", "…", "sync"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("status line %q missing %q", line, want)
 		}
@@ -474,35 +474,6 @@ func TestBuildPaneOverlayCellsUsesPaneColorWhenAvailable(t *testing.T) {
 	}
 }
 
-func TestBuildStatusCellsPreservesRemoteMetadata(t *testing.T) {
-	t.Parallel()
-
-	cell := mux.NewLeaf(&mux.Pane{ID: 1}, 0, 0, 40, 4)
-	grid := NewScreenGrid(40, 4)
-	buildStatusCells(grid, cell, false, &statusPaneData{
-		id:    1,
-		name:  "pane-1",
-		host:  "remote-host",
-		task:  "sync",
-		color: config.TextColorHex,
-	})
-
-	var row strings.Builder
-	for x := 0; x < 40; x++ {
-		ch := grid.Get(x, 0).Char
-		if ch == "" {
-			ch = " "
-		}
-		row.WriteString(ch)
-	}
-	line := strings.TrimRight(row.String(), " ")
-	for _, want := range []string{"@remote-host", "sync"} {
-		if !strings.Contains(line, want) {
-			t.Fatalf("status row %q missing %q", line, want)
-		}
-	}
-}
-
 func TestBuildStatusCellsShowsPaneMetadata(t *testing.T) {
 	t.Parallel()
 
@@ -532,7 +503,7 @@ func TestBuildStatusCellsShowsPaneMetadata(t *testing.T) {
 		row.WriteString(ch)
 	}
 	line := strings.TrimRight(row.String(), " ")
-	for _, want := range []string{"#42, #314, LAB-339", "@remote-host", "sync"} {
+	for _, want := range []string{"#42, #314, LAB-339", "sync"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("status row %q missing %q", line, want)
 		}
@@ -681,13 +652,12 @@ func TestBuildPowerlineStatusCellsUsesSeparatorColorTransitions(t *testing.T) {
 	}, DefaultIconSet(), "powerline")
 
 	separators := powerlineSeparatorCells(grid, paneWidth)
-	if len(separators) < 3 {
-		t.Fatalf("powerline status row has %d separators, want at least 3", len(separators))
+	if len(separators) != 2 {
+		t.Fatalf("powerline status row has %d separators, want 2", len(separators))
 	}
 
 	assertCellColors(t, separators[0], config.AccentColor(0), config.Surface1Hex)
-	assertCellColors(t, separators[1], config.Surface1Hex, config.GreenHex)
-	assertCellColors(t, separators[2], config.GreenHex, config.Surface1Hex)
+	assertCellColors(t, separators[1], config.Surface1Hex, config.Surface0Hex)
 }
 
 func TestRenderPaneStatusPowerlineFullANSI(t *testing.T) {
@@ -721,7 +691,7 @@ func TestRenderPaneStatusPowerlineFullANSI(t *testing.T) {
 	if strings.Contains(line, "[pane-1]") {
 		t.Fatalf("powerline status line should omit pane name brackets: %q", line)
 	}
-	for _, want := range []string{"LAB-1651", "@gpu", "build", powerlineRightSeparator} {
+	for _, want := range []string{"LAB-1651", "build", powerlineRightSeparator} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("powerline status line %q missing %q", line, want)
 		}

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,46 +18,6 @@ func TestLoadMissing(t *testing.T) {
 	}
 	if cfg == nil {
 		t.Fatal("Load returned nil config")
-	}
-}
-
-func TestSaveCreatesParentDirectoryAndRoundTripsRemoteHosts(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "nested", "config.toml")
-	cfg := &Config{
-		Remote: RemoteConfig{
-			Hosts: map[string]Host{
-				"hetzner-1": {
-					SSH:        "cweill@host",
-					Session:    "main",
-					SocketPath: "/tmp/amux-1000/main",
-				},
-			},
-		},
-	}
-	if err := Save(path, cfg); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	loaded, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load saved config: %v", err)
-	}
-	if got := loaded.Remote.Hosts["hetzner-1"]; got != cfg.Remote.Hosts["hetzner-1"] {
-		t.Fatalf("saved remote host = %+v, want %+v", got, cfg.Remote.Hosts["hetzner-1"])
-	}
-}
-
-func TestSaveNilConfigWritesEmptyConfig(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := Save(path, nil); err != nil {
-		t.Fatalf("Save(nil): %v", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("saved config stat: %v", err)
 	}
 }
 
@@ -151,38 +112,55 @@ status_style = "powerline"
 	}
 }
 
-func TestLoadRemoteHosts(t *testing.T) {
+func TestLoadIgnoresRemoteSectionWithWarning(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.toml")
-	content := `
+	tests := []struct {
+		name         string
+		content      string
+		wantWarnings []string
+	}{
+		{
+			name: "remote hosts from an old config",
+			content: `
 [remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
+ssh = "user@host"
 session = "main"
 socket_path = "/tmp/amux-1000/main"
-`
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+`,
+			wantWarnings: []string{RemoteIgnoredWarning},
+		},
+		{
+			name:         "no remote section",
+			content:      "scrollback_lines = 100\n",
+			wantWarnings: nil,
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(tt.content), 0644); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Warnings(); !reflect.DeepEqual(got, tt.wantWarnings) {
+				t.Fatalf("Warnings() = %q, want %q", got, tt.wantWarnings)
+			}
+		})
 	}
+}
 
-	host, ok := cfg.Remote.Hosts["hetzner-1"]
-	if !ok {
-		t.Fatalf("Remote.Hosts missing hetzner-1: %+v", cfg.Remote.Hosts)
-	}
-	if host.SSH != "cweill@100.115.94.1" {
-		t.Fatalf("host.SSH = %q, want configured target", host.SSH)
-	}
-	if host.Session != "main" {
-		t.Fatalf("host.Session = %q, want main", host.Session)
-	}
-	if host.SocketPath != "/tmp/amux-1000/main" {
-		t.Fatalf("host.SocketPath = %q, want configured socket path", host.SocketPath)
+func TestNilConfigHasNoWarnings(t *testing.T) {
+	t.Parallel()
+
+	var cfg *Config
+	if got := cfg.Warnings(); got != nil {
+		t.Fatalf("nil Warnings() = %q, want nil", got)
 	}
 }
 
@@ -421,15 +399,6 @@ echo = "always"
 `,
 			wantErr: "unknown config key(s): client.echo, theme.status_stlye",
 		},
-		{
-			name: "unknown remote host field",
-			content: `
-[remote.hosts.dev]
-ssh = "user@example.test"
-port = 22
-`,
-			wantErr: "unknown config key(s): remote.hosts.dev.port",
-		},
 	}
 
 	for _, tt := range tests {
@@ -448,98 +417,6 @@ port = 22
 			}
 			if got, want := err.Error(), tt.wantErr; got != want {
 				t.Fatalf("Load() error = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestLoadRejectsInvalidRemoteHosts(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		content string
-		wantErr string
-	}{
-		{
-			name: "missing ssh target",
-			content: `
-[remote.hosts.hetzner-1]
-session = "main"
-socket_path = "/tmp/amux-1000/main"
-`,
-			wantErr: `remote.hosts.hetzner-1.ssh is required`,
-		},
-		{
-			name: "missing session",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
-socket_path = "/tmp/amux-1000/main"
-`,
-			wantErr: `remote.hosts.hetzner-1.session is required`,
-		},
-		{
-			name: "ssh starts with dash",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "-o ProxyCommand=malicious"
-session = "main"
-socket_path = "/tmp/amux-1000/main"
-`,
-			wantErr: `remote.hosts.hetzner-1.ssh must not start with '-'`,
-		},
-		{
-			name: "missing socket path",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
-session = "main"
-`,
-			wantErr: `remote.hosts.hetzner-1.socket_path is required`,
-		},
-		{
-			name: "relative socket path",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
-session = "main"
-socket_path = "amux-main"
-`,
-			wantErr: `remote.hosts.hetzner-1.socket_path must be absolute`,
-		},
-		{
-			name: "trimmed absolute socket path",
-			content: `
-[remote.hosts.hetzner-1]
-ssh = "cweill@100.115.94.1"
-session = "main"
-socket_path = " /tmp/amux-1000/main "
-`,
-			wantErr: "",
-		},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			path := filepath.Join(dir, "config.toml")
-			if err := os.WriteFile(path, []byte(tt.content), 0644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-
-			_, err := Load(path)
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("Load() error = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil || err.Error() != tt.wantErr {
-				t.Fatalf("Load() error = %v, want %q", err, tt.wantErr)
 			}
 		})
 	}

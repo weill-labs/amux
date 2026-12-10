@@ -30,35 +30,13 @@ type PaneCheckpoint struct {
 	ID           uint32
 	Meta         proto.PaneMeta
 	ManualBranch bool // preserve whether GitBranch was set manually
-	PtmxFd       int  // PTY master FD number (inherited across exec); -1 for proxy panes
-	PID          int  // Shell process PID (for waitLoop); 0 for proxy panes
+	PtmxFd       int  // PTY master FD number (inherited across exec); -1 if the pane had no PTY
+	PID          int  // Shell process PID (for waitLoop)
 	Cols         int
 	Rows         int
 	History      []string  // retained scrollback lines (oldest first)
 	Screen       string    // RenderScreen() ANSI output for replay
 	CreatedAt    time.Time // Pane creation time (preserved across reloads)
-	IsProxy      bool      // true for remote proxy panes (no PTY/process)
-	RemoteRef    *RemoteRef
-}
-
-// RemoteRef is the durable handle for a mirror pane across hot reload.
-type RemoteRef struct {
-	Host     string
-	Session  string
-	PaneName string
-}
-
-// RemoteWindowRef captures a mirrored remote window so its layout subscription
-// can be re-established after a reload. Keyed by local window ID in the
-// checkpoint. Signature is the last applied structural signature, so the first
-// post-reload layout broadcast is a no-op when nothing changed.
-type RemoteWindowRef struct {
-	Host       string
-	Session    string
-	WindowName string
-	Cols       int
-	Rows       int
-	Signature  string
 }
 
 // ServerCheckpoint captures the full server state for reload.
@@ -73,9 +51,6 @@ type ServerCheckpoint struct {
 	SessionLockFd int
 	Layout        proto.LayoutSnapshot
 	Panes         []PaneCheckpoint
-	// WindowMirrors maps local window ID -> mirrored remote window, so window
-	// layout subscriptions resume after reload.
-	WindowMirrors map[uint32]RemoteWindowRef
 }
 
 // Write gob-encodes the checkpoint to a temp file and returns the path.

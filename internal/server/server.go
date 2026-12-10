@@ -300,9 +300,7 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 	var cwdWork []pidEntry
 	for i, pane := range snap.panes {
 		ps := pane.crashPaneState(paneSnapshots[i])
-		if !pane.isProxy {
-			cwdWork = append(cwdWork, pidEntry{index: i, pane: pane.pane, pid: pane.pid})
-		}
+		cwdWork = append(cwdWork, pidEntry{index: i, pane: pane.pane, pid: pane.pid})
 		snap.cp.PaneStates[i] = ps
 	}
 
@@ -564,10 +562,6 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 		onOutput := sess.paneOutputCallback()
 		onExit := sess.paneExitCallback()
 
-		if ps.IsProxy {
-			sess.logDroppedProxyPane("crash", ps.ID, ps.Meta.Name)
-			continue
-		}
 		meta := ps.Meta
 		meta.Dir = ps.Cwd
 		newPane, newErr := mux.NewPaneWithScrollback(ps.ID, meta, ps.Cols, ps.Rows, sessionName, sess.scrollbackLinesForHost(meta.Host),
@@ -621,9 +615,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 
 	// Start PTY read loops for all panes
 	for _, p := range sess.Panes {
-		if !p.IsProxy() {
-			p.Start()
-		}
+		p.Start()
 	}
 
 	// Remove crash checkpoint — recovery is complete
@@ -795,80 +787,9 @@ func (s *Server) handleConn(conn net.Conn) {
 		s.handleAttach(cc, msg)
 	case MsgTypeCommand:
 		s.handleOneShot(cc, msg)
-	case MsgTypeListPanes:
-		s.handleListPanes(cc, msg)
-	case MsgTypeAttachPane:
-		s.handleAttachPane(cc, msg)
 	default:
 		cc.Close()
 	}
-}
-
-func (s *Server) sessionForProtocolMessage(msg *Message) *Session {
-	if msg != nil && msg.Session != "" {
-		return s.sessions[msg.Session]
-	}
-	return s.firstSession()
-}
-
-func (s *Server) handleListPanes(cc *clientConn, msg *Message) {
-	defer func() {
-		_ = cc.Flush()
-		cc.Close()
-	}()
-
-	sess := s.sessionForProtocolMessage(msg)
-	if sess == nil {
-		cc.sendProtocolError("no session")
-		return
-	}
-	snap, err := sess.queryListPanesSnapshot(cc.context())
-	if err != nil {
-		cc.sendProtocolError(err.Error())
-		return
-	}
-	_ = cc.Send(&Message{Type: MsgTypeLayout, Layout: snap})
-}
-
-func (s *Server) handleAttachPane(cc *clientConn, msg *Message) {
-	sess := s.sessionForProtocolMessage(msg)
-	if sess == nil {
-		cc.sendProtocolError("no session")
-		cc.Close()
-		return
-	}
-
-	cc.ID = fmt.Sprintf("client-%d", sess.ensureClientManager().nextClientOrdinal())
-	cc.logger = sess.logger.With("client_id", cc.ID)
-	cc.restrictToPane(msg.PaneID)
-	cc.startBootstrap()
-
-	res := sess.enqueueAttachPaneClient(cc, msg.PaneID)
-	if res.err != nil {
-		cc.sendProtocolError(res.err.Error())
-		cc.Close()
-		return
-	}
-	bootstrapped := false
-	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
-	if len(res.snapshot.styledHistory) > 0 {
-		messages, err := chunkPaneHistoryMessages(res.snapshot.paneID, res.snapshot.styledHistory, paneHistoryChunkThreshold, false)
-		if err != nil {
-			cc.sendProtocolError(err.Error())
-			return
-		}
-		for _, historyMsg := range messages {
-			if err := cc.Send(historyMsg); err != nil {
-				return
-			}
-		}
-	}
-	if err := cc.Send(&Message{Type: MsgTypePaneOutput, PaneID: res.snapshot.paneID, PaneData: res.snapshot.screen}); err != nil {
-		return
-	}
-	cc.finishBootstrap(map[uint32]uint64{res.snapshot.paneID: res.snapshot.outputSeq})
-	bootstrapped = true
-	cc.readLoop(s, sess)
 }
 
 // handleAttach registers an attached client and starts its read loop.

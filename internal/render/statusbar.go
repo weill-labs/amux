@@ -253,11 +253,6 @@ func buildPaneStatusSegmentsWithIcons(cellWidth int, isActive bool, pd PaneData,
 		}
 	}
 
-	if pd.Host() != "" && pd.Host() != mux.DefaultHost {
-		segments = appendPaneStatusSegment(segments, " ", paneStatusSegmentBackground)
-		segments = appendPaneStatusSegment(segments, icons.RemoteHost+pd.Host(), paneStatusSegmentGreen)
-	}
-
 	if taskText := paneStatusTaskText(pd.Task(), icons); taskText != "" {
 		segments = appendPaneStatusSegment(segments, " ", paneStatusSegmentBackground)
 		segments = appendPaneStatusSegment(segments, taskText, paneStatusSegmentText)
@@ -659,9 +654,6 @@ func powerlinePaneStatusIcons(icons IconSet) IconSet {
 func paneStatusUsedWidthWithoutMetadataWithIcons(isActive bool, pd PaneData, icons IconSet) int {
 	icons = normalizeIconSet(icons)
 	usedWidth := paneStatusBaseWidthWithIcons(isActive, pd, icons)
-	if pd.Host() != "" && pd.Host() != mux.DefaultHost {
-		usedWidth += 1 + runewidth.StringWidth(icons.RemoteHost) + runewidth.StringWidth(pd.Host())
-	}
 	if taskText := paneStatusTaskText(pd.Task(), icons); taskText != "" {
 		usedWidth += 1 + runewidth.StringWidth(taskText)
 	}
@@ -728,9 +720,6 @@ func globalBarWindowName(window WindowInfo) string {
 }
 
 func globalBarTabColorHex(window WindowInfo) string {
-	if window.IsRemoteMirror {
-		return config.GreenHex
-	}
 	if window.IsActive {
 		return config.BlueHex
 	}
@@ -801,9 +790,6 @@ func buildPowerlineGlobalBarCells(sessionName string, paneCount int, width int, 
 			style := baseStyle
 			if tab.window.IsActive {
 				style = focusedStyle
-			}
-			if tab.window.IsRemoteMirror {
-				style.fgHex = config.GreenHex
 			}
 			cells = appendStyledStatusCells(cells, tab.display, style)
 			cells = appendStyledStatusCells(cells, " ", baseStyle)

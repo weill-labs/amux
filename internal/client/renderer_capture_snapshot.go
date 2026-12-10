@@ -235,12 +235,11 @@ func windowInfoFromSnapshot(windows []proto.WindowSnapshot, activeWinID uint32) 
 
 func windowInfoFromWindowSnapshot(ws proto.WindowSnapshot, activeWinID uint32) render.WindowInfo {
 	return render.WindowInfo{
-		Index:          ws.Index,
-		Name:           ws.Name,
-		IsActive:       ws.ID == activeWinID,
-		Panes:          len(ws.Panes),
-		Zoomed:         ws.Zoomed || ws.ZoomedPaneID != 0,
-		IsRemoteMirror: ws.RemoteMirror,
+		Index:    ws.Index,
+		Name:     ws.Name,
+		IsActive: ws.ID == activeWinID,
+		Panes:    len(ws.Panes),
+		Zoomed:   ws.Zoomed || ws.ZoomedPaneID != 0,
 	}
 }
 

@@ -107,7 +107,7 @@ const (
 	MsgTypeServerReload MsgType = 17 // server is about to exec — clients should reconnect
 	MsgTypeCopyMode     MsgType = 18 // enter copy mode for a pane (server → client)
 	MsgTypeClipboard    MsgType = 19 // OSC 52 clipboard data from a pane
-	MsgTypeInputPane    MsgType = 20 // input targeted at a specific pane ID (remote proxying)
+	MsgTypeInputPane    MsgType = 20 // input targeted at a specific pane ID
 
 	// Bidirectional — capture routed through attached client
 	MsgTypeCaptureRequest  MsgType = 21 // server → client: render capture from client emulators
@@ -122,22 +122,9 @@ const (
 	// Server → Client — retained pane history bootstrap during attach.
 	MsgTypePaneHistory MsgType = 25
 
-	// Client → Server — restricted pane subscription support.
-	MsgTypeListPanes  MsgType = 26 // list leaf panes
-	MsgTypeAttachPane MsgType = 27 // subscribe to one pane
-
-	// Server → Client — work metadata/status for a restricted pane subscription.
-	MsgTypePaneMetaUpdate MsgType = 28
-
-	// Server → Client — open a client-local chooser populated by server data.
-	// 29 was MsgTypeChooser (remote pane chooser); keep it reserved.
-
-	// Client → Server — subscribe to a window's layout snapshots. The server
-	// streams MsgTypeLayout for the session on every layout change, scoped so
-	// the subscriber receives layout updates (used by remote window mirroring to
-	// track a remote window's structure). Pane output is not delivered on this
-	// connection; it flows over separate per-pane subscriptions.
-	// 30 was MsgTypeAttachWindow (remote window mirroring); keep it reserved.
+	// 26-30 were used by remote pane and window mirroring (MsgTypeListPanes,
+	// MsgTypeAttachPane, MsgTypePaneMetaUpdate, MsgTypeChooser,
+	// MsgTypeAttachWindow); keep them reserved.
 )
 
 // Message is the wire protocol envelope. Only the fields relevant to
@@ -196,9 +183,6 @@ type Message struct {
 	paneHistoryPayloadVersion uint64
 	paneHistoryPayloadRange   paneHistoryPayloadRange
 	paneHistoryPayloadRangeOK bool
-
-	// MsgTypePaneMetaUpdate
-	PaneMetaUpdate *PaneMetaUpdate
 
 	// MsgTypeLayout
 	Layout *LayoutSnapshot

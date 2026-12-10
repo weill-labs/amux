@@ -102,9 +102,9 @@ type Pane struct {
 	scrollbackLines  int
 	scrollbackLimit  int
 
-	// writeOverride, when non-nil, receives Write() calls instead of the PTY.
-	// Used by proxy panes to route input over SSH to a remote amux server.
-	writeOverride func([]byte) (int, error)
+	// input, when non-nil, receives Write() calls instead of the PTY. Set only
+	// on panes made by NewPaneWithoutProcess.
+	input func([]byte) (int, error)
 
 	closed               atomic.Bool
 	exitDone             chan struct{} // closed by waitLoop when the shell process exits
@@ -415,7 +415,7 @@ func (p *Pane) ScrollbackSourceWidth(row int) int {
 }
 
 // PtmxFd returns the file descriptor number for the PTY master.
-// Returns -1 for proxy panes (no PTY).
+// Returns -1 for a pane without a PTY.
 func (p *Pane) PtmxFd() int {
 	if p.ptmx == nil {
 		return -1
@@ -673,10 +673,10 @@ func formatExitReason(err error) string {
 }
 
 // Write sends input data to the PTY (from client keyboard input).
-// For proxy panes, input is routed through writeOverride to the remote server.
+// For a pane without a process, input goes to its input function.
 func (p *Pane) Write(data []byte) (int, error) {
-	if p.writeOverride != nil {
-		return writeAll(data, p.writeOverride)
+	if p.input != nil {
+		return writeAll(data, p.input)
 	}
 	if p.ptmx == nil {
 		return 0, errors.New("pane not ready")
@@ -691,7 +691,7 @@ func (p *Pane) AcceptsInput() bool {
 	if p == nil {
 		return false
 	}
-	return p.writeOverride != nil || p.ptmx != nil
+	return p.input != nil || p.ptmx != nil
 }
 
 func writeAll(data []byte, write func([]byte) (int, error)) (int, error) {
@@ -851,12 +851,12 @@ func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
 
 	emu := newPaneEmulator(cols, rows, scrollbackLines)
 	exitDone := make(chan struct{})
-	close(exitDone) // proxy panes have no process to wait for
+	close(exitDone) // no process to wait for
 	p := &Pane{
 		ID:               id,
 		Meta:             meta,
 		emulator:         emu,
-		writeOverride:    input,
+		input:            input,
 		exitDone:         exitDone,
 		drainLoopDone:    make(chan struct{}),
 		onOutput:         onOutput,
@@ -875,11 +875,6 @@ func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
 	// that would otherwise block the emulator's pipe.
 	go p.drainResponsesDiscard(emu, p.drainLoopDone)
 	return p
-}
-
-// IsProxy returns true if this is a proxy pane (no local PTY).
-func (p *Pane) IsProxy() bool {
-	return p.writeOverride != nil
 }
 
 type detachedPaneState struct {
@@ -957,10 +952,6 @@ func (p *Pane) waitForDetachedProcessExit(state detachedPaneState, proc *os.Proc
 }
 
 func (p *Pane) ReplacementWithColorProfile(sessionName, startDir, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
-	if p.IsProxy() {
-		return nil, fmt.Errorf("cannot replace proxy pane")
-	}
-
 	cols, rows := p.EmulatorSize()
 	meta := p.Meta
 	launchMeta := meta

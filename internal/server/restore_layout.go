@@ -31,13 +31,3 @@ func (s *Session) restoreWindows(layout proto.LayoutSnapshot, paneMap map[uint32
 		s.PreviousWindowID = 0
 	}
 }
-
-// logDroppedProxyPane records a mirror pane that restore no longer rebuilds.
-func (s *Session) logDroppedProxyPane(kind string, paneID uint32, paneName string) {
-	s.logger.Warn("dropped remote mirror pane during restore",
-		"event", "checkpoint_restore",
-		"checkpoint_kind", kind,
-		"pane_id", paneID,
-		"pane_name", paneName,
-	)
-}

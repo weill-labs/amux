@@ -579,7 +579,6 @@ func nerdIconGlyphs(icons render.IconSet) []string {
 		icons.PaneLead,
 		icons.PaneEscalated,
 		icons.PaneStuck,
-		icons.RemoteHost,
 		icons.PR,
 		icons.Issue,
 		icons.Task,

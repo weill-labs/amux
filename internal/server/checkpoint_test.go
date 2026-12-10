@@ -6,16 +6,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/weill-labs/amux/internal/checkpoint"
-	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
-	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestClearCloexecReturnsErrnoOnInvalidFD(t *testing.T) {
@@ -191,11 +188,6 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 	if len(cp.PaneStates) != 2 {
 		t.Fatalf("PaneStates = %d, want 2", len(cp.PaneStates))
 	}
-	// The test panes are process-less proxy panes, which restore now drops as
-	// remote mirrors. Mark them local so restore takes the fresh-shell path.
-	for i := range cp.PaneStates {
-		cp.PaneStates[i].IsProxy = false
-	}
 
 	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 	if err != nil {
@@ -209,88 +201,6 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 	}
 	if len(restoredSess.Panes) != 2 {
 		t.Fatalf("restored panes = %d, want 2", len(restoredSess.Panes))
-	}
-}
-
-// Federation is being removed: restore must drop mirror (proxy) panes and
-// windows left empty by them, keeping the local panes and a valid layout.
-func TestCrashRestoreDropsProxyPanesAndEmptyWindows(t *testing.T) {
-	t.Parallel()
-
-	sessionName := fmt.Sprintf("proxy-crash-restore-%d", time.Now().UnixNano())
-	ref := checkpoint.RemoteRef{Host: "remote", Session: "main", PaneName: "agent"}
-	localMeta := mux.PaneMeta{Name: "local", Host: mux.DefaultHost, Color: config.AccentColor(0)}
-	mirrorMeta := mux.PaneMeta{Name: "mirror", Host: "remote", Color: config.AccentColor(1)}
-	cp := &checkpoint.CrashCheckpoint{
-		Version:       checkpoint.CrashVersion,
-		SessionName:   sessionName,
-		Counter:       3,
-		WindowCounter: 2,
-		Layout: proto.LayoutSnapshot{
-			SessionName:      sessionName,
-			Width:            80,
-			Height:           24,
-			ActiveWindowID:   2,
-			PreviousWindowID: 1,
-			Windows: []proto.WindowSnapshot{
-				{
-					ID:           1,
-					Name:         "mixed",
-					ActivePaneID: 2,
-					Root: proto.CellSnapshot{X: 0, Y: 0, W: 80, H: 24, Dir: int(mux.SplitVertical), Children: []proto.CellSnapshot{
-						{X: 0, Y: 0, W: 40, H: 24, IsLeaf: true, Dir: -1, PaneID: 1},
-						{X: 41, Y: 0, W: 39, H: 24, IsLeaf: true, Dir: -1, PaneID: 2},
-					}},
-				},
-				{
-					ID:           2,
-					Name:         "mirrored",
-					ActivePaneID: 3,
-					Root:         proto.CellSnapshot{X: 0, Y: 0, W: 80, H: 24, IsLeaf: true, Dir: -1, PaneID: 3},
-				},
-			},
-		},
-		PaneStates: []checkpoint.CrashPaneState{
-			{ID: 1, Meta: localMeta, Cols: 40, Rows: 23},
-			{ID: 2, Meta: mirrorMeta, Cols: 39, Rows: 23, IsProxy: true, RemoteRef: &ref},
-			{ID: 3, Meta: mirrorMeta, Cols: 80, Rows: 23, IsProxy: true, RemoteRef: &ref},
-		},
-		Timestamp: time.Now(),
-	}
-
-	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName, cp, "", NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
-	if err != nil {
-		t.Fatalf("NewServerFromCrashCheckpointWithScrollbackConfigLogger: %v", err)
-	}
-	defer restored.Shutdown()
-
-	type restoredState struct {
-		paneIDs        []uint32
-		windowIDs      []uint32
-		activeWindowID uint32
-		prevWindowID   uint32
-		rootIsLeaf     bool
-		activePaneID   uint32
-	}
-	got := mustSessionQuery(t, restored.firstSession(), func(sess *Session) restoredState {
-		var st restoredState
-		for _, p := range sess.Panes {
-			st.paneIDs = append(st.paneIDs, p.ID)
-		}
-		for _, w := range sess.Windows {
-			st.windowIDs = append(st.windowIDs, w.ID)
-		}
-		st.activeWindowID = sess.ActiveWindowID
-		st.prevWindowID = sess.PreviousWindowID
-		if len(sess.Windows) == 1 {
-			st.rootIsLeaf = sess.Windows[0].Root.IsLeaf()
-			st.activePaneID = sess.Windows[0].ActivePane.ID
-		}
-		return st
-	})
-	want := restoredState{paneIDs: []uint32{1}, windowIDs: []uint32{1}, activeWindowID: 1, prevWindowID: 0, rootIsLeaf: true, activePaneID: 1}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("restored state = %+v, want %+v", got, want)
 	}
 }
 

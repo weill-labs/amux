@@ -202,22 +202,6 @@ func TestRespawnCommandRestartsLocalPaneInPlace(t *testing.T) {
 	waitForProcessExit(t, oldPID)
 }
 
-func TestRespawnCommandRejectsProxyPane(t *testing.T) {
-	t.Parallel()
-
-	srv, sess, cleanup := newCommandTestSession(t)
-	defer cleanup()
-
-	pane := newTestPane(sess, 1, "pane-1")
-	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
-	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
-
-	res := runTestCommand(t, srv, sess, "respawn", "pane-1")
-	if got := res.cmdErr; got != "cannot respawn proxy pane" {
-		t.Fatalf("respawn proxy pane error = %q, want %q", got, "cannot respawn proxy pane")
-	}
-}
-
 func TestQueryRespawnTargetCapturesColorProfile(t *testing.T) {
 	t.Parallel()
 

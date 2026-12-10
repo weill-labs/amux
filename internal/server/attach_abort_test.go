@@ -39,12 +39,6 @@ func TestAttachBootstrapSendFailureDetachesClient(t *testing.T) {
 				srv.handleAttach(cc, &Message{Type: MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 4})
 			},
 		},
-		{
-			name: "pane attach",
-			attach: func(srv *Server, sess *Session, cc *clientConn) {
-				srv.handleAttachPane(cc, &Message{Type: MsgTypeAttachPane, Session: sess.Name, PaneID: 1})
-			},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
