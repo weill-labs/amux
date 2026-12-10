@@ -20,6 +20,10 @@ import (
 // amuxBin is the path to the built amux binary, set in TestMain.
 var amuxBin string
 
+// harnessShell is the hermetic pane shell wrapper, written once in TestMain
+// and read-only afterwards.
+var harnessShell string
+
 // gocoverDir is the directory for integration test coverage data.
 var gocoverDir string
 
@@ -192,6 +196,18 @@ func TestMain(m *testing.M) {
 		removeTestRunLock()
 		os.Exit(1)
 	}
+
+	harnessShell, err = writeHarnessShell(tmp)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		_ = os.RemoveAll(tmp)
+		removeRunSocketDir()
+		removeTestRunLock()
+		os.Exit(1)
+	}
+	// Pay the macOS first-launch scan of the new wrapper here, once,
+	// instead of inside whichever tests start their panes first.
+	_ = exec.Command(harnessShell, "-c", "true").Run()
 
 	code := m.Run()
 	cleanupStaleTestSessions()

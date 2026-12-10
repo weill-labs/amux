@@ -65,15 +65,28 @@ var harnessBlockedEnvKeys = map[string]struct{}{
 
 const harnessCommandWaitDelay = 250 * time.Millisecond
 
+// harnessShellPath returns the hermetic pane shell wrapper that TestMain
+// wrote once for the whole package.
 func harnessShellPath(tb testing.TB) string {
 	tb.Helper()
+	if harnessShell == "" {
+		tb.Fatal("harness shell wrapper not written; TestMain must run first")
+	}
+	return harnessShell
+}
 
+// writeHarnessShell writes the hermetic pane shell wrapper into dir.
+//
+// TestMain calls it once per package, not once per test: macOS scans every
+// newly written executable on its first launch, which costs 1.5-5s, so a
+// per-test wrapper made each test's first pane prompt that much late.
+func writeHarnessShell(dir string) (string, error) {
 	bashPath, err := exec.LookPath("bash")
 	if err != nil {
-		tb.Skip("bash not available")
+		return "", fmt.Errorf("integration tests need bash for pane shells: %w", err)
 	}
 
-	scriptPath := filepath.Join(tb.TempDir(), "amux-harness-shell")
+	scriptPath := filepath.Join(dir, "amux-harness-shell")
 	// Pane startup uses "<shell> -l"; the wrapper intentionally drops that
 	// login flag so host profile files and prompt hooks stay out of test panes.
 	script := fmt.Sprintf(`#!/usr/bin/env bash
@@ -89,9 +102,9 @@ export HISTFILE=/dev/null
 exec %q --noprofile --norc -i "$@"
 `, bashPath, bashPath)
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-		tb.Fatalf("writing harness shell wrapper: %v", err)
+		return "", fmt.Errorf("writing harness shell wrapper: %w", err)
 	}
-	return scriptPath
+	return scriptPath, nil
 }
 
 func applyHarnessShellEnv(tb testing.TB, env []string) []string {
