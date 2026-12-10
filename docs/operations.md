@@ -1,51 +1,7 @@
 # amux Operations
 
-This guide covers the Linux operating procedures for keeping long-running amux
-servers recoverable under host memory pressure.
-
-## systemd User Service
-
-The user-scoped unit in `packaging/systemd/amux@.service` runs one amux server
-per named session. The instance name becomes the amux session name, so
-`amux@main.service` starts `amux _server main`.
-
-Install it for the current user:
-
-```bash
-mkdir -p ~/.config/systemd/user
-cp packaging/systemd/amux@.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now amux@main.service
-systemctl --user status amux@main.service
-```
-
-The unit sets `OOMScoreAdjust=-500`, `MemoryHigh=2G`, `MemoryMax=4G`,
-`Restart=on-failure`, and `RestartSec=2s`. It uses `/usr/bin/env amux` with a
-PATH that includes `~/.local/bin`, which matches the default `make install` and
-release installer location. If amux is installed somewhere else, add a user
-drop-in that adjusts `PATH` or `ExecStart`.
-
-On a standard Linux install, the cgroup memory controls are the enforceable
-protection in this user unit. `MemoryHigh=2G` and `MemoryMax=4G` are applied by
-systemd through the user slice on cgroup v2 systems. `OOMScoreAdjust=-500` is
-included as the preferred process-level protection, but setting a negative
-`oom_score_adj` requires `CAP_SYS_RESOURCE`. Most `systemd --user` managers do
-not have that capability, so systemd may log `Failed to set OOM score adjust`
-and continue starting amux without applying the negative score. If that setting
-must be enforced, run amux from a system-scope unit or delegate the capability
-through site-specific policy; otherwise rely on the documented user-unit memory
-limits and restart behavior.
-
-Useful commands:
-
-```bash
-journalctl --user -u amux@main.service -f
-systemctl --user restart amux@main.service
-systemctl --user disable --now amux@main.service
-loginctl enable-linger "$USER"
-```
-
-Only enable linger when the server should keep running after the user logs out.
+This guide covers diagnosing and recovering an amux server that died, for
+example under host memory pressure.
 
 ## Diagnose An OOM Outage
 
@@ -74,13 +30,7 @@ If `XDG_STATE_HOME` is set, crash checkpoints live under
 `$XDG_STATE_HOME/amux/` instead of `~/.local/state/amux/`.
 
 The server log should include `checkpoint_kind:"crash"` records for successful
-crash checkpoint writes and restore attempts. If the systemd unit is installed,
-also check the unit restart and memory status:
-
-```bash
-systemctl --user status amux@main.service
-journalctl --user -u amux@main.service --since '1 hour ago'
-```
+crash checkpoint writes and restore attempts.
 
 ## Crash Checkpoint Recovery
 
@@ -94,7 +44,7 @@ amux maintains two recovery paths:
   checkpoint coordinator writes them on a debounce, periodically, and during
   shutdown. The audit log records these writes as `checkpoint_kind:"crash"`.
 
-After an OOM kill, the next `amux` attach or `systemd --user` restart checks for
+After an OOM kill, the next `amux` attach checks for
 a stale or missing socket plus a crash checkpoint. Local panes cannot keep their
 old process ids or PTY file descriptors after the server process dies, so crash
 recovery starts fresh shells, restores pane metadata, retained history, and the
