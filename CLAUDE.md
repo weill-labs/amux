@@ -32,7 +32,7 @@ See [README.md -- How it works](README.md#how-it-works) for the project overview
 
 **Unit tests for layout/rendering logic.** See `layout_test.go`, `window_test.go`, `emulator_test.go`. Use `fakePaneID()` helper to create minimal panes for testing.
 
-**Integration tests for end-to-end behavior.** The harness in `test/server_harness_test.go` drives amux directly over the Unix socket -- no tmux dependency. The suite (about 525 tests) takes about 9 minutes at `-parallel 2` on the shared development machine, so it runs after the push in the main watcher, not in the pre-push hook (see Workflow).
+**Integration tests for end-to-end behavior.** The harness in `test/server_harness_test.go` drives amux directly over the Unix socket -- no tmux dependency. The suite (about 525 tests) takes about a minute at `-parallel 8` on the shared development machine, so it runs after the push in the main watcher, not in the pre-push hook (see Workflow).
 
 **Inject dependencies, do not add package-level `var` for test seams.** When production code needs a swappable dependency (e.g., clipboard command, time function, exec resolver), pass it as a function parameter or struct field -- never as a mutable package-level `var`. Tests pass stubs directly; production call sites pass the real implementation. This keeps tests parallel and eliminates shared mutable state. See PR #388 for the canonical pattern.
 

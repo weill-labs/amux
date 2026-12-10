@@ -55,7 +55,7 @@ func parseOptions(args []string, stderr io.Writer, getenv func(string) string, r
 	fs.StringVar(&o.cfg.OutputDir, "output-dir", filepath.Join(tmp, "amux-main-watcher"), "directory for each run's go test -json output")
 	fs.StringVar(&o.logPath, "log", filepath.Join(tmp, "amux-main-watcher.log"), "log file (appended)")
 	fs.StringVar(&o.cfg.Pane, "pane", getenv("AMUX_PANE"), "amux pane to show status on (default: $AMUX_PANE)")
-	fs.StringVar(&suiteArgs, "suite-args", "-parallel 2 -timeout 20m", "extra go test flags for the full suite run")
+	fs.StringVar(&suiteArgs, "suite-args", "-parallel 8 -timeout 20m", "extra go test flags for the full suite run")
 	fs.IntVar(&o.cfg.Reruns, "reruns", 3, "times each failing test reruns alone")
 	fs.DurationVar(&o.interval, "interval", time.Minute, "how often to fetch origin/main")
 	fs.BoolVar(&o.once, "once", false, "test the newest commit once, if new, and exit")

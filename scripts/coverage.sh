@@ -98,12 +98,13 @@ fi
 if [[ "$UNIT_ONLY" != true ]]; then
   echo ""
   echo "=== Integration tests (GOCOVERDIR) ==="
-  # Keep the coverage run close to the historical CI shape: parallelism capped
-  # at 2 for harness stability, no -race on the integration test binary, and no
-  # AMUX_TEST_RACE in the spawned amux subprocesses. Turning on both coverage and
+  # -parallel 8: the suite passed repeatedly at 8, 12 and 16 on the shared
+  # 18-core machine; 8 leaves headroom for other agents' load. No -race on the
+  # integration test binary, and no AMUX_TEST_RACE in the spawned amux
+  # subprocesses. Turning on both coverage and
   # race instrumentation here balloons CI wall time because each test harness
   # rebuilds and runs a race-enabled amux binary under GOCOVERDIR.
-  integ_args=(-parallel 2 -timeout 300s ./test/)
+  integ_args=(-parallel 8 -timeout 300s ./test/)
   # Take the shared integration-test lock so this run does not overlap other
   # agents' runs on the same machine (see scripts/itest-lock.sh).
   # shellcheck source=scripts/itest-lock.sh

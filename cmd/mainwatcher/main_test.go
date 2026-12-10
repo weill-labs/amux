@@ -39,7 +39,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 			t.Errorf("%s = %q, want %q", tt.name, tt.got, tt.want)
 		}
 	}
-	if want := []string{"-parallel", "2", "-timeout", "20m"}; !reflect.DeepEqual(o.cfg.SuiteArgs, want) {
+	if want := []string{"-parallel", "8", "-timeout", "20m"}; !reflect.DeepEqual(o.cfg.SuiteArgs, want) {
 		t.Errorf("SuiteArgs = %v, want %v", o.cfg.SuiteArgs, want)
 	}
 	if o.cfg.Reruns != 3 || o.interval != time.Minute || o.once || o.cfg.LockHeld {

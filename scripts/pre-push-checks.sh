@@ -2,7 +2,7 @@
 # The fast pre-push gate (about 1-2 minutes): build, vet, unit tests, and a
 # diff-coverage report measured from unit tests.
 #
-# Integration tests (./test, ~9 minutes) do not run here. They run after the
+# Integration tests (./test, about a minute at -parallel 8) do not run here. They run after the
 # push, on each new origin/main commit, in scripts/main-watcher.sh.
 set -euo pipefail
 
