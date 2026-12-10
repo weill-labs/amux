@@ -10,25 +10,31 @@ import (
 func TestProcessCommandOutputReturnsStdout(t *testing.T) {
 	t.Parallel()
 
-	out, err := processCommandOutput("sh", "-c", "printf ok")
+	// The limits are generous: this checks the output, and a loaded machine
+	// can take longer than the production 500ms just to start sh.
+	out, err := processCommandOutputWithin(30*time.Second, 30*time.Second, "sh", "-c", "printf ok")
 	if err != nil {
-		t.Fatalf("processCommandOutput() error = %v, want nil", err)
+		t.Fatalf("processCommandOutputWithin() error = %v, want nil", err)
 	}
 	if got := string(out); got != "ok" {
-		t.Fatalf("processCommandOutput() = %q, want %q", got, "ok")
+		t.Fatalf("processCommandOutputWithin() = %q, want %q", got, "ok")
 	}
 }
 
 func TestProcessCommandOutputTimesOutWhenDescendantKeepsPipeOpen(t *testing.T) {
 	t.Parallel()
 
+	// sh exits at once but the backgrounded sleep keeps stdout open. The
+	// timeout never fires, so only the short WaitDelay can end the wait well
+	// before the sleep does; sh is not killed and gets as long as it needs.
+	const timeout = 30 * time.Second
 	start := time.Now()
-	_, err := processCommandOutput("sh", "-c", "sleep 30 & printf ok")
+	_, err := processCommandOutputWithin(timeout, 100*time.Millisecond, "sh", "-c", "sleep 30 & printf ok")
 	if !errors.Is(err, exec.ErrWaitDelay) {
-		t.Fatalf("processCommandOutput() error = %v, want %v", err, exec.ErrWaitDelay)
+		t.Fatalf("processCommandOutputWithin() error = %v, want %v", err, exec.ErrWaitDelay)
 	}
-	if elapsed := time.Since(start); elapsed > 2*processTimeout {
-		t.Fatalf("processCommandOutput() took %v, want <= %v", elapsed, 2*processTimeout)
+	if elapsed := time.Since(start); elapsed >= timeout/2 {
+		t.Fatalf("processCommandOutputWithin() took %v, want WaitDelay to end it well before %v", elapsed, timeout/2)
 	}
 }
 

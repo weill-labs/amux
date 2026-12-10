@@ -12,11 +12,18 @@ const processTimeout = 500 * time.Millisecond
 // processCommandOutput runs short-lived process inspection commands with both a
 // context timeout and WaitDelay so inherited stdout pipes cannot wedge waits.
 func processCommandOutput(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), processTimeout)
+	return processCommandOutputWithin(processTimeout, processTimeout, name, args...)
+}
+
+// processCommandOutputWithin runs the command, which is killed once timeout
+// passes. waitDelay bounds how long to wait for stdout to close after the
+// command exits, for when a descendant inherited the pipe and keeps it open.
+func processCommandOutputWithin(timeout, waitDelay time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = processTimeout
+	cmd.WaitDelay = waitDelay
 	return cmd.Output()
 }
 
