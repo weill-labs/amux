@@ -59,6 +59,10 @@ func TestPprofInfoEndpointReportsRuntimeInfo(t *testing.T) {
 	}
 }
 
+// pprofHangTimeout bounds a pprof fetch that must not hang behind a wedged
+// session.
+const pprofHangTimeout = 15 * time.Second
+
 func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 	t.Parallel()
 
@@ -67,7 +71,11 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
-	defer srv.Shutdown()
+	// A cleanup, not a defer: cleanups run last-in first-out after defers,
+	// so the release registered below unblocks the wedged mutation before
+	// Shutdown waits on the session's event loop. With a defer, a failed
+	// assertion left Shutdown waiting on the wedge for 30s.
+	t.Cleanup(srv.Shutdown)
 	if err := srv.EnablePprof(); err != nil {
 		t.Fatalf("EnablePprof: %v", err)
 	}
@@ -113,7 +121,12 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	body := fetchServerUnixHTTP(t, PprofSocketPath(session), "/debug/pprof/goroutine?debug=1", time.Second)
+	// The deadline only has to catch a hang: an endpoint blocked behind the
+	// wedge would never answer. It must not bound profiling speed: the
+	// profile covers every goroutine in this shared test binary (hundreds,
+	// depending on which parallel tests are running), and under -race on a
+	// loaded machine it took over a second, failing the old 1s deadline.
+	body := fetchServerUnixHTTP(t, PprofSocketPath(session), "/debug/pprof/goroutine?debug=1", pprofHangTimeout)
 	if !strings.Contains(body, "goroutine profile:") {
 		t.Fatalf("goroutine profile missing header:\n%s", body)
 	}
