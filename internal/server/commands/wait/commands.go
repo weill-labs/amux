@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/weill-labs/amux/internal/usage"
+
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 )
 
 const (
-	waitCommandUsage   = "usage: wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ..."
-	cursorCommandUsage = "usage: cursor <layout|clipboard|ui> [--client <id>]"
+	waitCommandUsage   = usage.Server + usage.Wait
+	cursorCommandUsage = usage.Server + usage.Cursor
 )
 
 type CheckpointRecord struct {

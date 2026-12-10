@@ -124,7 +124,7 @@ func TestRunWithRuntimeCaptureHelpPrintsUsageWithoutServer(t *testing.T) {
 	t.Parallel()
 
 	h := newCLIRuntimeHarness()
-	handler := layoutCLICommands()["capture"]
+	handler := parsedCLICommands()["capture"]
 	if code := handler(invocation{runtime: h.runtime()}, []string{"--help"}); code != 0 {
 		t.Fatalf("capture handler help exit = %d, want 0", code)
 	}

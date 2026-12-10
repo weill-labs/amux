@@ -6,11 +6,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/weill-labs/amux/internal/usage"
+
 	"github.com/weill-labs/amux/internal/mux"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 )
 
-const MetaUsage = "usage: meta <set|get|rm> ..."
+const MetaUsage = usage.Server + usage.Meta
 
 type Context interface {
 	ResolvePaneForMutation(paneRef string) (*mux.Pane, error)
@@ -36,7 +38,7 @@ func Meta(ctx Context, args []string) commandpkg.Result {
 
 func MetaSet(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: meta set <pane> key=value [key=value...]")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.MetaSet)}
 	}
 	paneRef := args[0]
 	kvPairs := append([]string(nil), args[1:]...)
@@ -45,7 +47,7 @@ func MetaSet(ctx Context, args []string) commandpkg.Result {
 
 func MetaGet(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 1 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: meta get <pane> [key]")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.MetaGet)}
 	}
 	output, err := ctx.QueryPaneKV(args[0], args[1:])
 	return commandpkg.Result{Output: output, Err: err}
@@ -53,7 +55,7 @@ func MetaGet(ctx Context, args []string) commandpkg.Result {
 
 func MetaRm(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: meta rm <pane> key [key...]")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.MetaRm)}
 	}
 	paneRef := args[0]
 	keys := append([]string(nil), args[1:]...)

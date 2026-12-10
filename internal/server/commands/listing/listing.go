@@ -2,11 +2,14 @@ package listing
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/weill-labs/amux/internal/usage"
 
 	"github.com/weill-labs/amux/internal/proto"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
@@ -39,7 +42,7 @@ func ParseListArgs(args []string) (ListArgs, error) {
 		case "--json":
 			parsed.FormatJSON = true
 		default:
-			return ListArgs{}, fmt.Errorf("usage: list [--no-cwd] [--json]")
+			return ListArgs{}, errors.New(usage.Server + usage.List)
 		}
 	}
 	return parsed, nil

@@ -6,13 +6,15 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/weill-labs/amux/internal/usage"
+
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 	cmdflags "github.com/weill-labs/amux/internal/server/commands/flags"
 )
 
 const (
 	killArgsUsage              = "[--cleanup] [--timeout <duration>] [pane]"
-	copyModeUsage              = "usage: copy-mode [pane] [--wait ui=copy-mode-shown] [--timeout <duration>]"
+	copyModeUsage              = usage.Server + usage.CopyMode
 	defaultCopyModeWaitTimeout = 5 * time.Second
 )
 
@@ -80,7 +82,7 @@ func Focus(ctx Context, actorPaneID uint32, args []string) commandpkg.Result {
 
 func Rename(ctx Context, actorPaneID uint32, args []string) commandpkg.Result {
 	if len(args) != 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: rename <pane> <new-name>")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.Rename)}
 	}
 	return ctx.Rename(actorPaneID, args[0], args[1])
 }
@@ -103,7 +105,7 @@ func Zoom(ctx Context, actorPaneID uint32, args []string) commandpkg.Result {
 
 func Reset(ctx Context, actorPaneID uint32, args []string) commandpkg.Result {
 	if len(args) < 1 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: reset <pane>")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.Reset)}
 	}
 	return ctx.Reset(actorPaneID, args[0])
 }
@@ -144,7 +146,7 @@ func CloseWindow(ctx Context, _ []string) commandpkg.Result {
 
 func SelectWindow(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 1 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: select-window <index|name>")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.SelectWindow)}
 	}
 	return ctx.SelectWindow(args[0])
 }
@@ -159,7 +161,7 @@ func PrevWindow(ctx Context, _ []string) commandpkg.Result {
 
 func RenameWindow(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 1 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: rename-window <name>")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.RenameWindow)}
 	}
 	return ctx.RenameWindow(args[0])
 }
@@ -202,7 +204,7 @@ func ResizeActive(ctx Context, args []string) commandpkg.Result {
 
 func ResizePane(ctx Context, actorPaneID uint32, args []string) commandpkg.Result {
 	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: resize-pane <pane> <direction> [delta]")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.ResizePane)}
 	}
 	direction := args[1]
 	switch direction {
@@ -231,7 +233,7 @@ func Equalize(ctx Context, args []string) commandpkg.Result {
 
 func ResizeWindow(ctx Context, args []string) commandpkg.Result {
 	if len(args) < 2 {
-		return commandpkg.Result{Err: fmt.Errorf("usage: resize-window <cols> <rows>")}
+		return commandpkg.Result{Err: errors.New(usage.Server + usage.ResizeWindow)}
 	}
 	cols, err1 := strconv.Atoi(args[0])
 	rows, err2 := strconv.Atoi(args[1])

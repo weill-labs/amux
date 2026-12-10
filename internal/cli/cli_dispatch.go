@@ -39,8 +39,8 @@ func RunWithRuntime(args []string, runtime Runtime) int {
 func buildCLICommands() map[string]commandHandler {
 	commands := make(map[string]commandHandler)
 	addCLICommands(commands, sessionCLICommands())
-	addCLICommands(commands, layoutCLICommands())
-	addCLICommands(commands, windowCLICommands())
+	addCLICommands(commands, specCLICommands())
+	addCLICommands(commands, parsedCLICommands())
 	addCLICommands(commands, doctorCLICommands())
 	commands["reload-server"] = func(inv invocation, args []string) int {
 		return inv.runSessionCommand("reload-server", PrependReloadExecPathArg(reload.ResolveExecutable, args))

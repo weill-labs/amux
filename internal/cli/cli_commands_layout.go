@@ -6,17 +6,89 @@ import (
 	"github.com/weill-labs/amux/internal/server"
 )
 
-func layoutCLICommands() map[string]commandHandler {
+// argForwarding says which CLI arguments a pass-through command sends to the
+// server.
+type argForwarding int
+
+const (
+	forwardAllArgs argForwarding = iota
+	forwardNoArgs
+	forwardFirstArg
+)
+
+// sessionCommandSpec describes a CLI command that only checks its argument
+// count before sending a server command of the same name.
+type sessionCommandSpec struct {
+	// usage is printed for --help, and to stderr with exit 1 when the command
+	// gets fewer than minArgs arguments.
+	usage   string
+	minArgs int
+	forward argForwarding
+}
+
+func sessionCommandSpecs() map[string]sessionCommandSpec {
+	return map[string]sessionCommandSpec{
+		"list":          {usage: listUsage},
+		"status":        {usage: statusUsage, forward: forwardNoArgs},
+		"list-clients":  {usage: listClientsUsage, forward: forwardNoArgs},
+		"copy-mode":     {usage: copyModeUsage},
+		"cursor":        {usage: cursorUsage, minArgs: 1},
+		"zoom":          {usage: zoomUsage},
+		"undo":          {usage: undoUsage, forward: forwardNoArgs},
+		"rotate":        {usage: rotateUsage},
+		"resize-pane":   {usage: resizePaneUsage, minArgs: 2},
+		"reset":         {usage: resetUsage, minArgs: 1, forward: forwardFirstArg},
+		"respawn":       {usage: respawnUsage, minArgs: 1, forward: forwardFirstArg},
+		"focus":         {usage: focusUsage, minArgs: 1, forward: forwardFirstArg},
+		"rename":        {usage: renameUsage, minArgs: 2},
+		"broadcast":     {usage: broadcastUsage, minArgs: 1},
+		"wait":          {usage: waitUsage, minArgs: 1},
+		"new-window":    {usage: newWindowUsage},
+		"close-window":  {usage: closeWindowUsage, forward: forwardNoArgs},
+		"list-windows":  {usage: listWindowsUsage, forward: forwardNoArgs},
+		"select-window": {usage: selectWindowUsage, minArgs: 1, forward: forwardFirstArg},
+		"next-window":   {usage: nextWindowUsage, forward: forwardNoArgs},
+		"prev-window":   {usage: prevWindowUsage, forward: forwardNoArgs},
+		"last-window":   {usage: lastWindowUsage, forward: forwardNoArgs},
+		"rename-window": {usage: renameWindowUsage, minArgs: 1, forward: forwardFirstArg},
+		"resize-window": {usage: resizeWindowUsage, minArgs: 2},
+	}
+}
+
+func (spec sessionCommandSpec) handler(name string) commandHandler {
+	return func(inv invocation, args []string) int {
+		if len(args) < spec.minArgs {
+			fmt.Fprintln(inv.runtime.Stderr, spec.usage)
+			return 1
+		}
+		return inv.runSessionCommand(name, spec.forwardedArgs(args))
+	}
+}
+
+func (spec sessionCommandSpec) forwardedArgs(args []string) []string {
+	switch spec.forward {
+	case forwardNoArgs:
+		return nil
+	case forwardFirstArg:
+		return []string{args[0]}
+	default:
+		return args
+	}
+}
+
+func specCLICommands() map[string]commandHandler {
+	specs := sessionCommandSpecs()
+	commands := make(map[string]commandHandler, len(specs))
+	for name, spec := range specs {
+		commands[name] = spec.handler(name)
+	}
+	return commands
+}
+
+// parsedCLICommands are the commands that rewrite or validate their arguments
+// before sending a server command.
+func parsedCLICommands() map[string]commandHandler {
 	return map[string]commandHandler{
-		"list": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("list", args)
-		},
-		"status": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("status", nil)
-		},
-		"list-clients": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("list-clients", nil)
-		},
 		"log": func(inv invocation, args []string) int {
 			cmdName, cmdArgs, err := ParseLogArgs(args)
 			if err != nil {
@@ -31,22 +103,6 @@ func layoutCLICommands() map[string]commandHandler {
 				return 0
 			}
 			return inv.runSessionCommand("capture", args)
-		},
-		"copy-mode": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("copy-mode", args)
-		},
-		"cursor": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux cursor <layout|clipboard|ui> [--client <id>]")
-				return 1
-			}
-			return inv.runSessionCommand("cursor", args)
-		},
-		"zoom": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("zoom", args)
-		},
-		"undo": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("undo", nil)
 		},
 		"swap": func(inv invocation, args []string) int {
 			cmdName, cmdArgs, err := ParseSwapArgs(args)
@@ -64,52 +120,14 @@ func layoutCLICommands() map[string]commandHandler {
 			}
 			return inv.runSessionCommand(cmdName, cmdArgs)
 		},
-		"rotate": func(inv invocation, args []string) int {
-			return inv.runSessionCommand("rotate", args)
-		},
-		"resize-pane": func(inv invocation, args []string) int {
-			if len(args) < 2 {
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux resize-pane <pane> <direction> [delta]")
-				return 1
-			}
-			return inv.runSessionCommand("resize-pane", args)
-		},
 		"equalize": func(inv invocation, args []string) int {
 			equalizeArgs, err := ParseEqualizeArgs(args)
 			if err != nil {
 				fmt.Fprintf(inv.runtime.Stderr, "amux equalize: %v\n", err)
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux equalize [--vertical|--all]")
+				fmt.Fprintln(inv.runtime.Stderr, equalizeUsage)
 				return 1
 			}
 			return inv.runSessionCommand("equalize", equalizeArgs)
-		},
-		"reset": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux reset <pane>")
-				return 1
-			}
-			return inv.runSessionCommand("reset", []string{args[0]})
-		},
-		"respawn": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, respawnUsage)
-				return 1
-			}
-			return inv.runSessionCommand("respawn", []string{args[0]})
-		},
-		"focus": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux focus <pane>")
-				return 1
-			}
-			return inv.runSessionCommand("focus", []string{args[0]})
-		},
-		"rename": func(inv invocation, args []string) int {
-			if len(args) < 2 {
-				fmt.Fprintln(inv.runtime.Stderr, renameUsage)
-				return 1
-			}
-			return inv.runSessionCommand("rename", args)
 		},
 		"kill": func(inv invocation, args []string) int {
 			if err := server.ValidateKillCommandArgs(args); err != nil {
@@ -123,13 +141,6 @@ func layoutCLICommands() map[string]commandHandler {
 				return exitCode
 			}
 			return inv.runSessionCommand("send-keys", args)
-		},
-		"broadcast": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, "usage: amux broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>...")
-				return 1
-			}
-			return inv.runSessionCommand("broadcast", args)
 		},
 		"spawn": func(inv invocation, args []string) int {
 			cmdName, cmdArgs, err := ParseSpawnCommandArgs(args)
@@ -153,13 +164,6 @@ func layoutCLICommands() map[string]commandHandler {
 				return 1
 			}
 			return inv.runSessionCommand("meta", args)
-		},
-		"wait": func(inv invocation, args []string) int {
-			if len(args) < 1 {
-				fmt.Fprintln(inv.runtime.Stderr, waitUsage)
-				return 1
-			}
-			return inv.runSessionCommand("wait", args)
 		},
 	}
 }

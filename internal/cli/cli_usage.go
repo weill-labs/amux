@@ -4,84 +4,71 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/weill-labs/amux/internal/usage"
 )
 
 const (
-	sendKeysUsage     = "usage: amux send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
+	sendKeysUsage     = usage.CLI + usage.SendKeys
 	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors]"
 	logUsage          = "usage: amux log <clients|panes>"
 	debugUsage        = "usage: amux debug <goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
 	leadUsage         = "usage: amux lead [pane] | amux lead --clear"
-	metaUsage         = "usage: amux meta <set|get|rm> ..."
+	metaUsage         = usage.CLI + usage.Meta
 	moveUsage         = "usage: amux move <pane> up|down | amux move <pane> (--before <target>|--after <target>|--to-column <target>)"
 	spawnUsage        = "usage: amux spawn [--auto] [--at <pane>] [--window <name|index>] [--vertical|--horizontal] [--root] [--focus] [--name NAME] [--task TASK] [--color COLOR]"
 	swapUsage         = "usage: amux swap <pane1> <pane2> [--tree] | amux swap forward | amux swap backward"
-	cursorUsage       = "usage: amux cursor <layout|clipboard|ui> [--client <id>]"
+	cursorUsage       = usage.CLI + usage.Cursor
 	focusUsage        = "usage: amux focus <pane>"
 	listClientsUsage  = "usage: amux list-clients"
-	listUsage         = "usage: amux list [--no-cwd] [--json]"
+	listUsage         = usage.CLI + usage.List
 	listWindowsUsage  = "usage: amux list-windows"
-	renameUsage       = "usage: amux rename <pane> <new-name>"
-	renameWindowUsage = "usage: amux rename-window <name>"
-	resetUsage        = "usage: amux reset <pane>"
+	renameUsage       = usage.CLI + usage.Rename
+	renameWindowUsage = usage.CLI + usage.RenameWindow
+	resetUsage        = usage.CLI + usage.Reset
 	respawnUsage      = "usage: amux respawn <pane>"
-	resizeWindowUsage = "usage: amux resize-window <cols> <rows>"
+	resizeWindowUsage = usage.CLI + usage.ResizeWindow
 	rotateUsage       = "usage: amux rotate [--reverse]"
-	selectWindowUsage = "usage: amux select-window <index|name>"
+	selectWindowUsage = usage.CLI + usage.SelectWindow
 	statusUsage       = "usage: amux status"
 	undoUsage         = "usage: amux undo"
-	waitUsage         = "usage: amux wait <idle|busy|exited|ready|content|layout|clipboard|checkpoint|ui> ..."
+	waitUsage         = usage.CLI + usage.Wait
 	newWindowUsage    = "usage: amux new-window [--name NAME]"
 	closeWindowUsage  = "usage: amux close-window"
 	nextWindowUsage   = "usage: amux next-window"
 	prevWindowUsage   = "usage: amux prev-window"
 	lastWindowUsage   = "usage: amux last-window"
 	zoomUsage         = "usage: amux zoom [pane]"
+	copyModeUsage     = usage.CLI + usage.CopyMode
+	broadcastUsage    = usage.CLI + usage.Broadcast
+	resizePaneUsage   = usage.CLI + usage.ResizePane
+	equalizeUsage     = "usage: amux equalize [--vertical|--all]"
+	metaSetUsage      = usage.CLI + usage.MetaSet
+	metaGetUsage      = usage.CLI + usage.MetaGet
+	metaRmUsage       = usage.CLI + usage.MetaRm
 )
 
+// commandUsageByName holds --help text for commands outside the
+// sessionCommandSpecs table, which carries its own usage.
 var commandUsageByName = map[string]string{
 	"_layout-json":     "usage: amux _layout-json",
 	"_server":          "usage: amux _server [session]",
-	"broadcast":        "usage: amux broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>...",
 	"capture":          captureUsage,
-	"copy-mode":        "usage: amux copy-mode [pane] [--wait ui=copy-mode-shown] [--timeout <duration>]",
-	"cursor":           cursorUsage,
 	"debug":            debugUsage,
 	"doctor":           doctorUsage,
-	"equalize":         "usage: amux equalize [--vertical|--all]",
+	"equalize":         equalizeUsage,
 	"events":           "usage: amux events [--filter type1,type2] [--pane <ref>] [--client <id>] [--no-reconnect]",
-	"focus":            focusUsage,
 	"install-terminfo": "usage: amux install-terminfo",
 	"kill":             "usage: amux kill [--cleanup] [--timeout <duration>] [pane]",
 	"lead":             leadUsage,
-	"list":             listUsage,
-	"list-clients":     listClientsUsage,
-	"list-windows":     listWindowsUsage,
 	"log":              logUsage,
 	"meta":             metaUsage,
 	"move":             moveUsage,
 	"new":              "usage: amux new [name]",
-	"new-window":       newWindowUsage,
-	"close-window":     closeWindowUsage,
-	"next-window":      nextWindowUsage,
-	"prev-window":      prevWindowUsage,
-	"last-window":      lastWindowUsage,
-	"rename":           renameUsage,
-	"rename-window":    renameWindowUsage,
-	"reset":            resetUsage,
-	"respawn":          respawnUsage,
-	"resize-pane":      "usage: amux resize-pane <pane> <direction> [delta]",
-	"resize-window":    resizeWindowUsage,
-	"rotate":           rotateUsage,
-	"select-window":    selectWindowUsage,
 	"send-keys":        sendKeysUsage,
 	"spawn":            spawnUsage,
-	"status":           statusUsage,
-	"undo":             undoUsage,
 	"swap":             swapUsage,
 	"version":          "usage: amux version [--hash|--json]",
-	"wait":             waitUsage,
-	"zoom":             zoomUsage,
 }
 
 func hasHelpFlag(args []string) bool {
@@ -104,11 +91,11 @@ func MaybePrintCommandHelp(stdout io.Writer, args []string) bool {
 	if !isHelpFlag(args[1]) {
 		return false
 	}
-	usage, ok := commandUsageByName[args[0]]
+	text, ok := commandUsage(args[0])
 	if !ok {
 		return false
 	}
-	fmt.Fprintln(stdout, usage)
+	fmt.Fprintln(stdout, text)
 	return true
 }
 
@@ -316,4 +303,13 @@ Inside an amux session:
   Ctrl-a Ctrl-a                      Send literal Ctrl-a
 
 See https://github.com/weill-labs/amux for config format.`)
+}
+
+// commandUsage returns the --help text for a CLI command.
+func commandUsage(name string) (string, bool) {
+	if spec, ok := sessionCommandSpecs()[name]; ok {
+		return spec.usage, true
+	}
+	text, ok := commandUsageByName[name]
+	return text, ok
 }

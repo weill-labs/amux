@@ -106,15 +106,15 @@ func ValidateMetaArgs(args []string) error {
 	switch args[0] {
 	case "set":
 		if len(args) < 3 {
-			return fmt.Errorf("usage: amux meta set <pane> key=value [key=value...]")
+			return errors.New(metaSetUsage)
 		}
 	case "get":
 		if len(args) < 2 || len(args) > 3 {
-			return fmt.Errorf("usage: amux meta get <pane> [key]")
+			return errors.New(metaGetUsage)
 		}
 	case "rm":
 		if len(args) < 3 {
-			return fmt.Errorf("usage: amux meta rm <pane> key [key...]")
+			return errors.New(metaRmUsage)
 		}
 	default:
 		return errors.New(metaUsage)

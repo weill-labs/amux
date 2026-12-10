@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weill-labs/amux/internal/usage"
+
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -23,8 +25,8 @@ import (
 const tokenKeyGap = 150 * time.Millisecond
 
 const (
-	broadcastUsage              = "usage: broadcast (--panes <pane,pane,...> | --window <index|name> | --match <glob>) [--hex] <keys>..."
-	sendKeysUsage               = "usage: send-keys (<pane>|--window <index|name>) [--via pty|client] [--client <id>] [--wait ready|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>..."
+	broadcastUsage              = usage.Server + usage.Broadcast
+	sendKeysUsage               = usage.Server + usage.SendKeys
 	defaultCommandUIWaitTimeout = 5 * time.Second
 )
 

@@ -569,3 +569,29 @@ func TestSetLeadPassesOptionalPaneRef(t *testing.T) {
 		t.Fatalf("result output = %q, want %q", got.Output, "lead\n")
 	}
 }
+
+func TestLayoutCommandsReportUsageForMissingArgs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		run  func() commandpkg.Result
+		want string
+	}{
+		{name: "reset", run: func() commandpkg.Result { return Reset(&fakeLayoutContext{}, 1, nil) }, want: "usage: reset <pane>"},
+		{name: "select-window", run: func() commandpkg.Result { return SelectWindow(&fakeLayoutContext{}, nil) }, want: "usage: select-window <index|name>"},
+		{name: "rename-window", run: func() commandpkg.Result { return RenameWindow(&fakeLayoutContext{}, nil) }, want: "usage: rename-window <name>"},
+		{name: "resize-pane", run: func() commandpkg.Result { return ResizePane(&fakeLayoutContext{}, 1, []string{"pane-1"}) }, want: "usage: resize-pane <pane> <direction> [delta]"},
+		{name: "resize-window", run: func() commandpkg.Result { return ResizeWindow(&fakeLayoutContext{}, []string{"80"}) }, want: "usage: resize-window <cols> <rows>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tt.run()
+			if got.Err == nil || got.Err.Error() != tt.want {
+				t.Fatalf("error = %v, want %q", got.Err, tt.want)
+			}
+		})
+	}
+}

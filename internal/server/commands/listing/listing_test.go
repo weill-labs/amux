@@ -223,3 +223,12 @@ func (f fakeListContext) QueryConnectionLog() ([]ConnectionLogEntry, error) {
 func (f fakeListContext) QueryPaneLog() ([]PaneLogEntry, error) {
 	return nil, nil
 }
+
+func TestParseListArgsRejectsUnknownFlag(t *testing.T) {
+	t.Parallel()
+
+	_, err := ParseListArgs([]string{"--bogus"})
+	if err == nil || err.Error() != "usage: list [--no-cwd] [--json]" {
+		t.Fatalf("ParseListArgs(--bogus) error = %v, want list usage", err)
+	}
+}
