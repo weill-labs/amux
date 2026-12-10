@@ -300,18 +300,6 @@ func (ctx *MutationContext) prunePaneEventSubs(paneName string) {
 	})
 }
 
-func (ctx *MutationContext) ensureInitialWindowLocked(srv *Server, cols, rows int, preferred *clientConn) (ensureInitialWindowResult, error) {
-	return mutationContextCall(ctx, func(sess *Session) (ensureInitialWindowResult, error) {
-		return sess.ensureInitialWindowLocked(srv, cols, rows, preferred)
-	})
-}
-
-func (ctx *MutationContext) insertPreparedPaneIntoActiveWindow(pane *mux.Pane, dir mux.SplitDir, rootLevel, keepFocus bool) error {
-	return mutationContextDo(ctx, func(sess *Session) error {
-		return sess.insertPreparedPaneIntoActiveWindow(pane, dir, rootLevel, keepFocus)
-	})
-}
-
 func (ctx *MutationContext) removePane(id uint32) {
 	_ = mutationContextDo(ctx, func(sess *Session) error {
 		sess.removePane(id)
@@ -324,34 +312,6 @@ func (ctx *MutationContext) nextWindowID() uint32 {
 		return sess.windowCounter.Add(1), nil
 	})
 	return id
-}
-
-func (ctx *MutationContext) finalizePaneRemoval(paneID uint32) paneRemovalResult {
-	result, _ := mutationContextCall(ctx, func(sess *Session) (paneRemovalResult, error) {
-		return sess.finalizePaneRemoval(paneID), nil
-	})
-	return result
-}
-
-func (ctx *MutationContext) notifyLayoutWaiters(gen uint64) {
-	_ = mutationContextDo(ctx, func(sess *Session) error {
-		sess.notifyLayoutWaiters(gen)
-		return nil
-	})
-}
-
-func (ctx *MutationContext) notifyPaneOutputSubs(paneID uint32) {
-	_ = mutationContextDo(ctx, func(sess *Session) error {
-		sess.notifyPaneOutputSubs(paneID)
-		return nil
-	})
-}
-
-func (ctx *MutationContext) ensureClientManager() *clientManager {
-	manager, _ := mutationContextCall(ctx, func(sess *Session) (*clientManager, error) {
-		return sess.ensureClientManager(), nil
-	})
-	return manager
 }
 
 type paneHistoryUpdate struct {
@@ -607,10 +567,6 @@ func closeStopSignal(ch chan struct{}) {
 
 func (s *Session) enqueueEvent(ctx context.Context, ev sessionAction) bool {
 	return eventloop.Enqueue(ctx, s.sessionEvents, s.sessionEventStop, sessionEventCommand{sessionAction: ev})
-}
-
-func (s *Session) enqueueCommandMutation(fn func(*MutationContext) commandMutationResult) commandMutationResult {
-	return s.enqueueCommandMutationContext(s.context(), fn)
 }
 
 func (s *Session) enqueueCommandMutationContext(ctx context.Context, fn func(*MutationContext) commandMutationResult) commandMutationResult {

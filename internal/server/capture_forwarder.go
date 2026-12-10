@@ -98,24 +98,3 @@ func sendCaptureRequest(req *captureRequest, send func(*captureRequest)) {
 	}
 	send(req)
 }
-
-type captureForwarderState struct {
-	currentID  uint64
-	queuedIDs  []uint64
-	hasCurrent bool
-	queueLen   int
-}
-
-func (f *captureForwarder) snapshot() captureForwarderState {
-	state := captureForwarderState{hasCurrent: f.current != nil, queueLen: len(f.queue)}
-	if f.current != nil {
-		state.currentID = f.current.id
-	}
-	if len(f.queue) > 0 {
-		state.queuedIDs = make([]uint64, 0, len(f.queue))
-		for _, req := range f.queue {
-			state.queuedIDs = append(state.queuedIDs, req.id)
-		}
-	}
-	return state
-}

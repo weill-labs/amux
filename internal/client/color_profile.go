@@ -45,13 +45,6 @@ func (cr *ClientRenderer) SetColorProfile(profile termenv.Profile) {
 	cr.renderer.SetColorProfile(profile)
 }
 
-func (cr *ClientRenderer) ColorProfile() termenv.Profile {
-	if cr == nil || cr.renderer == nil {
-		return termenv.TrueColor
-	}
-	return cr.renderer.ColorProfile()
-}
-
 func (r *Renderer) SetColorProfile(profile termenv.Profile) {
 	r.withActor(func(st *rendererActorState) {
 		st.compositor.SetColorProfile(profile)
@@ -60,8 +53,4 @@ func (r *Renderer) SetColorProfile(profile termenv.Profile) {
 		st.snapshot = &next
 		r.publishSnapshot(&next)
 	})
-}
-
-func (r *Renderer) ColorProfile() termenv.Profile {
-	return r.loadSnapshot().colorProfile
 }

@@ -149,25 +149,6 @@ func (r *inputRouter) paneQueueLocked(sess *Session, pane *mux.Pane) *paneInputQ
 	return queue
 }
 
-func (r *inputRouter) activeInputPaneForWrite(sess *Session, cc *clientConn) *mux.Pane {
-	pane := r.targetPane()
-	if pane == nil {
-		return nil
-	}
-	sizeClient := sess.currentSizeClient()
-	if sizeClient == nil || sizeClient == cc {
-		return pane
-	}
-
-	pane, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*mux.Pane, error) {
-		return sess.ensureInputRouter().activeInputPaneForWriteOnActor(sess, cc), nil
-	})
-	if err != nil {
-		return nil
-	}
-	return pane
-}
-
 func (r *inputRouter) activeInputPaneForWriteOnActor(sess *Session, cc *clientConn) *mux.Pane {
 	pane := r.targetPane()
 	if pane == nil {
@@ -180,10 +161,6 @@ func (r *inputRouter) activeInputPaneForWriteOnActor(sess *Session, cc *clientCo
 		}
 	}
 	return r.targetPane()
-}
-
-func (s *Session) activeInputPaneForWrite(cc *clientConn) *mux.Pane {
-	return s.ensureInputRouter().activeInputPaneForWrite(s, cc)
 }
 
 func (s *Session) enqueuePacedPaneInput(pane *mux.Pane, chunks []encodedKeyChunk) error {

@@ -69,15 +69,6 @@ func cloneRenamePromptState(src *renamePromptState) *renamePromptState {
 	return &dst
 }
 
-// RenamePromptTitle returns the title of the open rename prompt, or "" when
-// none is open.
-func (cr *ClientRenderer) RenamePromptTitle() string {
-	if prompt := cr.loadState().ui.renamePrompt; prompt != nil {
-		return prompt.title
-	}
-	return ""
-}
-
 func (cr *ClientRenderer) RenamePromptActive() bool {
 	return cr.loadState().ui.renamePrompt != nil
 }

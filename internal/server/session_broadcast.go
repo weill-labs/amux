@@ -113,10 +113,6 @@ func (s *Session) notifyLayoutWaiters(gen uint64) {
 	s.ensureWaiters().layoutWaiters.notify(gen, struct{}{})
 }
 
-func (s *Session) notifyClipboardWaiters(gen uint64, payload string) {
-	s.ensureWaiters().clipboardWaiters.notify(gen, payload)
-}
-
 func (s *Session) broadcastLayoutNow() {
 	idleSnap := s.snapshotIdleState()
 	s.assertPaneLayoutConsistency()

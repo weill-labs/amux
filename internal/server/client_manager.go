@@ -90,14 +90,3 @@ func (m *clientManager) ensureConnectionLog() *ConnectionLog {
 func (m *clientManager) nextClientOrdinal() uint32 {
 	return m.clientCounter.Add(1)
 }
-
-func (m *clientManager) clientCount() int {
-	return len(m.clients)
-}
-
-func (m *clientManager) firstClient() *clientConn {
-	if len(m.clients) == 0 {
-		return nil
-	}
-	return m.clients[0]
-}

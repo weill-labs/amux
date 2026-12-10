@@ -49,10 +49,6 @@ func (cr *ClientRenderer) SetCapabilities(caps proto.ClientCapabilities) {
 	cr.renderer.SetCapabilities(caps)
 }
 
-func (cr *ClientRenderer) Capabilities() proto.ClientCapabilities {
-	return cr.renderer.Capabilities()
-}
-
 // HandleLayout processes a layout snapshot from the server. Returns true if the
 // layout structure changed (panes moved/resized/added/removed).
 func (cr *ClientRenderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
@@ -378,11 +374,6 @@ func (cr *ClientRenderer) ActivePaneID() uint32 {
 // ActivePaneName returns the active pane's name, or "" if unknown. Thread-safe.
 func (cr *ClientRenderer) ActivePaneName() string {
 	return cr.renderer.ActivePaneName()
-}
-
-// Layout returns the current layout tree. Thread-safe.
-func (cr *ClientRenderer) Layout() *mux.LayoutCell {
-	return cr.renderer.Layout()
 }
 
 // RenderMsgType is the type tag for internal render messages.

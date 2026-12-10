@@ -10,26 +10,6 @@ import (
 const paneHistoryChunkThreshold = 4 * 1024 * 1024
 const paneHistoryBinaryFrameHeaderSize = 9
 
-func chunkPaneHistoryMessages(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool) ([]*Message, error) {
-	if len(history) == 0 {
-		return nil, nil
-	}
-	if maxChunkSize <= 0 {
-		return nil, fmt.Errorf("invalid pane history chunk size: %d", maxChunkSize)
-	}
-
-	messages := make([]*Message, 0, 1)
-	for start := 0; start < len(history); {
-		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, proto.MaxPaneHistoryCells, binaryPaneHistory)
-		if err != nil {
-			return nil, err
-		}
-		messages = append(messages, newPaneHistoryMessage(paneID, history[start:end]))
-		start = end
-	}
-	return messages, nil
-}
-
 func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool, cache *proto.PaneHistoryPayloadCache, version uint64) ([]*Message, error) {
 	if len(history) == 0 {
 		return nil, nil

@@ -157,15 +157,6 @@ func (c clientWriterFinishBootstrapCommand) handle(state *clientWriterState, con
 	return state.closed
 }
 
-type clientWriterBootstrappingQuery struct {
-	reply chan bool
-}
-
-func (c clientWriterBootstrappingQuery) handle(state *clientWriterState, _ net.Conn, _ *proto.Writer) bool {
-	c.reply <- state.bootstrapping
-	return state.closed
-}
-
 func newClientWriter(conn net.Conn) *clientWriter {
 	if conn == nil {
 		return nil
@@ -347,17 +338,6 @@ func (w *clientWriter) finishBootstrap(minOutputSeq map[uint32]uint64) {
 	waitClientWriterAck(w.done, reply)
 }
 
-func (w *clientWriter) isBootstrapping() bool {
-	if w == nil {
-		return false
-	}
-	reply := make(chan bool, 1)
-	if !w.enqueue(clientWriterBootstrappingQuery{reply: reply}) {
-		return false
-	}
-	return waitClientWriterBool(w.done, reply, false)
-}
-
 func (w *clientWriter) close() {
 	if w == nil {
 		return
@@ -470,25 +450,6 @@ func waitClientWriterAck(done <-chan struct{}, reply <-chan struct{}) {
 		select {
 		case <-reply:
 		default:
-		}
-	}
-}
-
-func waitClientWriterBool(done <-chan struct{}, reply <-chan bool, fallback bool) bool {
-	select {
-	case value := <-reply:
-		return value
-	default:
-	}
-	select {
-	case value := <-reply:
-		return value
-	case <-done:
-		select {
-		case value := <-reply:
-			return value
-		default:
-			return fallback
 		}
 	}
 }

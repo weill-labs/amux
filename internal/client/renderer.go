@@ -326,11 +326,6 @@ func (r *Renderer) SetCapabilities(caps proto.ClientCapabilities) {
 	})
 }
 
-// Capabilities returns the negotiated attach capabilities for this client.
-func (r *Renderer) Capabilities() proto.ClientCapabilities {
-	return r.loadSnapshot().capabilities
-}
-
 // ClearPrevGrid forces a full repaint on the next RenderDiff call.
 func (r *Renderer) ClearPrevGrid() {
 	r.withActor(func(st *rendererActorState) {
@@ -640,11 +635,6 @@ func (r *Renderer) ActivePaneName() string {
 		return info.Name
 	}
 	return ""
-}
-
-// Layout returns the current layout tree. Thread-safe.
-func (r *Renderer) Layout() *mux.LayoutCell {
-	return r.loadSnapshot().layout
 }
 
 // VisibleLayout returns the layout tree currently visible to the user.

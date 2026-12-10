@@ -13,7 +13,6 @@ import (
 
 	charmlog "github.com/charmbracelet/log"
 	"github.com/weill-labs/amux/internal/auditlog"
-	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/termprofile"
 )
@@ -235,10 +234,6 @@ func cloneMessage(msg *Message) *Message {
 	cp.History = append([]string(nil), msg.History...)
 	cp.StyledHistory = proto.CloneStyledLines(msg.StyledHistory)
 	return &cp
-}
-
-func (cc *clientConn) activeInputPaneForWrite(sess *Session) *mux.Pane {
-	return sess.activeInputPaneForWrite(cc)
 }
 
 // readLoop reads messages from the client and dispatches them to the session.

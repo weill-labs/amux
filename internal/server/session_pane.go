@@ -431,27 +431,3 @@ func (s *Session) paneLaunchColorProfile(preferred *clientConn) string {
 	}
 	return s.launchColorProfile
 }
-
-// insertPreparedPaneIntoActiveWindow registers a pre-created pane in the
-// session and inserts it into the active window layout.
-func (s *Session) insertPreparedPaneIntoActiveWindow(pane *mux.Pane, dir mux.SplitDir, rootLevel, keepFocus bool) error {
-	w := s.activeWindow()
-	if w == nil {
-		return fmt.Errorf("no window")
-	}
-
-	s.Panes = append(s.Panes, pane)
-	s.logPaneCreate(pane, "remote")
-	opts := mux.SplitOptions{KeepFocus: keepFocus || w.ZoomedPaneID != 0}
-	var err error
-	if rootLevel {
-		_, err = w.SplitRootWithOptions(dir, pane, opts)
-	} else {
-		_, err = w.SplitWithOptions(dir, pane, opts)
-	}
-	if err != nil {
-		s.removePane(pane.ID)
-		return err
-	}
-	return nil
-}
