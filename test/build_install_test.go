@@ -109,6 +109,9 @@ func newInstallTestToolDir(t *testing.T, fakeUID, installTerminfoBin string) str
 set -euo pipefail
 
 if [[ "${1:-}" == "build" ]]; then
+	if [[ -n "${FAKE_GO_BUILD_ARGS_FILE:-}" ]]; then
+		printf '%%s\n' "$@" >"$FAKE_GO_BUILD_ARGS_FILE"
+	fi
 	out=""
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
@@ -304,4 +307,58 @@ func appendGoFlag(current, flag string) string {
 		}
 	}
 	return current + " " + flag
+}
+
+// install.sh must stamp the commit it builds from. Go's VCS stamping only
+// treats a .git directory as a repo root, so in a git worktree nested inside
+// the main checkout (like .claude/worktrees/<name>) it stamps the enclosing
+// checkout's HEAD, and `amux version` reported a stale commit.
+func TestBuildInstallStampsWorktreeCommit(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	repo := filepath.Join(t.TempDir(), "repo")
+	worktree := filepath.Join(repo, ".claude", "worktrees", "wt")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(envWithHome(home), "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "main checkout commit")
+	git(repo, "worktree", "add", "-q", "-b", "wt", worktree)
+	git(worktree, "commit", "-q", "--allow-empty", "-m", "worktree commit")
+	worktreeCommit := git(worktree, "rev-parse", "--short=7", "HEAD")
+	mainCommit := git(repo, "rev-parse", "--short=7", "HEAD")
+	if worktreeCommit == mainCommit {
+		t.Fatalf("worktree and main checkout share commit %s; test setup is wrong", mainCommit)
+	}
+
+	argsFile := filepath.Join(t.TempDir(), "go-build-args")
+	dest := filepath.Join(t.TempDir(), "amux")
+	toolDir := newInstallTestToolDir(t, "999999999", "")
+	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
+	cmd.Dir = worktree
+	cmd.Env = append(prependPath(envWithHome(home), toolDir), "FAKE_GO_BUILD_ARGS_FILE="+argsFile)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build install failed: %v\n%s", err, out)
+	}
+
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read go build args: %v", err)
+	}
+	want := "-X main.BuildCommit=" + worktreeCommit
+	if !strings.Contains(string(args), want) {
+		t.Fatalf("go build args = %q, want them to contain %q", args, want)
+	}
 }

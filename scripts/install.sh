@@ -155,7 +155,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-go build -o "$tmp" .
+# Stamp the commit explicitly. Go's own VCS stamping only treats a .git
+# directory as a repo root, so in a git worktree (whose .git is a file) it
+# walks up and stamps the enclosing checkout's HEAD instead, or nothing.
+build_commit=""
+if [[ "$revision" != unknown ]]; then
+	build_commit="${revision:0:7}"
+fi
+go build -ldflags "-X main.BuildCommit=${build_commit}" -o "$tmp" .
 
 if [[ $(uname -s) == Darwin ]]; then
 	# Strip com.apple.provenance xattr that macOS Sequoia sets on files

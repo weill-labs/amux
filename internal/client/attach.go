@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime/coverage"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -16,7 +15,6 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/muesli/termenv"
-	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mouse"
 	"github.com/weill-labs/amux/internal/proto"
@@ -34,6 +32,9 @@ type runSessionDeps struct {
 	dial              func(network, address string) (net.Conn, error)
 	resolveExecutable func() (string, error)
 	execSelf          func(execPath string, sender *messageSender, restoreTerminal func()) error
+	// clientVersion is this binary's "hash (checkpoint vN)" string, the same
+	// format the server reports, so hot-reload can detect a version mismatch.
+	clientVersion string
 }
 
 type sessionExitState struct {
@@ -189,24 +190,8 @@ func formatDetachNotice(text, fallback string) string {
 	return "detached: " + text
 }
 
-func clientBuildHash() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.revision" && len(setting.Value) >= 7 {
-				return setting.Value[:7]
-			}
-		}
-	}
-	return "dev"
-}
-
-func currentClientVersion() string {
-	return fmt.Sprintf("%s (checkpoint v%d)", clientBuildHash(), checkpoint.ServerCheckpointVersion)
-}
-
-func hotReloadDetachNotice(serverVersion string) string {
+func hotReloadDetachNotice(serverVersion, clientVersion string) string {
 	serverVersion = strings.TrimSpace(serverVersion)
-	clientVersion := currentClientVersion()
 	if serverVersion != "" && serverVersion != clientVersion {
 		return fmt.Sprintf("detached: binary version mismatch (client %s, server %s) — run make install", clientVersion, serverVersion)
 	}
@@ -546,9 +531,12 @@ func terminalExitSequence(caps proto.ClientCapabilities) string {
 }
 
 // RunSession connects to an existing server or starts one, then enters raw
-// terminal mode for interactive use.
-func RunSession(sessionName string, getTermSize func(int) (int, int, error)) error {
-	return runSessionWithDeps(sessionName, getTermSize, defaultRunSessionDeps())
+// terminal mode for interactive use. clientVersion is this binary's version
+// string, compared with the server's on hot-reload.
+func RunSession(sessionName, clientVersion string, getTermSize func(int) (int, int, error)) error {
+	deps := defaultRunSessionDeps()
+	deps.clientVersion = clientVersion
+	return runSessionWithDeps(sessionName, getTermSize, deps)
 }
 
 func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, error), deps runSessionDeps) error {
@@ -778,7 +766,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 				}
 			case proto.MsgTypeServerReload:
 				// Server is reloading — re-exec ourselves to reconnect.
-				exitState.set(hotReloadDetachNotice(msg.Text))
+				exitState.set(hotReloadDetachNotice(msg.Text, deps.clientVersion))
 				select {
 				case triggerReload <- struct{}{}:
 				default:

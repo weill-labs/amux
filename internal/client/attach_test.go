@@ -379,7 +379,7 @@ func TestDisconnectNoticeForReadError(t *testing.T) {
 func TestHotReloadDetachNotice(t *testing.T) {
 	t.Parallel()
 
-	clientVersion := currentClientVersion()
+	const clientVersion = "48fc091 (checkpoint v2)"
 
 	tests := []struct {
 		name          string
@@ -395,7 +395,7 @@ func TestHotReloadDetachNotice(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := hotReloadDetachNotice(tt.serverVersion)
+			got := hotReloadDetachNotice(tt.serverVersion, clientVersion)
 			if !strings.Contains(got, tt.wantContains) {
 				t.Fatalf("hotReloadDetachNotice(%q) = %q, want substring %q", tt.serverVersion, got, tt.wantContains)
 			}

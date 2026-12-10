@@ -205,7 +205,7 @@ func newRunSessionHarness(t *testing.T, sizeFn func(int) (int, int, error)) *run
 
 	go h.acceptLoop()
 	go func() {
-		h.runErr <- RunSession(session, sizeFn)
+		h.runErr <- RunSession(session, "test (checkpoint v0)", sizeFn)
 	}()
 
 	t.Cleanup(func() {
@@ -1728,7 +1728,7 @@ func TestRunSessionReturnsClientPprofSetupError(t *testing.T) {
 		_ = os.Remove(sockPath)
 	}()
 
-	err = RunSession(session, func(int) (int, int, error) {
+	err = RunSession(session, "test (checkpoint v0)", func(int) (int, int, error) {
 		return 80, 24, nil
 	})
 	if err == nil || !strings.Contains(err.Error(), "enabling client pprof debug endpoint failed") {
@@ -1791,7 +1791,7 @@ func assertRunSessionRejectsLegacyKeysConfig(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	err := RunSession("legacy-keys", func(int) (int, int, error) {
+	err := RunSession("legacy-keys", "test (checkpoint v0)", func(int) (int, int, error) {
 		return 80, 24, nil
 	})
 	if err == nil {

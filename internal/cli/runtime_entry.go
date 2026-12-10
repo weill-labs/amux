@@ -70,7 +70,7 @@ func defaultRuntime(buildCommit string) Runtime {
 		Stderr: os.Stderr,
 		Stdin:  os.Stdin,
 		AttachSession: func(sessionName string) error {
-			return client.RunSession(sessionName, term.GetSize)
+			return client.RunSession(sessionName, buildVersion(buildCommit), term.GetSize)
 		},
 		WriteVersionOutput: func(w io.Writer, args []string) error {
 			return writeVersionOutput(buildCommit, w, args)
