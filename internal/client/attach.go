@@ -878,8 +878,6 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 					}
 				case "split":
 					handleSplitBinding(cr, sender, binding, stdout)
-				case "compat-bell":
-					_ = writeOutput("\a")
 				default:
 					// Generic server command
 					sender.Command(binding.Action, binding.Args)

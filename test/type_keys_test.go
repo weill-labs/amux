@@ -147,7 +147,7 @@ func TestTypeKeysShiftMShowsUnboundFeedback(t *testing.T) {
 	}
 }
 
-func TestTypeKeysCompatBellKeyDoesNotChangeLayout(t *testing.T) {
+func TestTypeKeysLowercaseMShowsUnboundFeedbackWithoutLeakingInput(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
@@ -156,10 +156,13 @@ func TestTypeKeysCompatBellKeyDoesNotChangeLayout(t *testing.T) {
 
 	before := h.runCmd("status")
 	if !strings.Contains(before, "panes: 2 total") {
-		t.Fatalf("expected 2 panes before compat-bell key test, got: %s", before)
+		t.Fatalf("expected 2 panes before unbound C-a m test, got: %s", before)
 	}
 
 	h.sendClientKeys("C-a", "m")
+	if !h.waitFor("No binding for C-a m", 3*time.Second) {
+		t.Fatalf("expected unbound C-a m feedback\nScreen:\n%s", h.captureOuter())
+	}
 	h.sendClientKeys("e", "c", "h", "o", " ", "OLDKEY_OK", "Enter")
 
 	if !h.waitFor("OLDKEY_OK", 3*time.Second) {
@@ -168,7 +171,7 @@ func TestTypeKeysCompatBellKeyDoesNotChangeLayout(t *testing.T) {
 
 	after := h.runCmd("status")
 	if !strings.Contains(after, "panes: 2 total") {
-		t.Fatalf("compat-bell key should not change layout, got: %s", after)
+		t.Fatalf("unbound C-a m should not change layout, got: %s", after)
 	}
 
 	screen := h.captureOuter()

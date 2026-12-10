@@ -83,11 +83,6 @@ func TestDefaultKeybindings(t *testing.T) {
 			key:  'X',
 			want: Binding{Action: "close-window"},
 		},
-		{
-			name: "m remains reserved for compat bell",
-			key:  'm',
-			want: Binding{Action: "compat-bell"},
-		},
 	}
 	for _, tt := range tests {
 		tt := tt
