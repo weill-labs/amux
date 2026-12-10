@@ -32,7 +32,7 @@ See [README.md -- How it works](README.md#how-it-works) for the project overview
 
 **Unit tests for layout/rendering logic.** See `layout_test.go`, `window_test.go`, `emulator_test.go`. Use `fakePaneID()` helper to create minimal panes for testing.
 
-**Integration tests for end-to-end behavior.** The harness in `test/server_harness_test.go` drives amux directly over the Unix socket -- no tmux dependency. Tests run in ~6s total.
+**Integration tests for end-to-end behavior.** The harness in `test/server_harness_test.go` drives amux directly over the Unix socket -- no tmux dependency. The suite (about 525 tests) takes about 9 minutes at `-parallel 2` on the shared development machine, so it runs after the push in the main watcher, not in the pre-push hook (see Workflow).
 
 **Inject dependencies, do not add package-level `var` for test seams.** When production code needs a swappable dependency (e.g., clipboard command, time function, exec resolver), pass it as a function parameter or struct field -- never as a mutable package-level `var`. Tests pass stubs directly; production call sites pass the real implementation. This keeps tests parallel and eliminates shared mutable state. See PR #388 for the canonical pattern.
 
@@ -88,7 +88,11 @@ Destructive actions that require user confirmation:
 Commit straight to `main` and push. No issue tracker, no PRs, no CI.
 
 - Each commit is one logical change and carries its test: a bug fix includes a regression test that fails without the fix.
-- The pre-commit hook (goimports, golangci-lint, test invariants) must pass; the pre-push hook runs the diff coverage check.
+- The pre-commit hook (goimports, golangci-lint, test invariants) must pass.
+- The pre-push hook (`scripts/pre-push-checks.sh`, about a minute) runs `go build ./...`, `go vet ./...` and the unit tests (`./internal/...`, `./cmd/...`, with `-race`). Failing unit tests block the push. Diff coverage, measured from unit tests only, is a warning: run `make diff-coverage` for the merged unit + integration number before pushing a change whose new lines only integration tests reach.
+- Push with `scripts/push-main.sh`. It fetches, rebases onto `origin/main` and pushes inside a push lock, so the push is not rejected because main moved while you waited.
+- Integration tests (`./test`) run after the push: the main watcher (`scripts/main-watcher.sh`, run by the coordinator in its own pane) tests each new `origin/main` commit in its own worktree, reruns failures alone to tell breaks from flakes, and bisects a break to the first bad commit. Its status is the watcher pane's task in `amux list`, and its log is `$TMPDIR/amux-main-watcher.log`. **The agent whose commit breaks main fixes or reverts it.**
+- Several agents share one machine. Run every `go test ./test` under the shared lock: `lockf -k "$TMPDIR/amux-itest.lock" go test ./test ...`. Inside a command that already holds the lock, set `AMUX_ITEST_LOCK_HELD=1` so nested runs (such as `make coverage`) do not wait on it forever.
 - For parallel agents, give each its own git worktree under `.claude/worktrees/` and merge the results onto `main`.
 
 ### Test Philosophy
@@ -101,9 +105,9 @@ When a change adds a new test or modifies an existing test, run that targeted te
 
 **CLI subprocess tests must use the shared hermetic helper.** Do not open-code `exec.Command(os.Args[0], ...)` or `exec.Command(amuxBin, ...)`, and do not inherit ambient `AMUX_SESSION` / `TMUX` state in root or `test/` package tests. Route those tests through the shared helper, for example `newHermeticAmuxCommand(t, "-s", session, "list")`, so they always run with an isolated session and scrubbed env.
 
-**Changes to `main.go` CLI dispatch need direct unit coverage on the touched lines.** Keep the hermetic subprocess tests for end-to-end CLI behavior, but when a change touches the dispatch branches in `main.go`, add direct unit coverage (for example in `main_test.go`) for those specific lines too. The pre-push diff coverage check measures the changed `main.go` lines directly and may miss coverage that only arrives through subprocess tests.
+**Changes to `main.go` CLI dispatch need direct unit coverage on the touched lines.** Keep the hermetic subprocess tests for end-to-end CLI behavior, but when a change touches the dispatch branches in `main.go`, add direct unit coverage (for example in `main_test.go`) for those specific lines too. The diff coverage check measures the changed `main.go` lines directly and may miss coverage that only arrives through subprocess tests.
 
-**Cover every branch of a new function before pushing.** The `pre-push` hook runs `scripts/check-diff-coverage.sh` and rejects the push when changed lines fall below the patch target (currently 70%). Write unit tests for the early returns too -- nil guards and error paths, not just the happy path -- so the function's branches are covered up front. To exercise a tty-ioctl error path on macOS, pass a regular file as the fd: it reliably yields `ENOTTY`, whereas a pipe fd does not.
+**Cover every branch of a new function before pushing.** Changed lines should meet the patch target (currently 70%). The pre-push hook reports unit-test diff coverage as a warning; `make diff-coverage` checks the merged unit + integration coverage and fails below the target. Write unit tests for the early returns too -- nil guards and error paths, not just the happy path -- so the function's branches are covered up front. To exercise a tty-ioctl error path on macOS, pass a regular file as the fd: it reliably yields `ENOTTY`, whereas a pipe fd does not.
 
 **Golden files** live in `test/testdata/`. Two types:
 
