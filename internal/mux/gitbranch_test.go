@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestGitBranch(t *testing.T) {
@@ -61,9 +62,16 @@ func TestGitBranch(t *testing.T) {
 		run("git", "add", ".")
 		run("git", "commit", "-m", "init")
 
-		got := GitBranch(dir)
+		// The limit is generous: this checks the branch, and a loaded machine
+		// can take longer than the production 200ms just to start git.
+		got := gitBranchWithin(30*time.Second, dir)
 		if got != "test-branch" {
-			t.Errorf("GitBranch() = %q, want %q", got, "test-branch")
+			t.Errorf("gitBranchWithin() = %q, want %q", got, "test-branch")
+		}
+
+		// A git that outlives the timeout is killed and reports no branch.
+		if got := gitBranchWithin(time.Nanosecond, dir); got != "" {
+			t.Errorf("gitBranchWithin(1ns) = %q, want \"\" after the timeout", got)
 		}
 	})
 }
