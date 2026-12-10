@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/dialutil"
 	"github.com/weill-labs/amux/internal/server"
@@ -73,7 +72,6 @@ type doctorCheckResult struct {
 type doctorDeps struct {
 	now              func() time.Time
 	configPath       func() string
-	hostsPath        func() string
 	loadConfig       func(string) (*config.Config, error)
 	readFile         func(string) ([]byte, error)
 	readDir          func(string) ([]os.DirEntry, error)
@@ -208,11 +206,6 @@ func fillDoctorDeps(deps doctorDeps) doctorDeps {
 	if deps.configPath == nil {
 		deps.configPath = config.DefaultPath
 	}
-	if deps.hostsPath == nil {
-		deps.hostsPath = func() string {
-			return filepath.Join(filepath.Dir(deps.configPath()), "hosts.toml")
-		}
-	}
 	if deps.loadConfig == nil {
 		deps.loadConfig = config.Load
 	}
@@ -264,7 +257,6 @@ func fillDoctorDeps(deps doctorDeps) doctorDeps {
 func doctorCheckDefs() []doctorCheckDef {
 	return []doctorCheckDef{
 		{name: "config", scope: "global", run: doctorCheckConfig},
-		{name: "hosts", scope: "global", run: doctorCheckHosts},
 		{name: "pprof", scope: "global", run: doctorCheckPprof},
 		{name: "fonts", scope: "global", run: doctorCheckFonts},
 		{name: "stale-runtime", scope: "global", run: doctorCheckStaleRuntime},
@@ -384,22 +376,6 @@ func doctorCheckConfig(_ context.Context, state *doctorRunState, _ string) docto
 		return checkOK("config", "global", "", path+" not present; built-in defaults apply")
 	}
 	return checkOK("config", "global", "", path+" parses cleanly")
-}
-
-func doctorCheckHosts(_ context.Context, state *doctorRunState, _ string) doctorCheckResult {
-	path := state.deps.hostsPath()
-	data, err := state.deps.readFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return checkOK("hosts", "global", "", path+" not present")
-		}
-		return checkFail("hosts", "global", "", "hosts.toml could not be read", err.Error())
-	}
-	var decoded map[string]any
-	if _, err := toml.Decode(string(data), &decoded); err != nil {
-		return checkFail("hosts", "global", "", "hosts.toml failed to parse", "TOML parse error at "+path+": "+err.Error())
-	}
-	return checkOK("hosts", "global", "", path+" parses cleanly")
 }
 
 func doctorCheckPprof(_ context.Context, state *doctorRunState, _ string) doctorCheckResult {

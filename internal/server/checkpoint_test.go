@@ -189,7 +189,7 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 		t.Fatalf("PaneStates = %d, want 2", len(cp.PaneStates))
 	}
 
-	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
+	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
 	if err != nil {
 		t.Fatalf("NewServerFromCrashCheckpointWithScrollbackConfigLogger: %v", err)
 	}

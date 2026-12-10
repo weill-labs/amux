@@ -119,7 +119,7 @@ func (s *Session) newLocalPaneBuildRequest(id uint32, meta mux.PaneMeta, cols, r
 		cols:            cols,
 		rows:            rows,
 		sessionName:     s.Name,
-		scrollbackLines: s.scrollbackLinesForHost(meta.Host),
+		scrollbackLines: s.scrollbackLines(),
 		colorProfile:    colorProfile,
 		onOutput:        s.paneOutputCallback(),
 		onExit:          s.paneExitCallback(),
@@ -140,7 +140,7 @@ func (s *Session) preparePendingLocalPane(srv *Server, meta mux.PaneMeta, cols, 
 		colorProfile = s.paneLaunchColorProfile(nil)
 	}
 
-	pane, err := mux.NewPendingPaneWithScrollback(id, meta, cols, rows, s.scrollbackLinesForHost(meta.Host), s.paneOutputCallback(), s.paneExitCallback())
+	pane, err := mux.NewPendingPaneWithScrollback(id, meta, cols, rows, s.scrollbackLines(), s.paneOutputCallback(), s.paneExitCallback())
 	if err != nil {
 		return nil, localPaneBuildRequest{}, err
 	}

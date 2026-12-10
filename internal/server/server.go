@@ -480,7 +480,7 @@ func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConf
 	if logger == nil {
 		logger = auditlog.Discard()
 	}
-	scrollback = NewScrollbackConfig(scrollback.DefaultLines, scrollback.HostLines)
+	scrollback = NewScrollbackConfig(scrollback.DefaultLines)
 	sess := &Session{
 		Name:               name,
 		startedAt:          time.Now(),
@@ -501,11 +501,11 @@ func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConf
 	return sess
 }
 
-func (s *Session) scrollbackLinesForHost(host string) int {
+func (s *Session) scrollbackLines() int {
 	if s == nil {
 		return mux.DefaultScrollbackLines
 	}
-	return s.scrollback.LinesForHost(host)
+	return defaultScrollbackLines(s.scrollback.DefaultLines)
 }
 
 // NewServerWithScrollbackConfigLogger creates a new server with explicit
@@ -564,7 +564,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 
 		meta := ps.Meta
 		meta.Dir = ps.Cwd
-		newPane, newErr := mux.NewPaneWithScrollback(ps.ID, meta, ps.Cols, ps.Rows, sessionName, sess.scrollbackLinesForHost(meta.Host),
+		newPane, newErr := mux.NewPaneWithScrollback(ps.ID, meta, ps.Cols, ps.Rows, sessionName, sess.scrollbackLines(),
 			onOutput, onExit,
 		)
 		if newErr != nil {

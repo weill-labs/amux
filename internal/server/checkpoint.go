@@ -308,7 +308,7 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 		onOutput := sess.paneOutputCallback()
 		onExit := sess.paneExitCallback()
 
-		restoredPane, restoreErr := mux.RestorePaneWithScrollback(pc.ID, pc.Meta, pc.PtmxFd, pc.PID, pc.Cols, pc.Rows, sess.scrollbackLinesForHost(pc.Meta.Host),
+		restoredPane, restoreErr := mux.RestorePaneWithScrollback(pc.ID, pc.Meta, pc.PtmxFd, pc.PID, pc.Cols, pc.Rows, sess.scrollbackLines(),
 			onOutput, onExit,
 		)
 		if restoreErr != nil {

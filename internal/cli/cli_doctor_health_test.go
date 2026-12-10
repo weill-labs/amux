@@ -312,7 +312,6 @@ func newHealthyDoctorDeps(t *testing.T, session string) doctorDeps {
 	return doctorDeps{
 		now:             func() time.Time { return now },
 		configPath:      func() string { return configPath },
-		hostsPath:       func() string { return filepath.Join(dir, "hosts.toml") },
 		loadConfig:      config.Load,
 		readFile:        os.ReadFile,
 		readDir:         os.ReadDir,

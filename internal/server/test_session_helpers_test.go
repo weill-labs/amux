@@ -8,11 +8,11 @@ import (
 )
 
 func newSession(name string) *Session {
-	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
+	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
 }
 
 func NewServer(sessionName string) (*Server, error) {
-	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
+	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
 }
 
 // newFakePane returns a pane with no shell: input goes to the input function
