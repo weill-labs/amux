@@ -179,7 +179,7 @@ func TestPromoteFallbackPprofAliasRemovesDeadSockets(t *testing.T) {
 		t.Fatalf("Close(%q): %v", stalePath, err)
 	}
 
-	promoteFallbackPprofAlias(session, aliasPath, live.sockPath)
+	promoteFallbackPprofAlias(session, aliasPath, live.SockPath)
 	if _, err := os.Stat(stalePath); !os.IsNotExist(err) {
 		t.Fatalf("stale socket should be removed, stat err = %v", err)
 	}
@@ -220,13 +220,13 @@ func TestNewPprofEndpointPrunesDeadSiblingSocketsAndKeepsLiveOnes(t *testing.T) 
 	if _, err := os.Stat(stalePath); !os.IsNotExist(err) {
 		t.Fatalf("stale sibling socket should be pruned, stat err = %v", err)
 	}
-	if _, err := os.Stat(live.sockPath); err != nil {
+	if _, err := os.Stat(live.SockPath); err != nil {
 		t.Fatalf("live sibling socket should be preserved, stat err = %v", err)
 	}
 	if got, err := os.Readlink(aliasPath); err != nil {
 		t.Fatalf("Readlink(%q): %v", aliasPath, err)
-	} else if got != newest.sockPath {
-		t.Fatalf("alias target = %q, want newest socket %q", got, newest.sockPath)
+	} else if got != newest.SockPath {
+		t.Fatalf("alias target = %q, want newest socket %q", got, newest.SockPath)
 	}
 }
 

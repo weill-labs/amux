@@ -17,6 +17,7 @@ import (
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/debugowner"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/pprofsock"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/termprofile"
 )
@@ -384,7 +385,7 @@ type Server struct {
 	sessions    map[string]*Session
 	sockPath    string
 	sessionLock *os.File
-	pprof       *pprofEndpoint
+	pprof       *pprofsock.Endpoint
 	logger      *charmlog.Logger
 
 	// Shutdown is serialized with atomics so concurrent callers all observe
@@ -691,7 +692,7 @@ func (s *Server) Shutdown() {
 // shutdown cleans up the server socket, remote connections, and panes.
 func (s *Server) shutdown() {
 	if s.pprof != nil {
-		s.pprof.close()
+		s.pprof.Close()
 	}
 	if s.listener != nil {
 		s.listener.Close()
