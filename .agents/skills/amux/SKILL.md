@@ -186,60 +186,6 @@ amux meta rm pane-1 issue             # Remove metadata
 amux list                             # Shows metadata in META column
 ```
 
-## Orchestration Scripts
-
-These scripts compose amux primitives for common workflows. They are in the `scripts/` directory alongside this SKILL.md file.
-
-### Spawn a worker
-
-```bash
-scripts/spawn-worker.sh --parent pane-109 --issue LAB-499
-```
-
-Does: split pane, create git worktree, start `codex --yolo`, wait for `idle`, accept the trust dialog when needed, and set issue metadata. Returns the new pane name.
-
-### Delegate a task with verification
-
-```bash
-# Send a task and verify the worker started working
-scripts/delegate-task.sh pane-47 --issue LAB-468 "Fix the black screen bug"
-```
-
-Does: send task via `send-keys`, wait for `idle` to break (output flowing = accepted), report if stuck.
-
-### Batch delegation
-
-```bash
-# Dispatch multiple tasks from a JSON manifest
-scripts/batch-delegate.sh tasks.json
-```
-
-Manifest format:
-```json
-[
-  {"pane": "pane-47", "issue": "LAB-468", "task": "Fix black screen"},
-  {"pane": "pane-51", "issue": "LAB-174", "task": "Fix flaky tests"}
-]
-```
-
-### Worker status dashboard
-
-```bash
-# One-table view of all workers
-scripts/worker-status.sh
-```
-
-Shows: pane name, issue, idle/busy/stuck state, PR number, last output line.
-
-### Recover a stuck worker
-
-```bash
-# Detect and recover a codex worker stuck at a permission prompt
-scripts/recover-worker.sh pane-68
-```
-
-Does: detect stuck state, Escape, `/exit`, `codex --yolo resume`, select session, send `.` to continue.
-
 ## Delegating Tasks to Codex Workers
 
 ### The read-before-write rule
@@ -254,7 +200,6 @@ amux capture --history pane-31 | grep -v '^$' | tail -30
 ### Spawning and delegating
 
 ```bash
-# Manual steps (spawn-worker.sh pending PR #505)
 amux spawn --at pane-109 --horizontal --name worker-499
 # ... set up worktree, start codex --yolo, etc.
 ```
@@ -287,9 +232,6 @@ amux list  # check branches
 for pane in 47 51 54; do
   amux wait idle pane-$pane --settle 2s --timeout 3s 2>&1 | sed "s/^/pane-$pane: /"
 done
-
-# Or use the worker-status script
-scripts/worker-status.sh
 ```
 
 ### Resuming interrupted codex sessions
@@ -317,8 +259,6 @@ amux send-keys pane-31 Enter
 amux wait idle pane-31 --settle 3s --timeout 15s
 amux send-keys pane-31 "." Enter
 ```
-
-Or use the recovery script: `scripts/recover-worker.sh pane-31`
 
 ## Post-Delegation Cleanup
 
