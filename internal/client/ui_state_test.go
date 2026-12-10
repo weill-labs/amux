@@ -43,10 +43,8 @@ func snapshotClientUIState(st clientUIState) clientUIStateSnapshot {
 		chooser = string(st.chooser.mode)
 	}
 	prompt := ""
-	if st.windowRenamePrompt != nil {
-		prompt = st.windowRenamePrompt.title()
-	} else if st.paneRenamePrompt != nil {
-		prompt = st.paneRenamePrompt.title()
+	if st.renamePrompt != nil {
+		prompt = st.renamePrompt.title
 	}
 
 	return clientUIStateSnapshot{
@@ -103,7 +101,7 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			setup: func(st *clientUIState) {
 				st.displayPanes = &displayPanesState{}
 				st.chooser = &chooserState{mode: chooserModeWindow}
-				st.windowRenamePrompt = &windowRenamePromptState{input: bubblesutil.TextInputState{Value: "logs", Cursor: 4}}
+				st.renamePrompt = windowRenamePromptWithInput("logs")
 				st.helpBar = buildHelpBar(config.DefaultKeybindings())
 				st.message = "command failed"
 			},
@@ -289,8 +287,8 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 				st.displayPanes = &displayPanesState{}
 				st.chooser = &chooserState{mode: chooserModeWindow}
 			},
-			action: uiActionShowWindowRenamePrompt{
-				prompt: &windowRenamePromptState{input: bubblesutil.TextInputState{Value: "logs", Cursor: 4}},
+			action: uiActionShowRenamePrompt{
+				prompt: windowRenamePromptWithInput("logs"),
 			},
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
@@ -309,8 +307,8 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 				st.displayPanes = &displayPanesState{}
 				st.chooser = &chooserState{mode: chooserModeWindow}
 			},
-			action: uiActionShowPaneRenamePrompt{
-				prompt: &paneRenamePromptState{paneRef: "pane-1", input: bubblesutil.TextInputState{Value: "agent-1", Cursor: 7}},
+			action: uiActionShowRenamePrompt{
+				prompt: paneRenamePromptWithInput("pane-1", "agent-1"),
 			},
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
@@ -324,12 +322,27 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 			},
 		},
 		{
+			name: "show pane rename prompt replaces open window rename prompt",
+			setup: func(st *clientUIState) {
+				st.renamePrompt = windowRenamePromptWithInput("logs")
+			},
+			action: uiActionShowRenamePrompt{
+				prompt: paneRenamePromptWithInput("pane-1", "agent-1"),
+			},
+			wantState: clientUIStateSnapshot{
+				dirty:           true,
+				prompt:          "rename-pane",
+				copyModePaneIDs: []uint32{},
+				inputIdle:       true,
+			},
+		},
+		{
 			name: "show help bar hides chooser display panes prompt and pane drag",
 			setup: func(st *clientUIState) {
 				st.displayPanes = &displayPanesState{}
 				st.paneDrag = &paneDragOverlayState{sourcePaneID: 7}
 				st.chooser = &chooserState{mode: chooserModeWindow}
-				st.windowRenamePrompt = &windowRenamePromptState{input: bubblesutil.TextInputState{Value: "logs", Cursor: 4}}
+				st.renamePrompt = windowRenamePromptWithInput("logs")
 			},
 			action: uiActionShowHelpBar{
 				bar: buildHelpBar(config.DefaultKeybindings()),
@@ -360,9 +373,9 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 		{
 			name: "hide window rename prompt clears prompt state",
 			setup: func(st *clientUIState) {
-				st.windowRenamePrompt = &windowRenamePromptState{input: bubblesutil.TextInputState{Value: "logs", Cursor: 4}}
+				st.renamePrompt = windowRenamePromptWithInput("logs")
 			},
-			action: uiActionHideWindowRenamePrompt{},
+			action: uiActionHideRenamePrompt{},
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{},
@@ -372,9 +385,9 @@ func TestClientUIStateReduceTransitions(t *testing.T) {
 		{
 			name: "hide pane rename prompt clears prompt state",
 			setup: func(st *clientUIState) {
-				st.paneRenamePrompt = &paneRenamePromptState{paneRef: "pane-1", input: bubblesutil.TextInputState{Value: "agent-1", Cursor: 7}}
+				st.renamePrompt = paneRenamePromptWithInput("pane-1", "agent-1")
 			},
-			action: uiActionHidePaneRenamePrompt{},
+			action: uiActionHideRenamePrompt{},
 			wantState: clientUIStateSnapshot{
 				dirty:           true,
 				copyModePaneIDs: []uint32{},
@@ -611,4 +624,16 @@ func assertUIEvents(t *testing.T, got, want []string) {
 			t.Fatalf("ui events[%d] = %q, want %q", i, got[i], want[i])
 		}
 	}
+}
+
+func windowRenamePromptWithInput(value string) *renamePromptState {
+	prompt := newWindowRenamePrompt()
+	prompt.input = bubblesutil.TextInputState{Value: value, Cursor: len(value)}
+	return prompt
+}
+
+func paneRenamePromptWithInput(paneRef, value string) *renamePromptState {
+	prompt := newPaneRenamePrompt(paneRef)
+	prompt.input = bubblesutil.TextInputState{Value: value, Cursor: len(value)}
+	return prompt
 }

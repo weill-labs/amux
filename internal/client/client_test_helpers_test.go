@@ -32,23 +32,19 @@ func (cr *ClientRenderer) CapturePaneText(paneID uint32, includeANSI bool) strin
 	return cr.renderer.CapturePaneText(paneID, includeANSI)
 }
 
-func (cr *ClientRenderer) editWindowRenamePrompt(backspace int, ch byte) {
+func (cr *ClientRenderer) editRenamePrompt(backspace int, ch byte) {
 	switch {
 	case backspace < 0:
-		cr.applyWindowRenamePromptKey(tea.KeyMsg{Type: tea.KeyBackspace})
+		cr.applyRenamePromptKey(tea.KeyMsg{Type: tea.KeyBackspace})
 	case ch != 0:
-		cr.applyWindowRenamePromptKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(ch)}})
+		cr.applyRenamePromptKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(ch)}})
 	default:
 		return
 	}
 }
 
-func (cr *ClientRenderer) windowRenamePromptOverlay() *render.TextInputOverlay {
-	return cr.windowRenamePromptOverlayFromSnapshot(cr.loadState())
-}
-
-func (cr *ClientRenderer) paneRenamePromptOverlay() *render.TextInputOverlay {
-	return cr.paneRenamePromptOverlayFromSnapshot(cr.loadState())
+func (cr *ClientRenderer) renamePromptOverlay() *render.TextInputOverlay {
+	return cr.renamePromptOverlayFromSnapshot(cr.loadState())
 }
 
 func (cr *ClientRenderer) overlayState() render.OverlayState {

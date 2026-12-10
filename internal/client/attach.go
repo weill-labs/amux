@@ -342,21 +342,11 @@ func showChooserOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg, mode c
 	})
 }
 
-func showWindowRenamePromptOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg) bool {
+// showRenamePromptOnRenderLoop opens a rename prompt with show, such as
+// (*ClientRenderer).ShowWindowRenamePrompt, and renders it.
+func showRenamePromptOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg, show func(*ClientRenderer) bool) bool {
 	return callLocalRenderAction[bool](cr, msgCh, func(cr *ClientRenderer) localRenderResult {
-		if !cr.ShowWindowRenamePrompt() {
-			return localRenderResult{value: false}
-		}
-		return localRenderResult{
-			effects: overlayRenderNowResult().effects,
-			value:   true,
-		}
-	})
-}
-
-func showPaneRenamePromptOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg) bool {
-	return callLocalRenderAction[bool](cr, msgCh, func(cr *ClientRenderer) localRenderResult {
-		if !cr.ShowPaneRenamePrompt() {
+		if !show(cr) {
 			return localRenderResult{value: false}
 		}
 		return localRenderResult{
@@ -382,26 +372,14 @@ func handleChooserInputOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg,
 	})
 }
 
-func handleWindowRenamePromptInputOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg, raw []byte) promptCommand {
+func handleRenamePromptInputOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg, raw []byte) promptCommand {
 	return callLocalRenderAction[promptCommand](cr, msgCh, func(cr *ClientRenderer) localRenderResult {
-		if !cr.WindowRenamePromptActive() {
+		if !cr.RenamePromptActive() {
 			return localRenderResult{value: promptCommand{}}
 		}
 		return localRenderResult{
 			effects: overlayRenderNowResult().effects,
-			value:   cr.HandleWindowRenamePromptInput(raw),
-		}
-	})
-}
-
-func handlePaneRenamePromptInputOnRenderLoop(cr *ClientRenderer, msgCh chan<- *RenderMsg, raw []byte) promptCommand {
-	return callLocalRenderAction[promptCommand](cr, msgCh, func(cr *ClientRenderer) localRenderResult {
-		if !cr.PaneRenamePromptActive() {
-			return localRenderResult{value: promptCommand{}}
-		}
-		return localRenderResult{
-			effects: overlayRenderNowResult().effects,
-			value:   cr.HandlePaneRenamePromptInput(raw),
+			value:   cr.HandleRenamePromptInput(raw),
 		}
 	})
 }
@@ -891,11 +869,11 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 				case "choose-window":
 					showChooser(chooserModeWindow)
 				case "rename-window":
-					if !showWindowRenamePromptOnRenderLoop(cr, msgCh) {
+					if !showRenamePromptOnRenderLoop(cr, msgCh, (*ClientRenderer).ShowWindowRenamePrompt) {
 						_ = writeOutput("\a")
 					}
 				case "rename-pane":
-					if !showPaneRenamePromptOnRenderLoop(cr, msgCh) {
+					if !showRenamePromptOnRenderLoop(cr, msgCh, (*ClientRenderer).ShowPaneRenamePrompt) {
 						_ = writeOutput("\a")
 					}
 				case "split":
@@ -1196,21 +1174,8 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 					return false
 				}
 
-				if cr.WindowRenamePromptActive() {
-					action := handleWindowRenamePromptInputOnRenderLoop(cr, msgCh, normalized)
-					if action.bell {
-						if err := writeOutput("\a"); err != nil {
-							return true
-						}
-					}
-					if action.command != "" {
-						sender.Command(action.command, action.args)
-					}
-					return false
-				}
-
-				if cr.PaneRenamePromptActive() {
-					action := handlePaneRenamePromptInputOnRenderLoop(cr, msgCh, normalized)
+				if cr.RenamePromptActive() {
+					action := handleRenamePromptInputOnRenderLoop(cr, msgCh, normalized)
 					if action.bell {
 						if err := writeOutput("\a"); err != nil {
 							return true

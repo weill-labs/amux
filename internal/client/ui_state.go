@@ -6,19 +6,18 @@ import (
 )
 
 type clientUIState struct {
-	dirty              bool
-	dirtyPanes         map[uint32]struct{}
-	fullRedraw         bool
-	copyModes          map[uint32]*copymode.CopyMode
-	displayPanes       *displayPanesState
-	paneDrag           *paneDragOverlayState
-	windowTabDrag      *windowTabDragOverlayState
-	chooser            *chooserState
-	windowRenamePrompt *windowRenamePromptState
-	paneRenamePrompt   *paneRenamePromptState
-	helpBar            *helpBarState
-	message            string
-	inputIdle          bool
+	dirty         bool
+	dirtyPanes    map[uint32]struct{}
+	fullRedraw    bool
+	copyModes     map[uint32]*copymode.CopyMode
+	displayPanes  *displayPanesState
+	paneDrag      *paneDragOverlayState
+	windowTabDrag *windowTabDragOverlayState
+	chooser       *chooserState
+	renamePrompt  *renamePromptState
+	helpBar       *helpBarState
+	message       string
+	inputIdle     bool
 }
 
 func newClientUIState() clientUIState {
@@ -75,17 +74,11 @@ type uiActionShowWindowTabDrag struct {
 
 type uiActionHideWindowTabDrag struct{}
 
-type uiActionShowWindowRenamePrompt struct {
-	prompt *windowRenamePromptState
+type uiActionShowRenamePrompt struct {
+	prompt *renamePromptState
 }
 
-type uiActionHideWindowRenamePrompt struct{}
-
-type uiActionShowPaneRenamePrompt struct {
-	prompt *paneRenamePromptState
-}
-
-type uiActionHidePaneRenamePrompt struct{}
+type uiActionHideRenamePrompt struct{}
 
 type uiActionShowHelpBar struct {
 	bar *helpBarState
@@ -176,22 +169,13 @@ func (st *clientUIState) reduce(action any) clientUIResult {
 		st.windowTabDrag = nil
 		st.dirty = true
 		return clientUIResult{}
-	case uiActionShowWindowRenamePrompt:
-		return st.reduceShowWindowRenamePrompt(action)
-	case uiActionHideWindowRenamePrompt:
-		if st.windowRenamePrompt == nil {
+	case uiActionShowRenamePrompt:
+		return st.reduceShowRenamePrompt(action)
+	case uiActionHideRenamePrompt:
+		if st.renamePrompt == nil {
 			return clientUIResult{}
 		}
-		st.windowRenamePrompt = nil
-		st.dirty = true
-		return clientUIResult{}
-	case uiActionShowPaneRenamePrompt:
-		return st.reduceShowPaneRenamePrompt(action)
-	case uiActionHidePaneRenamePrompt:
-		if st.paneRenamePrompt == nil {
-			return clientUIResult{}
-		}
-		st.paneRenamePrompt = nil
+		st.renamePrompt = nil
 		st.dirty = true
 		return clientUIResult{}
 	case uiActionShowHelpBar:
@@ -244,12 +228,7 @@ func (st *clientUIState) reduceHandleLayout(action uiActionHandleLayout) clientU
 			result.uiEvents = append(result.uiEvents, st.chooser.mode.hiddenEvent())
 			st.chooser = nil
 		}
-		if st.windowRenamePrompt != nil {
-			st.windowRenamePrompt = nil
-		}
-		if st.paneRenamePrompt != nil {
-			st.paneRenamePrompt = nil
-		}
+		st.renamePrompt = nil
 		if st.helpBar != nil {
 			st.helpBar = nil
 		}
@@ -284,12 +263,7 @@ func (st *clientUIState) reduceShowChooser(action uiActionShowChooser) clientUIR
 	if st.paneDrag != nil {
 		st.paneDrag = nil
 	}
-	if st.windowRenamePrompt != nil {
-		st.windowRenamePrompt = nil
-	}
-	if st.paneRenamePrompt != nil {
-		st.paneRenamePrompt = nil
-	}
+	st.renamePrompt = nil
 	if st.helpBar != nil {
 		st.helpBar = nil
 	}
@@ -305,7 +279,8 @@ func (st *clientUIState) reduceShowChooser(action uiActionShowChooser) clientUIR
 	return result
 }
 
-func (st *clientUIState) reduceShowWindowRenamePrompt(action uiActionShowWindowRenamePrompt) clientUIResult {
+// reduceShowRenamePrompt opens a rename prompt, replacing any open one.
+func (st *clientUIState) reduceShowRenamePrompt(action uiActionShowRenamePrompt) clientUIResult {
 	result := clientUIResult{}
 	if st.displayPanes != nil {
 		st.displayPanes = nil
@@ -321,34 +296,7 @@ func (st *clientUIState) reduceShowWindowRenamePrompt(action uiActionShowWindowR
 	if st.helpBar != nil {
 		st.helpBar = nil
 	}
-	if st.paneRenamePrompt != nil {
-		st.paneRenamePrompt = nil
-	}
-	st.windowRenamePrompt = action.prompt
-	st.dirty = true
-	return result
-}
-
-func (st *clientUIState) reduceShowPaneRenamePrompt(action uiActionShowPaneRenamePrompt) clientUIResult {
-	result := clientUIResult{}
-	if st.displayPanes != nil {
-		st.displayPanes = nil
-		result.uiEvents = append(result.uiEvents, proto.UIEventDisplayPanesHidden)
-	}
-	if st.paneDrag != nil {
-		st.paneDrag = nil
-	}
-	if st.chooser != nil {
-		result.uiEvents = append(result.uiEvents, st.chooser.mode.hiddenEvent())
-		st.chooser = nil
-	}
-	if st.windowRenamePrompt != nil {
-		st.windowRenamePrompt = nil
-	}
-	if st.helpBar != nil {
-		st.helpBar = nil
-	}
-	st.paneRenamePrompt = action.prompt
+	st.renamePrompt = action.prompt
 	st.dirty = true
 	return result
 }
@@ -363,12 +311,7 @@ func (st *clientUIState) reduceShowHelpBar(action uiActionShowHelpBar) clientUIR
 		result.uiEvents = append(result.uiEvents, st.chooser.mode.hiddenEvent())
 		st.chooser = nil
 	}
-	if st.windowRenamePrompt != nil {
-		st.windowRenamePrompt = nil
-	}
-	if st.paneRenamePrompt != nil {
-		st.paneRenamePrompt = nil
-	}
+	st.renamePrompt = nil
 	if st.paneDrag != nil {
 		st.paneDrag = nil
 	}
@@ -400,10 +343,8 @@ func (st *clientUIState) captureUI() *proto.CaptureUI {
 		chooser = string(st.chooser.mode)
 	}
 	prompt := ""
-	if st.windowRenamePrompt != nil {
-		prompt = st.windowRenamePrompt.title()
-	} else if st.paneRenamePrompt != nil {
-		prompt = st.paneRenamePrompt.title()
+	if st.renamePrompt != nil {
+		prompt = st.renamePrompt.title
 	}
 	return &proto.CaptureUI{
 		CopyMode:     len(st.copyModes) > 0,

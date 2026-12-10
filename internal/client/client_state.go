@@ -51,8 +51,7 @@ func cloneClientUIState(src clientUIState) clientUIState {
 	dst.displayPanes = cloneDisplayPanesState(src.displayPanes)
 	dst.chooser = cloneChooserState(src.chooser)
 	dst.paneDrag = clonePaneDragOverlayState(src.paneDrag)
-	dst.windowRenamePrompt = cloneWindowRenamePromptState(src.windowRenamePrompt)
-	dst.paneRenamePrompt = clonePaneRenamePromptState(src.paneRenamePrompt)
+	dst.renamePrompt = cloneRenamePromptState(src.renamePrompt)
 	dst.helpBar = cloneHelpBarState(src.helpBar)
 	return dst
 }
@@ -80,22 +79,6 @@ func cloneDisplayPanesState(src *displayPanesState) *displayPanesState {
 		dst.targets[key] = paneID
 	}
 	return dst
-}
-
-func cloneWindowRenamePromptState(src *windowRenamePromptState) *windowRenamePromptState {
-	if src == nil {
-		return nil
-	}
-	dst := *src
-	return &dst
-}
-
-func clonePaneRenamePromptState(src *paneRenamePromptState) *paneRenamePromptState {
-	if src == nil {
-		return nil
-	}
-	dst := *src
-	return &dst
 }
 
 func clonePaneDragOverlayState(src *paneDragOverlayState) *paneDragOverlayState {

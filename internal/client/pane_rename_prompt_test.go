@@ -12,20 +12,20 @@ func TestPaneRenamePromptSubmitAndCancel(t *testing.T) {
 		if !cr.ShowPaneRenamePrompt() {
 			t.Fatal("ShowPaneRenamePrompt should succeed")
 		}
-		cr.HandlePaneRenamePromptInput([]byte("agent-1"))
+		cr.HandleRenamePromptInput([]byte("agent-1"))
 
-		if overlay := cr.paneRenamePromptOverlay(); overlay == nil || overlay.Title != "rename-pane" || overlay.Input != "agent-1" {
+		if overlay := cr.renamePromptOverlay(); overlay == nil || overlay.Title != "rename-pane" || overlay.Input != "agent-1" {
 			t.Fatalf("paneRenamePromptOverlay = %+v, want rename-pane input %q", overlay, "agent-1")
 		}
 
-		got := cr.HandlePaneRenamePromptInput([]byte{'\r'})
+		got := cr.HandleRenamePromptInput([]byte{'\r'})
 		if got.command != "rename" ||
 			len(got.args) != 2 ||
 			got.args[0] != "pane-1" ||
 			got.args[1] != "agent-1" {
 			t.Fatalf("enter action = %+v, want rename pane-1 agent-1", got)
 		}
-		if cr.PaneRenamePromptActive() {
+		if cr.RenamePromptActive() {
 			t.Fatal("PaneRenamePromptActive should be false after submit")
 		}
 	})
@@ -37,13 +37,13 @@ func TestPaneRenamePromptSubmitAndCancel(t *testing.T) {
 		if !cr.ShowPaneRenamePrompt() {
 			t.Fatal("ShowPaneRenamePrompt should succeed")
 		}
-		cr.HandlePaneRenamePromptInput([]byte("agent-1"))
+		cr.HandleRenamePromptInput([]byte("agent-1"))
 
-		got := cr.HandlePaneRenamePromptInput([]byte{0x1b})
+		got := cr.HandleRenamePromptInput([]byte{0x1b})
 		if got.bell || got.command != "" || len(got.args) != 0 {
 			t.Fatalf("escape action = %+v, want cancel", got)
 		}
-		if cr.PaneRenamePromptActive() {
+		if cr.RenamePromptActive() {
 			t.Fatal("PaneRenamePromptActive should be false after escape")
 		}
 	})
@@ -71,14 +71,14 @@ func TestPaneRenamePromptRejectsInvalidNames(t *testing.T) {
 				t.Fatal("ShowPaneRenamePrompt should succeed")
 			}
 			if tt.input != "" {
-				cr.HandlePaneRenamePromptInput([]byte(tt.input))
+				cr.HandleRenamePromptInput([]byte(tt.input))
 			}
 
-			got := cr.HandlePaneRenamePromptInput([]byte{'\r'})
+			got := cr.HandleRenamePromptInput([]byte{'\r'})
 			if !got.bell || got.command != "" || len(got.args) != 0 {
 				t.Fatalf("enter action = %+v, want validation bell", got)
 			}
-			if !cr.PaneRenamePromptActive() {
+			if !cr.RenamePromptActive() {
 				t.Fatal("PaneRenamePromptActive should remain true after invalid submit")
 			}
 		})

@@ -7,12 +7,12 @@ func TestShowWindowRenamePromptOnRenderLoop(t *testing.T) {
 
 	cr := buildTestRenderer(t)
 	msgCh := startTestRenderLoop(t, cr)
-	if !showWindowRenamePromptOnRenderLoop(cr, msgCh) {
+	if !showRenamePromptOnRenderLoop(cr, msgCh, (*ClientRenderer).ShowWindowRenamePrompt) {
 		t.Fatal("showWindowRenamePromptOnRenderLoop should succeed with an active window")
 	}
 
 	cr = NewClientRenderer(80, 24)
-	if showWindowRenamePromptOnRenderLoop(cr, nil) {
+	if showRenamePromptOnRenderLoop(cr, nil, (*ClientRenderer).ShowWindowRenamePrompt) {
 		t.Fatal("showWindowRenamePromptOnRenderLoop should fail without a layout")
 	}
 }
