@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -217,12 +218,28 @@ func newRunSessionHarness(t *testing.T, sizeFn func(int) (int, int, error)) *run
 		_ = stderrR.Close()
 		_ = listener.Close()
 		h.closeConn()
-		_ = ptmx.Close()
-		_ = tty.Close()
+		releasePTY(ptmx, tty, output.done)
 		_ = os.Remove(sockPath)
 	})
 
 	return h
+}
+
+// releasePTY closes a PTY pair whose ends both have reads in flight: the
+// output collector reads ptmx until collectorDone closes, and RunSession's
+// stdin goroutine reads tty. These are blocking files, so Close cannot
+// interrupt those reads, and the kernel PTY stays allocated until they
+// return. Each read waits on the other end, so without help neither returns.
+// Writing a byte to tty wakes the collector; its next Read sees ptmx closed
+// and releases it, which hangs up tty and ends the stdin read.
+func releasePTY(ptmx, tty *os.File, collectorDone <-chan struct{}) {
+	_ = ptmx.Close()
+	_, _ = tty.Write([]byte{0})
+	select {
+	case <-collectorDone:
+	case <-time.After(5 * time.Second):
+	}
+	_ = tty.Close()
 }
 
 func (h *runSessionHarness) acceptLoop() {
@@ -1809,4 +1826,55 @@ func TestExecSelfMissingBinaryReturnsWithoutDetaching(t *testing.T) {
 		t.Fatal("execSelf() error = nil, want missing binary error")
 	}
 	assertNoMessage(t, serverConn)
+}
+
+// fdIdentity returns the device and inode fd refers to, or ok=false when fd
+// is closed.
+func fdIdentity(fd int) (dev uint64, ino uint64, ok bool) {
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		return 0, 0, false
+	}
+	return uint64(st.Rdev), st.Ino, true
+}
+
+func TestRunSessionHarnessReleasesPTYAfterCleanup(t *testing.T) {
+	// Not parallel: newRunSessionHarness uses t.Setenv.
+	var fds []int
+	t.Run("session", func(t *testing.T) {
+		h := newRunSessionHarness(t, func(int) (int, int, error) { return 80, 24, nil })
+		fds = []int{int(h.ptmx.Fd()), int(h.tty.Fd())}
+		h.waitAttach(t)
+		h.send(t, &proto.Message{Type: proto.MsgTypeLayout, Layout: sessionLayoutSnapshot(h.session)})
+		h.output.waitContains(t, render.AltScreenEnter)
+		h.send(t, &proto.Message{Type: proto.MsgTypeExit})
+		if err := h.waitRunResult(t); err != nil {
+			t.Fatalf("RunSession() = %v, want nil", err)
+		}
+	})
+
+	type identity struct{ dev, ino uint64 }
+	held := map[int]identity{}
+	for _, fd := range fds {
+		if dev, ino, ok := fdIdentity(fd); ok {
+			held[fd] = identity{dev, ino}
+		}
+	}
+	// The stdin goroutine inside RunSession releases tty on its own once
+	// ptmx is gone, so poll rather than wait on a signal.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.After(5 * time.Second)
+	for len(held) > 0 {
+		select {
+		case <-ticker.C:
+		case <-deadline:
+			t.Fatalf("PTY fds %v still open after harness cleanup; the kernel PTY leaks", held)
+		}
+		for fd, want := range held {
+			if dev, ino, ok := fdIdentity(fd); !ok || dev != want.dev || ino != want.ino {
+				delete(held, fd)
+			}
+		}
+	}
 }
