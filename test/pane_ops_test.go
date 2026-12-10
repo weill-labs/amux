@@ -24,7 +24,7 @@ func TestPaneClose(t *testing.T) {
 	h := newServerHarness(t)
 
 	h.splitV()
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		for _, pane := range c.Panes {
 			if pane.Name != "pane-2" {
 				continue
@@ -32,15 +32,15 @@ func TestPaneClose(t *testing.T) {
 			return strings.TrimSpace(strings.Join(pane.Content, "\n")) != ""
 		}
 		return false
-	}, 5*time.Second) {
+	}, 5*time.Second); !ok {
 		t.Fatal("pane-2 did not render a prompt within 5s")
 	}
 
 	// Send "exit" to pane-2 (the active pane after split).
 	h.runCmd("send-keys", "pane-2", "--wait", "ready", "exit", "Enter")
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		return len(c.Panes) == 1
-	}, 5*time.Second) {
+	}, 5*time.Second); !ok {
 		t.Fatal("pane-2 did not close within 5s")
 	}
 

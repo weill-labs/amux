@@ -28,11 +28,11 @@ import (
 //   - Shell output: waitFor(substr, timeout) via outer wait-for (blocking)
 //   - No time.Sleep for synchronization
 type AmuxHarness struct {
+	cmdHarness
 	outer              *ServerHarness
 	inner              string // inner session name
 	innerBin           string
 	innerSocketDir     string
-	tb                 testing.TB
 	session            string // alias for inner, used by extractFrame
 	initialLeadHandled bool
 }
@@ -153,9 +153,9 @@ func newAmuxHarnessHandle(tb testing.TB, outer *ServerHarness, inner, binPath st
 		inner:          inner,
 		innerBin:       binPath,
 		innerSocketDir: newInnerSocketDir(tb),
-		tb:             tb,
 		session:        inner,
 	}
+	h.bind(tb)
 	tb.Cleanup(h.cleanup)
 	return h
 }
@@ -299,67 +299,14 @@ func (h *AmuxHarness) waitFor(substr string, timeout time.Duration) bool {
 	return !strings.Contains(out, "timeout") && !strings.Contains(out, "not found")
 }
 
-// generation returns the inner server's layout generation counter.
-func (h *AmuxHarness) generation() uint64 {
-	h.tb.Helper()
-
-	deadline := time.Now().Add(5 * time.Second)
-	var out string
-	for {
-		out = strings.TrimSpace(h.runCmd("cursor", "layout"))
-		n, err := strconv.ParseUint(out, 10, 64)
-		if err == nil {
-			return n
-		}
-		if !isCommandConnectError(out) || !time.Now().Before(deadline) {
-			h.tb.Fatalf("parsing inner generation: %v (output: %q)", err, out)
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-}
-
 func (h *AmuxHarness) uiGen() uint64 {
 	h.tb.Helper()
-
-	deadline := time.Now().Add(5 * time.Second)
-	var out string
-	for {
-		out = strings.TrimSpace(h.runCmd("cursor", "ui"))
-		n, err := strconv.ParseUint(out, 10, 64)
-		if err == nil {
-			return n
-		}
-		if !isCommandConnectError(out) || !time.Now().Before(deadline) {
-			h.tb.Fatalf("parsing inner ui-gen: %v (output: %q)", err, out)
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-}
-
-// waitLayout blocks until the inner layout generation exceeds afterGen.
-func (h *AmuxHarness) waitLayout(afterGen uint64) {
-	h.tb.Helper()
-	h.waitLayoutTimeout(afterGen, "5s")
-}
-
-// waitLayoutTimeout is like waitLayout but with a custom timeout.
-func (h *AmuxHarness) waitLayoutTimeout(afterGen uint64, timeout string) {
-	h.tb.Helper()
-	out := h.runCmd("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
-	if strings.Contains(out, "timeout") {
-		h.tb.Fatalf("inner wait-layout timed out after generation %d\ncapture:\n%s", afterGen, h.capture())
-	}
+	return h.cursor("ui", "ui-gen")
 }
 
 // waitDuration pauses for tests that intentionally verify real-time expiry.
 func (h *AmuxHarness) waitDuration(d time.Duration) {
 	<-time.After(d)
-}
-
-func (h *AmuxHarness) waitLayoutOrTimeout(afterGen uint64, timeout string) bool {
-	h.tb.Helper()
-	out := h.runCmd("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
-	return !strings.Contains(out, "timeout") && !isCommandConnectError(out)
 }
 
 func (h *AmuxHarness) waitUI(event string, timeout time.Duration) {
@@ -387,25 +334,6 @@ func (h *AmuxHarness) waitUIAfter(event string, afterGen uint64, timeout time.Du
 	if !strings.Contains(out, event) {
 		h.tb.Fatalf("wait-ui %s --after %d output = %q", event, afterGen, out)
 	}
-}
-
-// waitForFunc polls the inner compositor capture until fn returns true or
-// timeout expires. Used for complex predicates that can't be expressed as
-// a simple substring match. Prefer waitLayout for layout changes.
-func (h *AmuxHarness) waitForFunc(fn func(string) bool, timeout time.Duration) bool {
-	h.tb.Helper()
-	_, ok := waitForValueWithLayout(
-		func() (string, bool) {
-			capture := h.capture()
-			return capture, fn(capture)
-		},
-		h.generation,
-		func(afterGen uint64, waitFor time.Duration) bool {
-			return h.waitLayoutOrTimeout(afterGen, waitFor.String())
-		},
-		timeout,
-	)
-	return ok
 }
 
 // waitForOuterFunc polls the outer emulator capture until fn returns true or timeout.
@@ -453,21 +381,6 @@ func (h *AmuxHarness) waitForActive(name string, timeout time.Duration) bool {
 	return false
 }
 
-// waitForCaptureJSON polls JSON capture until fn returns true or timeout.
-// It waits on layout generation bumps between capture checks instead of sleeping.
-func (h *AmuxHarness) waitForCaptureJSON(fn func(proto.CaptureJSON) bool, timeout time.Duration) (proto.CaptureJSON, bool) {
-	h.tb.Helper()
-	return waitForCaptureJSONWithLayout(
-		h.captureJSON,
-		h.generation,
-		func(afterGen uint64, waitFor time.Duration) bool {
-			return h.waitLayoutOrTimeout(afterGen, waitFor.String())
-		},
-		fn,
-		timeout,
-	)
-}
-
 func (h *AmuxHarness) waitForPaneCaptureJSON(pane string, timeout time.Duration) (proto.CapturePane, bool) {
 	h.tb.Helper()
 	return waitForPaneCaptureJSONWithLayout(
@@ -485,13 +398,6 @@ func (h *AmuxHarness) waitForPaneCaptureJSON(pane string, timeout time.Duration)
 // ---------------------------------------------------------------------------
 // Capture — inner compositor and outer rendered content
 // ---------------------------------------------------------------------------
-
-// capture returns the inner server's compositor output (plain text 2D grid).
-// This is deterministic and does not depend on the client rendering pipeline.
-func (h *AmuxHarness) capture() string {
-	h.tb.Helper()
-	return h.runCmd("capture")
-}
 
 // captureAmux is an alias for capture (inner compositor).
 func (h *AmuxHarness) captureAmux() string {
@@ -524,22 +430,16 @@ func (h *AmuxHarness) captureOuterANSI() string {
 // Layout-aware screen helpers (same API as TmuxHarness for easy migration)
 // ---------------------------------------------------------------------------
 
-// captureAmuxLines returns the inner capture split into rows.
-func (h *AmuxHarness) captureAmuxLines() []string {
+// captureAmuxVerticalBorderCol finds a vertical border in inner capture.
+func (h *AmuxHarness) captureAmuxVerticalBorderCol() int {
 	h.tb.Helper()
-	return strings.Split(h.captureAmux(), "\n")
+	return h.captureVerticalBorderCol()
 }
 
-// captureAmuxContentLines returns inner capture lines excluding the global bar.
-func (h *AmuxHarness) captureAmuxContentLines() []string {
+// captureAmuxHorizontalBorderRow finds a horizontal border in inner capture.
+func (h *AmuxHarness) captureAmuxHorizontalBorderRow() int {
 	h.tb.Helper()
-	var out []string
-	for _, line := range h.captureAmuxLines() {
-		if !isGlobalBar(line) {
-			out = append(out, line)
-		}
-	}
-	return out
+	return h.captureHorizontalBorderRow()
 }
 
 // lines returns inner capture rows, trimming trailing empty lines.
@@ -568,27 +468,6 @@ func (h *AmuxHarness) contentLines() []string {
 func (h *AmuxHarness) verticalBorderCol() int {
 	h.tb.Helper()
 	return findVerticalBorderCol(h.contentLines())
-}
-
-// captureAmuxVerticalBorderCol finds a vertical border in inner capture.
-func (h *AmuxHarness) captureAmuxVerticalBorderCol() int {
-	h.tb.Helper()
-	return findVerticalBorderCol(h.captureAmuxContentLines())
-}
-
-// captureAmuxHorizontalBorderRow finds a horizontal border in inner capture.
-func (h *AmuxHarness) captureAmuxHorizontalBorderRow() int {
-	h.tb.Helper()
-	return findHorizontalBorderRow(h.captureAmuxContentLines())
-}
-
-// assertScreen fails the test if fn returns false for the inner capture.
-func (h *AmuxHarness) assertScreen(msg string, fn func(string) bool) {
-	h.tb.Helper()
-	screen := h.capture()
-	if !fn(screen) {
-		h.tb.Errorf("%s\nScreen:\n%s", msg, screen)
-	}
 }
 
 // captureJSON returns the full-screen JSON capture as a parsed struct.
@@ -674,48 +553,27 @@ func (h *AmuxHarness) waitForReloadedClient(afterGen uint64, timeout time.Durati
 	return h.captureJSON()
 }
 
-// jsonPane finds a pane by name in a CaptureJSON, or fails the test.
-// Also fails if Position is nil (full-screen captures always set it).
-func (h *AmuxHarness) jsonPane(capture proto.CaptureJSON, name string) proto.CapturePane {
-	h.tb.Helper()
-	return jsonPaneFor(h.tb, capture, name)
-}
-
-// assertActive asserts that the named pane is the active pane.
-func (h *AmuxHarness) assertActive(name string) {
-	h.tb.Helper()
-	c := h.captureJSON()
-	p := h.jsonPane(c, name)
-	if !p.Active {
-		h.tb.Errorf("%s should be active, but is not", name)
-	}
-}
-
-// assertInactive asserts that the named pane is not the active pane.
-func (h *AmuxHarness) assertInactive(name string) {
-	h.tb.Helper()
-	c := h.captureJSON()
-	p := h.jsonPane(c, name)
-	if p.Active {
-		h.tb.Errorf("%s should be inactive, but is active", name)
-	}
-}
-
 // activePaneName returns the name of the active pane from JSON capture.
 func (h *AmuxHarness) activePaneName() string {
 	h.tb.Helper()
 	return activePaneNameFor(h.tb, h.captureJSON())
 }
 
-// globalBar returns the global bar line from the inner capture.
-func (h *AmuxHarness) globalBar() string {
-	h.tb.Helper()
-	return globalBarFromLines(h.lines())
-}
-
 // ---------------------------------------------------------------------------
 // CLI commands — executed against the inner server
 // ---------------------------------------------------------------------------
+
+// bind wires the shared cmdHarness helpers to this harness.
+func (h *AmuxHarness) bind(tb testing.TB) {
+	h.cmdHarness = cmdHarness{
+		tb:            tb,
+		label:         "inner ",
+		run:           h.runCmd,
+		captureJSONFn: h.captureJSON,
+		onFail:        func(string) string { return "capture:\n" + h.capture() },
+		split:         h.splitActive,
+	}
+}
 
 // runCmd runs an amux CLI command targeting the inner session.
 func (h *AmuxHarness) runCmd(args ...string) string {
@@ -724,21 +582,27 @@ func (h *AmuxHarness) runCmd(args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), runCmdTimeout)
 	defer cancel()
 	cmdArgs := append([]string{"-s", h.inner}, args...)
-	cmd := exec.CommandContext(ctx, h.innerBin, cmdArgs...)
-	env := upsertEnv(os.Environ(), "HOME", h.outer.home)
-	if h.innerSocketDir != "" {
-		env = upsertEnv(env, proto.SocketDirEnv, h.innerSocketDir)
-	}
-	if h.outer.coverDir != "" {
-		env = upsertEnv(env, "GOCOVERDIR", h.outer.coverDir)
-	}
-	cmd.Env = env
+	cmd := newHermeticAmuxCommandWithBinContext(h.tb, ctx, h.innerBin, cmdArgs...)
+	cmd.Env = h.innerCommandEnv(cmd.Env)
 	out, _ := cmd.CombinedOutput()
 	if ctx.Err() == context.DeadlineExceeded {
 		h.tb.Fatalf("runCmd timed out after %v: amux %s\noutput so far:\n%s",
 			runCmdTimeout, strings.Join(args, " "), string(out))
 	}
 	return string(out)
+}
+
+// innerCommandEnv points a hermetic CLI env at the inner server: its HOME,
+// its socket dir and the outer harness's coverage dir.
+func (h *AmuxHarness) innerCommandEnv(env []string) []string {
+	env = upsertEnv(env, "HOME", h.outer.home)
+	if h.innerSocketDir != "" {
+		env = upsertEnv(env, proto.SocketDirEnv, h.innerSocketDir)
+	}
+	if h.outer.coverDir != "" {
+		env = upsertEnv(env, "GOCOVERDIR", h.outer.coverDir)
+	}
+	return env
 }
 
 // ---------------------------------------------------------------------------
@@ -755,6 +619,21 @@ func (h *AmuxHarness) doSplit(key string) {
 	h.waitLayout(gen)
 }
 
+// splitActive splits the active pane with the split keybinding.
+func (h *AmuxHarness) splitActive(root, vertical bool) {
+	h.tb.Helper()
+	switch {
+	case root && vertical:
+		h.doSplit("|")
+	case root:
+		h.doSplit("_")
+	case vertical:
+		h.doSplit("\\")
+	default:
+		h.doSplit("-")
+	}
+}
+
 func (h *AmuxHarness) unsetLead() {
 	h.tb.Helper()
 	gen := h.generation()
@@ -767,11 +646,6 @@ func (h *AmuxHarness) unsetLead() {
 	}
 	h.initialLeadHandled = true
 }
-
-func (h *AmuxHarness) splitV()     { h.tb.Helper(); h.doSplit("\\") }
-func (h *AmuxHarness) splitH()     { h.tb.Helper(); h.doSplit("-") }
-func (h *AmuxHarness) splitRootV() { h.tb.Helper(); h.doSplit("|") }
-func (h *AmuxHarness) splitRootH() { h.tb.Helper(); h.doSplit("_") }
 
 // ---------------------------------------------------------------------------
 // Mouse helpers — raw SGR sequences via outer send-keys --hex

@@ -552,7 +552,8 @@ func startServerForSession(t *testing.T, session, home string) *ServerHarness {
 		t.Fatalf("recovered server ready signal not received: err=%v, buf=%q\nserver log:\n%s", err, string(buf[:n]), string(logData))
 	}
 
-	h := &ServerHarness{tb: t, session: session, cmd: cmd, home: home, cols: 80, rows: 24, coverDir: coverDir, shutdownPipe: shutdownReadPipe}
+	h := &ServerHarness{session: session, cmd: cmd, home: home, cols: 80, rows: 24, coverDir: coverDir, shutdownPipe: shutdownReadPipe}
+	h.bind(t)
 	h.startProcessWait()
 	t.Cleanup(h.cleanup)
 

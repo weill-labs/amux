@@ -339,9 +339,9 @@ func TestExitAfterDoubleRootVSplit(t *testing.T) {
 	h.splitRootV()
 
 	h.sendKeys("pane-3", "exit", "Enter")
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		return len(c.Panes) == 2
-	}, 10*time.Second) {
+	}, 10*time.Second); !ok {
 		t.Fatalf("timed out waiting for pane exit\ncapture:\n%s", h.capture())
 	}
 

@@ -434,7 +434,7 @@ while True:
 	wantSize := fmt.Sprintf("SIZE %dx%d", pane.Position.Width, wantRows)
 	wantBottom := fmt.Sprintf("BOTTOM %dx%d", pane.Position.Width, wantRows)
 
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		for _, p := range c.Panes {
 			if p.Name != "pane-1" {
 				continue
@@ -445,7 +445,7 @@ while True:
 			return strings.Contains(p.Content[0], wantSize) && p.Content[wantRows-1] == wantBottom
 		}
 		return false
-	}, 5*time.Second) {
+	}, 5*time.Second); !ok {
 		logData, _ := os.ReadFile(logPath)
 		t.Fatalf(
 			"zoomed alt-screen pane did not redraw to expanded size %s / %s\nlog:\n%s\ncapture:\n%s",
@@ -531,7 +531,7 @@ while True:
 	wantSize := fmt.Sprintf("SIZE %dx%d", pane.Position.Width, wantRows)
 	wantBottom := fmt.Sprintf("BOTTOM %dx%d", pane.Position.Width, wantRows)
 
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		for _, p := range c.Panes {
 			if p.Name != "pane-1" {
 				continue
@@ -542,7 +542,7 @@ while True:
 			return strings.Contains(p.Content[0], wantSize) && p.Content[wantRows-1] == wantBottom
 		}
 		return false
-	}, 5*time.Second) {
+	}, 5*time.Second); !ok {
 		logData, _ := os.ReadFile(logPath)
 		t.Fatalf(
 			"zoomed pane did not redraw to expanded width on first resize signal %s / %s\nlog:\n%s\ncapture:\n%s",
@@ -570,7 +570,7 @@ func TestZoomedPaneReattachUsesZoomWidthOnSecondClient(t *testing.T) {
 	const wideLine = "LAB352-01234567890123456789012345678901234567890123456789012345"
 	h.sendKeys("pane-2", "clear; printf '%s\\n' '"+wideLine+"'", "Enter")
 	h.waitIdle("pane-2")
-	if !h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
+	if _, ok := h.waitForCaptureJSON(func(c proto.CaptureJSON) bool {
 		for _, p := range c.Panes {
 			if p.Name != "pane-2" || len(p.Content) == 0 {
 				continue
@@ -578,7 +578,7 @@ func TestZoomedPaneReattachUsesZoomWidthOnSecondClient(t *testing.T) {
 			return p.Content[0] == wideLine
 		}
 		return false
-	}, 5*time.Second) {
+	}, 5*time.Second); !ok {
 		t.Fatalf("first client never settled on zoomed replay content %q\ncapture:\n%s", wideLine, h.capture())
 	}
 

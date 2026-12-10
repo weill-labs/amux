@@ -28,7 +28,7 @@ import (
 // Harness commands are synchronous: after runCmd("split") returns, capture()
 // immediately reflects the split. Zero polling, zero time.Sleep.
 type ServerHarness struct {
-	tb                testing.TB
+	cmdHarness
 	session           string
 	cmd               *exec.Cmd
 	home              string
@@ -272,7 +272,6 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 	}
 
 	h := &ServerHarness{
-		tb:               tb,
 		session:          session,
 		cmd:              cmd,
 		home:             home,
@@ -285,6 +284,7 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 		ownsProcessGroup: true,
 		shutdownPipe:     shutdownReadPipe,
 	}
+	h.bind(tb)
 	h.startProcessWait()
 	tb.Cleanup(h.cleanup)
 
@@ -1115,6 +1115,31 @@ const (
 	diagnosticOutputLimit  = 12 << 10
 )
 
+// bind wires the shared cmdHarness helpers to this harness.
+func (h *ServerHarness) bind(tb testing.TB) {
+	h.cmdHarness = cmdHarness{
+		tb:            tb,
+		run:           h.runCmd,
+		captureJSONFn: h.captureJSON,
+		onFail:        h.diagnosticSnapshot,
+		trackWait:     h.pushWaitState,
+		split:         h.splitActive,
+	}
+}
+
+// splitActive splits the active pane through the split CLI command.
+func (h *ServerHarness) splitActive(root, vertical bool) {
+	h.tb.Helper()
+	var args []string
+	if root {
+		args = append(args, "root")
+	}
+	if vertical {
+		args = append(args, "v")
+	}
+	h.doSplit(args...)
+}
+
 // runCmd executes an amux command targeting this test's session. When the
 // harness still has its attached headless client, the command goes through
 // that persistent control channel; otherwise it falls back to a short-lived
@@ -1202,45 +1227,6 @@ func (h *ServerHarness) waitForSignaledServerExit(timeout time.Duration) bool {
 	return h.waitForProcessExit(timeout)
 }
 
-// capture returns the server-side composited screen (plain text 2D grid).
-func (h *ServerHarness) capture() string {
-	h.tb.Helper()
-	return h.runCmd("capture")
-}
-
-// captureLines returns the capture output split into rows.
-func (h *ServerHarness) captureLines() []string {
-	h.tb.Helper()
-	return strings.Split(h.capture(), "\n")
-}
-
-// captureContentLines returns capture lines excluding the global bar.
-func (h *ServerHarness) captureContentLines() []string {
-	h.tb.Helper()
-	var out []string
-	for _, line := range h.captureLines() {
-		if !isGlobalBar(line) {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
-// captureVerticalBorderCol finds a consistent vertical border column.
-func (h *ServerHarness) captureVerticalBorderCol() int {
-	h.tb.Helper()
-	return findVerticalBorderCol(h.captureContentLines())
-}
-
-// assertScreen fails the test if fn returns false for the current screen.
-func (h *ServerHarness) assertScreen(msg string, fn func(string) bool) {
-	h.tb.Helper()
-	screen := h.capture()
-	if !fn(screen) {
-		h.tb.Errorf("%s\nScreen:\n%s", msg, screen)
-	}
-}
-
 // captureJSON returns the full-screen JSON capture as a parsed struct.
 func (h *ServerHarness) captureJSON() proto.CaptureJSON {
 	h.tb.Helper()
@@ -1250,39 +1236,6 @@ func (h *ServerHarness) captureJSON() proto.CaptureJSON {
 		h.tb.Fatalf("captureJSON: %v\nraw: %s\n%s", err, out, h.diagnosticSnapshot("captureJSON failure"))
 	}
 	return capture
-}
-
-// jsonPane finds a pane by name in a CaptureJSON, or fails the test.
-// Also fails if Position is nil (full-screen captures always set it).
-func (h *ServerHarness) jsonPane(capture proto.CaptureJSON, name string) proto.CapturePane {
-	h.tb.Helper()
-	return jsonPaneFor(h.tb, capture, name)
-}
-
-// assertActive asserts that the named pane is the active pane.
-func (h *ServerHarness) assertActive(name string) {
-	h.tb.Helper()
-	c := h.captureJSON()
-	p := h.jsonPane(c, name)
-	if !p.Active {
-		h.tb.Errorf("%s should be active, but is not", name)
-	}
-}
-
-// assertInactive asserts that the named pane is not the active pane.
-func (h *ServerHarness) assertInactive(name string) {
-	h.tb.Helper()
-	c := h.captureJSON()
-	p := h.jsonPane(c, name)
-	if p.Active {
-		h.tb.Errorf("%s should be inactive, but is active", name)
-	}
-}
-
-// globalBar returns the global bar line from the capture.
-func (h *ServerHarness) globalBar() string {
-	h.tb.Helper()
-	return globalBarFromLines(h.captureLines())
 }
 
 // ---------------------------------------------------------------------------
@@ -1299,24 +1252,14 @@ func (h *ServerHarness) waitFor(pane, substr string) {
 // waitForTimeout is like waitFor but with a custom timeout.
 func (h *ServerHarness) waitForTimeout(pane, substr, timeout string) {
 	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for %s to contain %q (timeout %s)", pane, substr, timeout))
-	defer restore()
-	out := h.runCmd("wait", "content", pane, substr, "--timeout", timeout)
-	if strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
-		h.tb.Fatalf("wait-for %q in %s: %s\n%s", substr, pane, strings.TrimSpace(out), h.diagnosticSnapshot("wait-for failure"))
-	}
+	h.mustWait(fmt.Sprintf("wait-for %q in %s", substr, pane), "content", pane, substr, "--timeout", timeout)
 }
 
 // waitBusy blocks until the named pane has a foreground process running.
 // Uses the server's process-based wait-busy command.
 func (h *ServerHarness) waitBusy(pane string) {
 	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for %s to become busy", pane))
-	defer restore()
-	out := h.runCmd("wait", "busy", pane, "--timeout", "15s")
-	if strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
-		h.tb.Fatalf("wait-busy %s: %s\n%s", pane, strings.TrimSpace(out), h.diagnosticSnapshot("wait-busy failure"))
-	}
+	h.mustWait("wait-busy "+pane, "busy", pane, "--timeout", "15s")
 }
 
 // startLongSleep starts a long-running command in the named pane and waits
@@ -1331,104 +1274,12 @@ func (h *ServerHarness) startLongSleep(pane string) {
 // foreground child process is still running.
 func (h *ServerHarness) waitIdle(pane string) {
 	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for %s to become idle", pane))
-	defer restore()
-	out := h.runCmd("wait", "idle", pane, "--timeout", "20s")
-	if strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
-		h.tb.Fatalf("wait-idle %s: %s\n%s", pane, strings.TrimSpace(out), h.diagnosticSnapshot("wait-idle failure"))
-	}
+	h.mustWait("wait-idle "+pane, "idle", pane, "--timeout", "20s")
 }
 
 func (h *ServerHarness) waitIdleWithSettle(pane, settle, timeout string) {
 	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for %s to become idle (settle %s, timeout %s)", pane, settle, timeout))
-	defer restore()
-	out := h.runCmd("wait", "idle", pane, "--settle", settle, "--timeout", timeout)
-	if strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
-		h.tb.Fatalf("wait-idle %s settle=%s timeout=%s: %s\n%s", pane, settle, timeout, strings.TrimSpace(out), h.diagnosticSnapshot("wait-idle failure"))
-	}
-}
-
-// generation returns the current layout generation counter.
-func (h *ServerHarness) generation() uint64 {
-	h.tb.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	var out string
-	for {
-		out = strings.TrimSpace(h.runCmd("cursor", "layout"))
-		n, err := strconv.ParseUint(out, 10, 64)
-		if err == nil {
-			return n
-		}
-		if !isCommandConnectError(out) || !time.Now().Before(deadline) {
-			h.tb.Fatalf("parsing generation: %v (output: %q)\n%s", err, out, h.diagnosticSnapshot("generation parse failure"))
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-}
-
-// waitLayout blocks until the layout generation exceeds afterGen.
-func (h *ServerHarness) waitLayout(afterGen uint64) {
-	h.tb.Helper()
-	h.waitLayoutTimeout(afterGen, "5s")
-}
-
-// waitLayoutTimeout is like waitLayout but with a custom timeout.
-func (h *ServerHarness) waitLayoutTimeout(afterGen uint64, timeout string) {
-	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for layout generation > %d (timeout %s)", afterGen, timeout))
-	defer restore()
-	out := h.runCmd("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
-	if strings.Contains(out, "timeout") {
-		h.tb.Fatalf("wait-layout timed out after generation %d\n%s", afterGen, h.diagnosticSnapshot("wait-layout failure"))
-	}
-}
-
-// waitLayoutOrTimeout is like waitLayoutTimeout but returns false on timeout
-// instead of failing the test. Used in polling loops where timeout is a valid
-// exit condition rather than a test failure.
-func (h *ServerHarness) waitLayoutOrTimeout(afterGen uint64, timeout string) bool {
-	h.tb.Helper()
-	out := h.runCmd("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
-	return !strings.Contains(out, "timeout") && !isCommandConnectError(out)
-}
-
-// waitForFunc polls the compositor capture until fn returns true or timeout.
-// It waits on layout generation bumps between capture checks, avoiding sleep-based polling.
-func (h *ServerHarness) waitForFunc(fn func(string) bool, timeout time.Duration) bool {
-	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for plain capture predicate (timeout %v)", timeout))
-	defer restore()
-	_, ok := waitForValueWithLayout(
-		func() (string, bool) {
-			capture := h.capture()
-			return capture, fn(capture)
-		},
-		h.generation,
-		func(afterGen uint64, waitFor time.Duration) bool {
-			return h.waitLayoutOrTimeout(afterGen, waitFor.String())
-		},
-		timeout,
-	)
-	return ok
-}
-
-// waitForCaptureJSON polls JSON capture until fn returns true or timeout.
-// It waits on layout generation bumps between capture checks instead of sleeping.
-func (h *ServerHarness) waitForCaptureJSON(fn func(proto.CaptureJSON) bool, timeout time.Duration) bool {
-	h.tb.Helper()
-	restore := h.pushWaitState(fmt.Sprintf("waiting for json capture predicate (timeout %v)", timeout))
-	defer restore()
-	_, ok := waitForCaptureJSONWithLayout(
-		h.captureJSON,
-		h.generation,
-		func(afterGen uint64, waitFor time.Duration) bool {
-			return h.waitLayoutOrTimeout(afterGen, waitFor.String())
-		},
-		fn,
-		timeout,
-	)
-	return ok
+	h.mustWait(fmt.Sprintf("wait-idle %s settle=%s timeout=%s", pane, settle, timeout), "idle", pane, "--settle", settle, "--timeout", timeout)
 }
 
 // waitForPaneContent polls the client-rendered pane capture until substr
@@ -1762,11 +1613,6 @@ func lookupTestEnv(env []string, key string) (string, bool) {
 	}
 	return "", false
 }
-
-func (h *ServerHarness) splitV()     { h.tb.Helper(); h.doSplit("v") }
-func (h *ServerHarness) splitH()     { h.tb.Helper(); h.doSplit() }
-func (h *ServerHarness) splitRootV() { h.tb.Helper(); h.doSplit("root", "v") }
-func (h *ServerHarness) splitRootH() { h.tb.Helper(); h.doSplit("root") }
 
 // ---------------------------------------------------------------------------
 // Pane interaction — via CLI send-keys, no tmux
