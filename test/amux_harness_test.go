@@ -399,12 +399,6 @@ func (h *AmuxHarness) waitForPaneCaptureJSON(pane string, timeout time.Duration)
 // Capture — inner compositor and outer rendered content
 // ---------------------------------------------------------------------------
 
-// captureAmux is an alias for capture (inner compositor).
-func (h *AmuxHarness) captureAmux() string {
-	h.tb.Helper()
-	return h.capture()
-}
-
 // captureOuter returns the outer pane's plain-text output — what the inner
 // client actually wrote to its PTY, as seen by the outer emulator.
 func (h *AmuxHarness) captureOuter() string {
@@ -429,18 +423,6 @@ func (h *AmuxHarness) captureOuterANSI() string {
 // ---------------------------------------------------------------------------
 // Layout-aware screen helpers (same API as TmuxHarness for easy migration)
 // ---------------------------------------------------------------------------
-
-// captureAmuxVerticalBorderCol finds a vertical border in inner capture.
-func (h *AmuxHarness) captureAmuxVerticalBorderCol() int {
-	h.tb.Helper()
-	return h.captureVerticalBorderCol()
-}
-
-// captureAmuxHorizontalBorderRow finds a horizontal border in inner capture.
-func (h *AmuxHarness) captureAmuxHorizontalBorderRow() int {
-	h.tb.Helper()
-	return h.captureHorizontalBorderRow()
-}
 
 // lines returns inner capture rows, trimming trailing empty lines.
 func (h *AmuxHarness) lines() []string {

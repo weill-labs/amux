@@ -82,9 +82,9 @@ func TestMouseBorderDrag(t *testing.T) {
 
 	h.splitV()
 
-	borderCol := h.captureAmuxVerticalBorderCol()
+	borderCol := h.captureVerticalBorderCol()
 	if borderCol < 0 {
-		t.Fatalf("no vertical border found.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found.\nScreen:\n%s", h.capture())
 	}
 
 	dragDelta := 5
@@ -92,13 +92,13 @@ func TestMouseBorderDrag(t *testing.T) {
 	h.dragBorder(borderCol+1, 10, borderCol+1+dragDelta, 10)
 	h.waitLayout(gen)
 
-	newBorderCol := h.captureAmuxVerticalBorderCol()
+	newBorderCol := h.captureVerticalBorderCol()
 	if newBorderCol < 0 {
-		t.Fatalf("no vertical border found after drag.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found after drag.\nScreen:\n%s", h.capture())
 	}
 	if newBorderCol <= borderCol {
 		t.Errorf("border should have moved right: was at %d, now at %d.\nScreen:\n%s",
-			borderCol, newBorderCol, h.captureAmux())
+			borderCol, newBorderCol, h.capture())
 	}
 }
 
@@ -308,9 +308,9 @@ func TestMouseHorizontalBorderDrag(t *testing.T) {
 
 	h.splitH()
 
-	borderRow := h.captureAmuxHorizontalBorderRow()
+	borderRow := h.captureHorizontalBorderRow()
 	if borderRow < 0 {
-		t.Fatalf("no horizontal border found.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no horizontal border found.\nScreen:\n%s", h.capture())
 	}
 
 	dragDelta := 3
@@ -318,13 +318,13 @@ func TestMouseHorizontalBorderDrag(t *testing.T) {
 	h.dragBorder(40, borderRow+1, 40, borderRow+1+dragDelta)
 	h.waitLayout(gen)
 
-	newBorderRow := h.captureAmuxHorizontalBorderRow()
+	newBorderRow := h.captureHorizontalBorderRow()
 	if newBorderRow < 0 {
-		t.Fatalf("no horizontal border found after drag.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no horizontal border found after drag.\nScreen:\n%s", h.capture())
 	}
 	if newBorderRow <= borderRow {
 		t.Errorf("border should have moved down: was at %d, now at %d.\nScreen:\n%s",
-			borderRow, newBorderRow, h.captureAmux())
+			borderRow, newBorderRow, h.capture())
 	}
 }
 
@@ -401,9 +401,9 @@ func TestMouseStatusLineDragSplitsTargetPaneAtNearestEdge(t *testing.T) {
 	}
 	h.splitH()
 
-	borderCol := h.captureAmuxVerticalBorderCol()
+	borderCol := h.captureVerticalBorderCol()
 	if borderCol < 0 {
-		t.Fatalf("expected a root vertical border.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("expected a root vertical border.\nScreen:\n%s", h.capture())
 	}
 
 	startX, startY := paneStatusCoords(t, h, "pane-1")

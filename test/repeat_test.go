@@ -19,9 +19,9 @@ func TestRepeatResize(t *testing.T) {
 	h.sendKeys("C-a", "h")
 	h.waitLayout(gen)
 
-	initialBorder := h.captureAmuxVerticalBorderCol()
+	initialBorder := h.captureVerticalBorderCol()
 	if initialBorder < 0 {
-		t.Fatalf("no vertical border found.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found.\nScreen:\n%s", h.capture())
 	}
 
 	// Press Prefix+L once, then L twice more WITHOUT prefix (repeat mode).
@@ -38,16 +38,16 @@ func TestRepeatResize(t *testing.T) {
 	h.sendKeys("L")
 	h.waitLayout(gen)
 
-	newBorder := h.captureAmuxVerticalBorderCol()
+	newBorder := h.captureVerticalBorderCol()
 	if newBorder < 0 {
-		t.Fatalf("no vertical border found after repeat resize.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found after repeat resize.\nScreen:\n%s", h.capture())
 	}
 
 	// Should have moved by ~6 cells (3 presses × 2 cells each)
 	moved := newBorder - initialBorder
 	if moved < 4 {
 		t.Errorf("expected border to move at least 4 cells with repeated L, moved %d (was %d, now %d).\nScreen:\n%s",
-			moved, initialBorder, newBorder, h.captureAmux())
+			moved, initialBorder, newBorder, h.capture())
 	}
 }
 
@@ -110,9 +110,9 @@ func TestRepeatExpiresAfterTimeout(t *testing.T) {
 	h.sendKeys("C-a", "h")
 	h.waitLayout(gen)
 
-	initialBorder := h.captureAmuxVerticalBorderCol()
+	initialBorder := h.captureVerticalBorderCol()
 	if initialBorder < 0 {
-		t.Fatalf("no vertical border found.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found.\nScreen:\n%s", h.capture())
 	}
 
 	// Press Prefix+L, then wait longer than repeat timeout (500ms), then press L
@@ -125,14 +125,14 @@ func TestRepeatExpiresAfterTimeout(t *testing.T) {
 	h.sendKeys("L")
 	h.waitUIAfter(proto.UIEventInputIdle, uiGen, 3*time.Second)
 
-	newBorder := h.captureAmuxVerticalBorderCol()
+	newBorder := h.captureVerticalBorderCol()
 	if newBorder < 0 {
-		t.Fatalf("no vertical border found after timeout.\nScreen:\n%s", h.captureAmux())
+		t.Fatalf("no vertical border found after timeout.\nScreen:\n%s", h.capture())
 	}
 	// Should have moved only 2 cells (one resize), not 4
 	moved := newBorder - initialBorder
 	if moved > 3 {
 		t.Errorf("expected border to move ~2 cells (repeat should have expired), moved %d.\nScreen:\n%s",
-			moved, h.captureAmux())
+			moved, h.capture())
 	}
 }
