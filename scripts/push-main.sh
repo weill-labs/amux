@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Push the current branch onto origin/main without racing other agents.
 #
-# The pre-push hook runs the full test suite (~10 min) under the shared
-# integration-test lock. Rebasing before waiting for that lock leaves the
-# branch behind main by the time the hook finishes, and the push is
-# rejected. This script fetches, rebases and pushes all inside the lock.
+# Pushes take turns on "$TMPDIR/amux-push.lock", and the fetch and rebase
+# happen inside that lock. Rebasing before waiting for the lock leaves the
+# branch behind main by the time the pre-push hook finishes, and the push is
+# rejected. The hook no longer runs integration tests, so pushes do not need
+# the integration-test lock (scripts/itest-lock.sh).
 #
 # Usage: scripts/push-main.sh   (from any worktree, with a clean tree)
 set -euo pipefail
 
-# shellcheck source=scripts/itest-lock.sh
-source "$(dirname "$0")/itest-lock.sh"
 cd "$(git rev-parse --show-toplevel)"
 
-# run_with_itest_lock exports AMUX_ITEST_LOCK_HELD=1, so the pre-push hook's
-# integration run does not try to take the lock this script already holds.
-run_with_itest_lock bash -c 'git fetch -q origin && git rebase origin/main && git push origin HEAD:main'
+push_lock="${TMPDIR:-/tmp}/amux-push.lock"
+push='git fetch -q origin && git rebase origin/main && git push origin HEAD:main'
+if ! command -v lockf >/dev/null 2>&1; then
+  echo "warning: lockf not found; pushing without $push_lock" >&2
+  exec bash -c "$push"
+fi
+echo "Waiting for $push_lock..." >&2
+exec lockf -k "$push_lock" bash -c "$push"

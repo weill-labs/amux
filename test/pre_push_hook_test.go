@@ -15,14 +15,14 @@ func TestPrePushHookWarnsWhenOriginMainDiffersFromGitHubMain(t *testing.T) {
 
 	tempDir := t.TempDir()
 	copyIssueMetaFixture(t, tempDir, ".githooks/pre-push")
-	diffCoveragePath := filepath.Join(tempDir, "scripts/check-diff-coverage.sh")
+	checksPath := filepath.Join(tempDir, "scripts/pre-push-checks.sh")
 	ghPath := filepath.Join(tempDir, "gh")
 
-	if err := os.MkdirAll(filepath.Dir(diffCoveragePath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(checksPath), 0755); err != nil {
 		t.Fatalf("mkdir scripts dir: %v", err)
 	}
-	if err := os.WriteFile(diffCoveragePath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
-		t.Fatalf("write fake diff coverage script: %v", err)
+	if err := os.WriteFile(checksPath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatalf("write fake pre-push checks script: %v", err)
 	}
 	if err := os.WriteFile(ghPath, []byte(`#!/bin/sh
 printf '%s\n' "$FAKE_GITHUB_MAIN_SHA"
@@ -148,7 +148,7 @@ func copyIssueMetaFixture(t *testing.T, root, relPath string) string {
 }
 
 // Git exports repo-local variables such as GIT_DIR and GIT_INDEX_FILE to
-// hooks. The pre-push hook runs the full test suite, and tests that shell out
+// hooks. The pre-push hook runs the unit tests, and tests that shell out
 // to `git -C <tempdir> ...` would otherwise operate on the real repository.
 func TestPrePushHookScrubsGitLocalEnvBeforeRunningTests(t *testing.T) {
 	t.Parallel()
@@ -156,15 +156,15 @@ func TestPrePushHookScrubsGitLocalEnvBeforeRunningTests(t *testing.T) {
 	tempDir := t.TempDir()
 	copyIssueMetaFixture(t, tempDir, ".githooks/pre-push")
 	envLogPath := filepath.Join(tempDir, "coverage-env.log")
-	diffCoveragePath := filepath.Join(tempDir, "scripts/check-diff-coverage.sh")
+	checksPath := filepath.Join(tempDir, "scripts/pre-push-checks.sh")
 
-	if err := os.MkdirAll(filepath.Dir(diffCoveragePath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(checksPath), 0755); err != nil {
 		t.Fatalf("mkdir scripts dir: %v", err)
 	}
-	if err := os.WriteFile(diffCoveragePath, []byte(`#!/bin/sh
+	if err := os.WriteFile(checksPath, []byte(`#!/bin/sh
 env | grep -E '^(GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|GIT_PREFIX)=' >"$FAKE_ENV_LOG" || true
 `), 0755); err != nil {
-		t.Fatalf("write fake diff coverage script: %v", err)
+		t.Fatalf("write fake pre-push checks script: %v", err)
 	}
 
 	initRepo := exec.Command("git", "init", "-q")
@@ -190,7 +190,7 @@ env | grep -E '^(GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|GIT_PREFIX)=' >"$FAKE_ENV_
 	}
 
 	if got := readTrimmedFile(t, envLogPath); got != "" {
-		t.Fatalf("check-diff-coverage.sh inherited git repo env:\n%s", got)
+		t.Fatalf("pre-push-checks.sh inherited git repo env:\n%s", got)
 	}
 }
 func readTrimmedFile(t *testing.T, path string) string {
@@ -201,4 +201,72 @@ func readTrimmedFile(t *testing.T, path string) string {
 		t.Fatalf("read %s: %v", path, err)
 	}
 	return strings.TrimSpace(string(data))
+}
+
+// scripts/pre-push-checks.sh is the fast gate: build, vet, then unit tests
+// with a warn-only diff-coverage report. Any failing step stops the push.
+func TestPrePushChecksScript(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		failStep  string // "build", "vet" or "diff"; "" means all pass
+		wantSteps string
+		wantFail  bool
+	}{
+		{name: "all checks pass", wantSteps: "build vet diff:--unit-only --warn-only"},
+		{name: "build failure stops before vet", failStep: "build", wantSteps: "build", wantFail: true},
+		{name: "vet failure stops before tests", failStep: "vet", wantSteps: "build vet", wantFail: true},
+		{name: "failing unit tests block", failStep: "diff", wantSteps: "build vet diff:--unit-only --warn-only", wantFail: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tempDir := t.TempDir()
+			copyIssueMetaFixture(t, tempDir, "scripts/pre-push-checks.sh")
+			stepsLog := filepath.Join(tempDir, "steps.log")
+			writeExecutableScript(t, filepath.Join(tempDir, "go"),
+				"#!/bin/sh\nprintf '%s ' \"$1\" >> \"$STEPS_LOG\"\n[ \"$1\" = \"$FAIL_STEP\" ] && exit 1\nexit 0\n")
+			writeExecutableScript(t, filepath.Join(tempDir, "scripts", "check-diff-coverage.sh"),
+				"#!/bin/sh\nprintf 'diff:%s' \"$*\" >> \"$STEPS_LOG\"\n[ \"$FAIL_STEP\" = diff ] && exit 1\nexit 0\n")
+
+			cmd := exec.Command("bash", filepath.Join(tempDir, "scripts/pre-push-checks.sh"))
+			cmd.Dir = tempDir
+			cmd.Env = issueMetaScriptEnv(tempDir, "STEPS_LOG="+stepsLog, "FAIL_STEP="+tt.failStep)
+			out, err := cmd.CombinedOutput()
+			if gotFail := err != nil; gotFail != tt.wantFail {
+				t.Fatalf("failed = %v, want %v\n%s", gotFail, tt.wantFail, out)
+			}
+			if got := readTrimmedFile(t, stepsLog); got != tt.wantSteps {
+				t.Errorf("steps = %q, want %q", got, tt.wantSteps)
+			}
+		})
+	}
+}
+
+func TestPrePushHookFailsWhenChecksFail(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	copyIssueMetaFixture(t, tempDir, ".githooks/pre-push")
+	writeExecutableScript(t, filepath.Join(tempDir, "scripts", "pre-push-checks.sh"), "#!/bin/sh\nexit 1\n")
+	initRepo := exec.Command("git", "init", "-q")
+	initRepo.Dir = tempDir
+	initRepo.Env = issueMetaScriptEnv(tempDir)
+	if out, err := initRepo.CombinedOutput(); err != nil {
+		t.Fatalf("git init temp repo: %v\n%s", err, out)
+	}
+
+	cmd := exec.Command("bash", filepath.Join(tempDir, ".githooks/pre-push"), "origin", "git@github.com:weill-labs/amux.git")
+	cmd.Dir = tempDir
+	cmd.Env = issueMetaScriptEnv(tempDir)
+	cmd.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main 2222222222222222222222222222222222222222\n")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected the hook to fail when pre-push checks fail:\n%s", out)
+	}
+	if !strings.Contains(string(out), "ERROR: pre-push checks failed") {
+		t.Fatalf("output = %q, want the pre-push checks error", out)
+	}
 }

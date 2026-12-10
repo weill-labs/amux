@@ -9,10 +9,13 @@
 #   scripts/coverage.sh              # local: run tests, print summary, clean up
 #   scripts/coverage.sh --keep-files # local: keep coverage artifacts for reuse
 #   scripts/coverage.sh --ci         # CI: also emit JSON test results, keep files
+#   scripts/coverage.sh --unit-only  # unit tests only (./internal/...): the
+#                                    # fast pre-push run; skips root and ./test
 set -uo pipefail
 
 CI_MODE=false
 KEEP_FILES=false
+UNIT_ONLY=false
 for arg in "$@"; do
   case "$arg" in
     --ci)
@@ -22,8 +25,11 @@ for arg in "$@"; do
     --keep-files)
       KEEP_FILES=true
       ;;
+    --unit-only)
+      UNIT_ONLY=true
+      ;;
     *)
-      echo "usage: scripts/coverage.sh [--ci] [--keep-files]" >&2
+      echo "usage: scripts/coverage.sh [--ci] [--keep-files] [--unit-only]" >&2
       exit 1
       ;;
   esac
@@ -45,21 +51,26 @@ unit_rc=0
 integ_rc=0
 
 # --- Root package tests ---
-echo "=== Root package tests (poisoned ambient env) ==="
-root_args=(-race -coverprofile=root-coverage.txt -covermode=atomic . -timeout 60s)
-root_env=(
-  "AMUX_SESSION=ambient-default"
-  "AMUX_PANE=99"
-  "TMUX=/tmp/fake-tmux,123,0"
-  "SSH_CONNECTION=203.0.113.1 12345 203.0.113.2 22"
-  "SSH_CLIENT=203.0.113.1 12345 22"
-  "SSH_TTY=/dev/pts/9"
-  "TERM=amux-ci-poison"
-)
-if [[ "$CI_MODE" == true ]]; then
-  env "${root_env[@]}" go test -json "${root_args[@]}" | tee root-results.json || root_rc=$?
-else
-  env "${root_env[@]}" go test "${root_args[@]}" || root_rc=$?
+# Skipped when the root package has no tests: `go test -coverprofile` on a
+# package without test files fails to build, which made every run report a
+# failing suite.
+if [[ "$UNIT_ONLY" != true ]] && compgen -G "*_test.go" >/dev/null; then
+  echo "=== Root package tests (poisoned ambient env) ==="
+  root_args=(-race -coverprofile=root-coverage.txt -covermode=atomic . -timeout 60s)
+  root_env=(
+    "AMUX_SESSION=ambient-default"
+    "AMUX_PANE=99"
+    "TMUX=/tmp/fake-tmux,123,0"
+    "SSH_CONNECTION=203.0.113.1 12345 203.0.113.2 22"
+    "SSH_CLIENT=203.0.113.1 12345 22"
+    "SSH_TTY=/dev/pts/9"
+    "TERM=amux-ci-poison"
+  )
+  if [[ "$CI_MODE" == true ]]; then
+    env "${root_env[@]}" go test -json "${root_args[@]}" | tee root-results.json || root_rc=$?
+  else
+    env "${root_env[@]}" go test "${root_args[@]}" || root_rc=$?
+  fi
 fi
 
 # --- Unit tests ---
@@ -73,22 +84,24 @@ else
 fi
 
 # --- Integration tests ---
-echo ""
-echo "=== Integration tests (GOCOVERDIR) ==="
-# Keep the coverage run close to the historical CI shape: parallelism capped
-# at 2 for harness stability, no -race on the integration test binary, and no
-# AMUX_TEST_RACE in the spawned amux subprocesses. Turning on both coverage and
-# race instrumentation here balloons CI wall time because each test harness
-# rebuilds and runs a race-enabled amux binary under GOCOVERDIR.
-integ_args=(-parallel 2 -timeout 300s ./test/)
-# Take the shared integration-test lock so this run does not overlap other
-# agents' runs on the same machine (see scripts/itest-lock.sh).
-# shellcheck source=scripts/itest-lock.sh
-source "$(dirname "$0")/itest-lock.sh"
-if [[ "$CI_MODE" == true ]]; then
-  GOCOVERDIR="$COVDIR" run_with_itest_lock go test -json "${integ_args[@]}" | tee integration-results.json || integ_rc=$?
-else
-  GOCOVERDIR="$COVDIR" run_with_itest_lock go test "${integ_args[@]}" || integ_rc=$?
+if [[ "$UNIT_ONLY" != true ]]; then
+  echo ""
+  echo "=== Integration tests (GOCOVERDIR) ==="
+  # Keep the coverage run close to the historical CI shape: parallelism capped
+  # at 2 for harness stability, no -race on the integration test binary, and no
+  # AMUX_TEST_RACE in the spawned amux subprocesses. Turning on both coverage and
+  # race instrumentation here balloons CI wall time because each test harness
+  # rebuilds and runs a race-enabled amux binary under GOCOVERDIR.
+  integ_args=(-parallel 2 -timeout 300s ./test/)
+  # Take the shared integration-test lock so this run does not overlap other
+  # agents' runs on the same machine (see scripts/itest-lock.sh).
+  # shellcheck source=scripts/itest-lock.sh
+  source "$(dirname "$0")/itest-lock.sh"
+  if [[ "$CI_MODE" == true ]]; then
+    GOCOVERDIR="$COVDIR" run_with_itest_lock go test -json "${integ_args[@]}" | tee integration-results.json || integ_rc=$?
+  else
+    GOCOVERDIR="$COVDIR" run_with_itest_lock go test "${integ_args[@]}" || integ_rc=$?
+  fi
 fi
 
 # --- Merge coverage ---

@@ -93,8 +93,8 @@ func TestRunWithItestLock(t *testing.T) {
 	}
 }
 
-// scripts/push-main.sh fetches and rebases inside the lock, so a branch that
-// fell behind origin/main while waiting for the lock still pushes cleanly.
+// scripts/push-main.sh fetches and rebases inside the push lock, so a branch
+// that fell behind origin/main while waiting for the lock still pushes cleanly.
 func TestPushMainRebasesOntoOriginMainInsideLock(t *testing.T) {
 	t.Parallel()
 
@@ -102,7 +102,7 @@ func TestPushMainRebasesOntoOriginMainInsideLock(t *testing.T) {
 	binDir := t.TempDir()
 	lockfLog := filepath.Join(root, "lockf.log")
 	writeExecutableScript(t, filepath.Join(binDir, "lockf"),
-		"#!/bin/sh\necho \"held=$AMUX_ITEST_LOCK_HELD $*\" > \"$LOCKF_LOG\"\nshift 2\nexec \"$@\"\n")
+		"#!/bin/sh\necho \"$*\" > \"$LOCKF_LOG\"\nshift 2\nexec \"$@\"\n")
 	env := []string{
 		"PATH=" + binDir + ":" + os.Getenv("PATH"),
 		"HOME=" + root,
@@ -151,7 +151,7 @@ func TestPushMainRebasesOntoOriginMainInsideLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lockf was not called: %v", err)
 	}
-	if got, want := strings.TrimSpace(strings.ReplaceAll(string(data), root, "TMP")), "held=1 -k TMP/amux-itest.lock bash -c"; !strings.HasPrefix(got, want) {
+	if got, want := strings.TrimSpace(strings.ReplaceAll(string(data), root, "TMP")), "-k TMP/amux-push.lock bash -c"; !strings.HasPrefix(got, want) {
 		t.Errorf("lockf call = %q, want prefix %q", got, want)
 	}
 }

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Git exports repo-local variables (GIT_DIR, GIT_INDEX_FILE, ...) to hooks.
-# This hook runs the test suite, and tests that run `git -C <tempdir> ...`
+# This hook runs the unit tests, and tests that run `git -C <tempdir> ...`
 # would otherwise init, configure, and commit into this repository instead.
 # The hook runs from the worktree root, so git rediscovers the repo without them.
 # shellcheck disable=SC2046
@@ -42,10 +42,12 @@ fi
 
 warn_if_origin_main_drifted
 
-if ! bash scripts/check-diff-coverage.sh; then
+# Fast gate only (build, vet, unit tests). Integration tests run after the
+# push in scripts/main-watcher.sh.
+if ! bash scripts/pre-push-checks.sh; then
     echo ""
-    echo "ERROR: diff coverage check failed"
-    echo "  Fix the uncovered changed lines before pushing."
+    echo "ERROR: pre-push checks failed (build, vet or unit tests; see above)"
+    echo "  Fix them before pushing."
     echo "  Override with: git push --no-verify"
     exit 1
 fi
