@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -202,4 +204,62 @@ func TestParseAmuxServerProcessLineAcceptsRemoteSessionSuffix(t *testing.T) {
 	if pid != "2308581" || session != "t-01234567" {
 		t.Fatalf("parseAmuxServerProcessLine() = (%q, %q), want (2308581, t-01234567)", pid, session)
 	}
+}
+
+func TestFilterAmuxServerProcessLines(t *testing.T) {
+	t.Parallel()
+
+	psOutput := "  4282 /var/folders/T/amux-test-1/amux _server t-633d0de9b5ca8e23\n" +
+		"  4300 /var/folders/T/amux-test-1/amux _server bench-0123456789abcdef\n" +
+		" 61970 sleep 30\n" +
+		" 70000 /Users/me/.local/bin/amux _server main\n" +
+		"\n"
+
+	tests := []struct {
+		name   string
+		prefix string
+		want   []string
+	}{
+		{name: "test sessions", prefix: "t-", want: []string{"4282 /var/folders/T/amux-test-1/amux _server t-633d0de9b5ca8e23"}},
+		{name: "bench sessions", prefix: "bench-", want: []string{"4300 /var/folders/T/amux-test-1/amux _server bench-0123456789abcdef"}},
+		{name: "no match", prefix: "nope-", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := filterAmuxServerProcessLines(psOutput, tt.prefix)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("filterAmuxServerProcessLines(%q) = %q, want %q", tt.prefix, got, tt.want)
+			}
+		})
+	}
+}
+
+// The orphan sweep must see test servers on every platform. `pgrep -af`
+// printed bare PIDs on macOS, so the sweep found nothing to parse there.
+func TestListAmuxServerProcessesFindsRunningServer(t *testing.T) {
+	t.Parallel()
+
+	session := randomTestSessionName(t)
+	fakeAmux := filepath.Join(t.TempDir(), "amux")
+	if err := os.WriteFile(fakeAmux, []byte("#!/bin/sh\nsleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(fakeAmux, "_server", session)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+
+	wantPID := strconv.Itoa(cmd.Process.Pid)
+	for _, line := range listAmuxServerProcesses("t-") {
+		pid, gotSession, ok := parseAmuxServerProcessLine(line, isTestSession)
+		if ok && pid == wantPID && gotSession == session {
+			return
+		}
+	}
+	t.Fatalf("listAmuxServerProcesses did not report pid %s for %s", wantPID, session)
 }

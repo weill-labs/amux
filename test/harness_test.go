@@ -317,8 +317,7 @@ func cleanupStaleTestSessions() {
 	staleSessions := make(map[string]bool)
 
 	// Kill orphaned amux server processes whose parent test process is gone.
-	out, _ := exec.Command("pgrep", "-af", "amux _server t-").Output()
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range listAmuxServerProcesses("t-") {
 		pid, session, ok := parseAmuxServerProcessLine(line, isTestSession)
 		if ok {
 			if serverHasLiveTestParent(pid) {
@@ -331,8 +330,7 @@ func cleanupStaleTestSessions() {
 	}
 
 	// Also kill orphaned benchmark amux servers with the same parent check.
-	out, _ = exec.Command("pgrep", "-af", "amux _server bench-").Output()
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range listAmuxServerProcesses("bench-") {
 		pid, session, ok := parseAmuxServerProcessLine(line, isBenchSession)
 		if ok {
 			if serverHasLiveTestParent(pid) {
@@ -346,7 +344,7 @@ func cleanupStaleTestSessions() {
 
 	// Kill orphaned tmux benchmark sessions
 	if _, err := exec.LookPath("tmux"); err == nil {
-		out, _ = exec.Command("tmux", "list-sessions", "-F", "#{session_name}").Output()
+		out, _ := exec.Command("tmux", "list-sessions", "-F", "#{session_name}").Output()
 		for _, name := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			if isBenchSession(name) {
 				_ = exec.Command("tmux", "kill-session", "-t", name).Run()
@@ -421,6 +419,27 @@ func hasOtherActiveTestRun(socketDir string, selfPID int) bool {
 		}
 	}
 	return false
+}
+
+// listAmuxServerProcesses returns "<pid> <command line>" for every running
+// `amux _server <sessionPrefix>...` process. It reads `ps` rather than
+// `pgrep -af`: on macOS, pgrep's -a means "include ancestors" and the output
+// is bare PIDs, which silently disabled the orphan sweep there.
+func listAmuxServerProcesses(sessionPrefix string) []string {
+	out, _ := exec.Command("ps", "-axww", "-o", "pid=,command=").Output()
+	return filterAmuxServerProcessLines(string(out), sessionPrefix)
+}
+
+func filterAmuxServerProcessLines(psOutput, sessionPrefix string) []string {
+	needle := "amux _server " + sessionPrefix
+	var lines []string
+	for _, line := range strings.Split(psOutput, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.Contains(line, needle) {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }
 
 func parseAmuxServerProcessLine(line string, matchSession func(string) bool) (pid, session string, ok bool) {
