@@ -18,7 +18,7 @@ func (t *recordingUndoTimer) Stop() bool {
 }
 
 func testUndoPane(id uint32) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{
+	return newFakePane(id, mux.PaneMeta{
 		Name:  "pane-test",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),

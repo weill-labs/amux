@@ -37,7 +37,7 @@ func (b *lockedBuffer) String() string {
 }
 
 func newRecordingPane(sess *Session, id uint32, name string, sink interface{ Write([]byte) (int, error) }) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{
+	return newFakePane(id, mux.PaneMeta{
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),
@@ -47,8 +47,8 @@ func newRecordingPane(sess *Session, id uint32, name string, sink interface{ Wri
 	})
 }
 
-func newStandaloneProxyPane(id uint32, name string) *mux.Pane {
-	return mux.NewProxyPaneWithScrollback(id, mux.PaneMeta{
+func newStandaloneFakePane(id uint32, name string) *mux.Pane {
+	return mux.NewPaneWithoutProcess(id, mux.PaneMeta{
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),
@@ -454,7 +454,7 @@ func TestCommandCaptureHistoryAndWaitCommands(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	p1 := newStandaloneProxyPane(1, "pane-1")
+	p1 := newStandaloneFakePane(1, "pane-1")
 	p1.FeedOutput([]byte("alpha\r\nbeta\r\nmarker"))
 
 	w := newTestWindowWithPanes(t, sess, 1, "main", p1)
@@ -512,7 +512,7 @@ func TestCommandCaptureJSONIncludesTerminalMetadata(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	p1 := newStandaloneProxyPane(1, "pane-1")
+	p1 := newStandaloneFakePane(1, "pane-1")
 	p1.FeedOutput([]byte(
 		"\x1b]10;#112233\x07" +
 			"\x1b]11;#445566\x07" +

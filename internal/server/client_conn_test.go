@@ -216,7 +216,7 @@ func TestNilClientConnIsNotBootstrapping(t *testing.T) {
 func mustSetupSinglePaneSession(t *testing.T, sess *Session, writeOverride func([]byte) (int, error)) *mux.Pane {
 	t.Helper()
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -629,7 +629,7 @@ func TestClientConnActiveInputPaneForWriteSwitchesSessionSizeToLatestClient(t *t
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -702,15 +702,15 @@ func TestClientConnInputTargetTracksFocusAndWindowChanges(t *testing.T) {
 	pane1Writes := make(chan []byte, 1)
 	pane2Writes := make(chan []byte, 1)
 	pane3Writes := make(chan []byte, 1)
-	pane1 := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	pane1 := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		pane1Writes <- append([]byte(nil), data...)
 		return len(data), nil
 	})
-	pane2 := newProxyPane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	pane2 := newFakePane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		pane2Writes <- append([]byte(nil), data...)
 		return len(data), nil
 	})
-	pane3 := newProxyPane(3, mux.PaneMeta{Name: "pane-3", Host: mux.DefaultHost, Color: "f5c2e7"}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	pane3 := newFakePane(3, mux.PaneMeta{Name: "pane-3", Host: mux.DefaultHost, Color: "f5c2e7"}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		pane3Writes <- append([]byte(nil), data...)
 		return len(data), nil
 	})

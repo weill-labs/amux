@@ -176,13 +176,13 @@ func TestQueryPaneListSortsLocalFirstThenHost(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	local := newProxyPane(1, mux.PaneMeta{Name: "local", Host: mux.DefaultHost}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+	local := newFakePane(1, mux.PaneMeta{Name: "local", Host: mux.DefaultHost}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 		return len(data), nil
 	})
-	alpha := newProxyPane(2, mux.PaneMeta{Name: "alpha-pane", Host: "alpha"}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+	alpha := newFakePane(2, mux.PaneMeta{Name: "alpha-pane", Host: "alpha"}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 		return len(data), nil
 	})
-	zulu := newProxyPane(3, mux.PaneMeta{Name: "zulu-pane", Host: "zulu"}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+	zulu := newFakePane(3, mux.PaneMeta{Name: "zulu-pane", Host: "zulu"}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 		return len(data), nil
 	})
 	window := newTestWindowWithPanes(t, sess, 1, "main", local, alpha, zulu)

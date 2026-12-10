@@ -255,7 +255,7 @@ func newConnectionLogAttachSession(t *testing.T, name string) (*Session, *Server
 
 	sess := newSession(name)
 	stopCrashCheckpointLoop(t, sess)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

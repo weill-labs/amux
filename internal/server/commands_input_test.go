@@ -21,7 +21,7 @@ func setupSendKeysWaitIdleTestPane(t *testing.T, writeOverride func([]byte) (int
 	if writeOverride == nil {
 		writeOverride = func(data []byte) (int, error) { return len(data), nil }
 	}
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),

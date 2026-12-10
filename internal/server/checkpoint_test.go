@@ -76,7 +76,7 @@ func TestServerReloadWritesCrashCheckpointBeforeExec(t *testing.T) {
 	sess.startedAt = startedAt
 
 	mustSessionQuery(t, sess, func(sess *Session) struct{} {
-		pane := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23,
+		pane := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23,
 			sess.paneOutputCallback(), sess.paneExitCallback(),
 			func(data []byte) (int, error) { return len(data), nil },
 		)
@@ -142,7 +142,7 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 	sess.startedAt = startedAt
 
 	newPane := func(id uint32, name string) *mux.Pane {
-		pane := newProxyPane(id, mux.PaneMeta{Name: name, Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23,
+		pane := newFakePane(id, mux.PaneMeta{Name: name, Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23,
 			sess.paneOutputCallback(), sess.paneExitCallback(),
 			func(data []byte) (int, error) { return len(data), nil },
 		)

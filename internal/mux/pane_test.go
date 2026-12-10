@@ -206,10 +206,10 @@ func TestSetMetaManualBranchToggle(t *testing.T) {
 	}
 }
 
-func TestNewProxyPaneWithScrollbackDoesNotPinTypedGitBranch(t *testing.T) {
+func TestNewPaneWithoutProcessDoesNotPinTypedGitBranch(t *testing.T) {
 	t.Parallel()
 
-	p := NewProxyPaneWithScrollback(1, PaneMeta{
+	p := NewPaneWithoutProcess(1, PaneMeta{
 		Name:      "pane-1",
 		GitBranch: "restored-branch",
 	}, 80, 24, DefaultScrollbackLines, nil, nil, nil)
@@ -224,10 +224,10 @@ func TestNewProxyPaneWithScrollbackDoesNotPinTypedGitBranch(t *testing.T) {
 	}
 }
 
-func TestNewProxyPaneWithScrollbackPinsExplicitBranchKV(t *testing.T) {
+func TestNewPaneWithoutProcessPinsExplicitBranchKV(t *testing.T) {
 	t.Parallel()
 
-	p := NewProxyPaneWithScrollback(1, PaneMeta{
+	p := NewPaneWithoutProcess(1, PaneMeta{
 		Name: "pane-1",
 		KV: map[string]string{
 			PaneMetaKeyBranch: "manual-branch",
@@ -244,10 +244,10 @@ func TestNewProxyPaneWithScrollbackPinsExplicitBranchKV(t *testing.T) {
 	}
 }
 
-func TestNewProxyPaneWithScrollbackPinsExplicitEmptyBranchKV(t *testing.T) {
+func TestNewPaneWithoutProcessPinsExplicitEmptyBranchKV(t *testing.T) {
 	t.Parallel()
 
-	p := NewProxyPaneWithScrollback(1, PaneMeta{
+	p := NewPaneWithoutProcess(1, PaneMeta{
 		Name: "pane-1",
 		KV: map[string]string{
 			PaneMetaKeyBranch: "",

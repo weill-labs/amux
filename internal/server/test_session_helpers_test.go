@@ -15,10 +15,12 @@ func NewServer(sessionName string) (*Server, error) {
 	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(mux.DefaultScrollbackLines, nil), nil)
 }
 
-func newProxyPane(id uint32, meta mux.PaneMeta, cols, rows int,
+// newFakePane returns a pane with no shell: input goes to the input function
+// and tests supply output with FeedOutput.
+func newFakePane(id uint32, meta mux.PaneMeta, cols, rows int,
 	onOutput func(uint32, []byte, uint64), onExit func(uint32, string),
-	writeOverride func([]byte) (int, error)) *mux.Pane {
-	return mux.NewProxyPaneWithScrollback(id, meta, cols, rows, mux.DefaultScrollbackLines, onOutput, onExit, writeOverride)
+	input func([]byte) (int, error)) *mux.Pane {
+	return mux.NewPaneWithoutProcess(id, meta, cols, rows, mux.DefaultScrollbackLines, onOutput, onExit, input)
 }
 
 func stopCrashCheckpointLoop(t *testing.T, sess *Session) {

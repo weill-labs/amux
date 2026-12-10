@@ -14,7 +14,7 @@ func TestInputRouterSyncPanesReplacesQueueWhenPaneInstanceChanges(t *testing.T) 
 	defer cleanup()
 
 	var oldWrites [][]byte
-	oldPane := mux.NewProxyPaneWithScrollback(7, mux.PaneMeta{
+	oldPane := mux.NewPaneWithoutProcess(7, mux.PaneMeta{
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -24,7 +24,7 @@ func TestInputRouterSyncPanesReplacesQueueWhenPaneInstanceChanges(t *testing.T) 
 	})
 
 	var newWrites [][]byte
-	newPane := mux.NewProxyPaneWithScrollback(7, mux.PaneMeta{
+	newPane := mux.NewPaneWithoutProcess(7, mux.PaneMeta{
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -70,7 +70,7 @@ func TestEnqueueLivePaneInputChunksSkipsEmptyChunks(t *testing.T) {
 	defer cleanup()
 
 	writes := make(chan string, 1)
-	pane := sess.ownPane(newProxyPane(7, mux.PaneMeta{
+	pane := sess.ownPane(newFakePane(7, mux.PaneMeta{
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

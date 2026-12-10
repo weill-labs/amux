@@ -21,7 +21,7 @@ func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) 
 		chunkThreshold = paneHistoryChunkThreshold
 	)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -151,7 +151,7 @@ func TestNewPaneHistoryMessageCopiesStyledLineHeaders(t *testing.T) {
 func TestPaneHistoryBinaryEncodingDeterministicForIdlePane(t *testing.T) {
 	t.Parallel()
 
-	pane := newProxyPane(9, mux.PaneMeta{
+	pane := newFakePane(9, mux.PaneMeta{
 		Name:  "pane-9",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

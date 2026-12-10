@@ -347,7 +347,7 @@ func TestManagerEnsureAndErrorHelpers(t *testing.T) {
 			t.Fatalf("beginPaneCleanupKill(nil) error = %v", err)
 		}
 
-		pane := newProxyPane(2, mux.PaneMeta{
+		pane := newFakePane(2, mux.PaneMeta{
 			Name:  "pane-2",
 			Host:  mux.DefaultHost,
 			Color: "f2cdcd",

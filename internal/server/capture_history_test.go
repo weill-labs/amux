@@ -12,7 +12,7 @@ func TestCaptureHistoryTrimsTrailingBlankRows(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.SetRetainedHistory([]string{"history-1", "history-2"})
 	pane.FeedOutput([]byte("visible-1\r\nvisible-2"))
 

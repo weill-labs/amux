@@ -11,7 +11,7 @@ import (
 )
 
 func newActorRecordingPane(sess *Session, id uint32, name string, sink *bytes.Buffer) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{
+	return newFakePane(id, mux.PaneMeta{
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),

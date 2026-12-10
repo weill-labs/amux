@@ -26,7 +26,7 @@ func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
 
 	sess := newSession("test-attach-resize")
 	stopCrashCheckpointLoop(t, sess)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -110,7 +110,7 @@ func TestHandleAttachEventEmitsClientConnect(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -150,7 +150,7 @@ func TestHandleAttachSendsPaneHistoryBeforePaneOutput(t *testing.T) {
 
 	sess := newSession("test-attach-history")
 	stopCrashCheckpointLoop(t, sess)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -310,7 +310,7 @@ func TestEnqueueLiveInputPaneResolvesFreshSessionPane(t *testing.T) {
 	defer stopSessionBackgroundLoops(t, sess)
 
 	writes := make(chan []byte, 1)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -812,7 +812,7 @@ func TestPaneOutputCallbackEnqueuesOutputNotifications(t *testing.T) {
 
 	sess := newSession("test-pane-output")
 	stopCrashCheckpointLoop(t, sess)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  "local",
 		Color: "f5e0dc",
@@ -853,7 +853,7 @@ func TestCommandMutationBroadcastsLayoutBeforeQueuedPaneOutput(t *testing.T) {
 	sess := newSession("test-command-layout-before-output")
 	t.Cleanup(func() { stopSessionBackgroundLoops(t, sess) })
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -909,14 +909,14 @@ func TestCommandMutationBroadcastsDeferredHistoryWhenActiveWindowChanges(t *test
 	sess := newSession("test-command-deferred-history")
 	t.Cleanup(func() { stopSessionBackgroundLoops(t, sess) })
 
-	pane1 := newProxyPane(1, mux.PaneMeta{
+	pane1 := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
 	}, 80, 2, nil, nil, func(data []byte) (int, error) { return len(data), nil })
 	pane1.FeedOutput([]byte("pane-1-a\r\npane-1-b\r\npane-1-c\r\n"))
 
-	pane2 := newProxyPane(2, mux.PaneMeta{
+	pane2 := newFakePane(2, mux.PaneMeta{
 		Name:  "pane-2",
 		Host:  mux.DefaultHost,
 		Color: "f2cdcd",
@@ -1199,7 +1199,7 @@ func TestMetaCallbackEnqueuesMetaUpdate(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1228,7 +1228,7 @@ func TestMetaCallbackIgnoredDuringShutdown(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1256,10 +1256,10 @@ func TestPaneExitCallbackEnqueuesRemoval(t *testing.T) {
 
 	sess := newSession("test-pane-exit")
 	stopCrashCheckpointLoop(t, sess)
-	p1 := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: "local", Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	p1 := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: "local", Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
-	p2 := newProxyPane(2, mux.PaneMeta{Name: "pane-2", Host: "local", Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	p2 := newFakePane(2, mux.PaneMeta{Name: "pane-2", Host: "local", Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
 	w := mux.NewWindow(p1, 80, 23)
@@ -1362,10 +1362,10 @@ func TestEnsureInitialWindowReusesOrphanedPanes(t *testing.T) {
 	defer stopSessionBackgroundLoops(t, sess)
 
 	orphans := []*mux.Pane{
-		newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
-		newProxyPane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
+		newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
+		newFakePane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
 	}
-	dormant := newProxyPane(3, mux.PaneMeta{Name: "pane-3", Host: mux.DefaultHost, Color: "b4befe", Dormant: true}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil })
+	dormant := newFakePane(3, mux.PaneMeta{Name: "pane-3", Host: mux.DefaultHost, Color: "b4befe", Dormant: true}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil })
 
 	mustSessionQuery(t, sess, func(sess *Session) struct{} {
 		sess.Panes = append(sess.Panes, orphans...)
@@ -1403,7 +1403,7 @@ func TestEnsureInitialWindowReusesOrphanedPanes(t *testing.T) {
 func TestRecoverInitialWindowFromOrphansLockedIsNoOpWhenWindowExists(t *testing.T) {
 	t.Parallel()
 
-	pane := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil })
+	pane := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 80, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil })
 	sess := newSession("test-managed-startup-orphans-noop")
 	defer stopSessionBackgroundLoops(t, sess)
 	window := mux.NewWindow(pane, 80, 24-render.GlobalBarHeight)
@@ -1430,8 +1430,8 @@ func TestEnsureInitialWindowReturnsOrphanRecoveryError(t *testing.T) {
 	defer stopSessionBackgroundLoops(t, sess)
 
 	orphans := []*mux.Pane{
-		newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 4, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
-		newProxyPane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 4, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
+		newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"}, 4, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
+		newFakePane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: "f2cdcd"}, 4, 23, nil, nil, func(data []byte) (int, error) { return len(data), nil }),
 	}
 	mustSessionQuery(t, sess, func(sess *Session) struct{} {
 		sess.Panes = append(sess.Panes, orphans...)
@@ -1553,7 +1553,7 @@ func TestDisconnectClientsForReloadEmitsDisconnectWithoutLayoutMutation(t *testi
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1733,7 +1733,7 @@ func TestMetaUpdateEventSetsTaskAndPR(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1764,7 +1764,7 @@ func TestMetaUpdateEventSetsBranchManual(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1797,7 +1797,7 @@ func TestMetaUpdateEventClearsBranch(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:      "pane-1",
 		Host:      mux.DefaultHost,
 		Color:     "f5e0dc",
@@ -1832,7 +1832,7 @@ func TestMetaUpdateEventClearsBranch(t *testing.T) {
 func TestRemovePaneKVValueBranchResumesAutoDetect(t *testing.T) {
 	t.Parallel()
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1880,7 +1880,7 @@ func TestCwdBranchResultEventUpdatesPane(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1920,7 +1920,7 @@ func TestIdleTimeoutEventRefreshesPaneMetaWhenAutoRefreshEnabled(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -1977,7 +1977,7 @@ func TestIdleTimeoutEventSkipsPaneMetaRefreshWhenDisabled(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -2036,7 +2036,7 @@ func TestIdleTimeoutEventEmitsExitedWhenPaneHasNoChildren(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
@@ -2077,7 +2077,7 @@ func TestIdleTimeoutEventEmitsExitedAsyncWithoutBlockingLoop(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

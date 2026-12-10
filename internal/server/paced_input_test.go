@@ -222,7 +222,7 @@ func TestEnqueuePacedPaneInputRetriesShortWrites(t *testing.T) {
 	var got []byte
 	var calls int
 
-	pane := sess.ownPane(newProxyPane(1, mux.PaneMeta{
+	pane := sess.ownPane(newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

@@ -668,7 +668,7 @@ func newCommandTestSession(t *testing.T) (*Server, *Session, func()) {
 }
 
 func newTestPane(sess *Session, id uint32, name string) *mux.Pane {
-	return sess.ownPane(newProxyPane(id, mux.PaneMeta{
+	return sess.ownPane(newFakePane(id, mux.PaneMeta{
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),

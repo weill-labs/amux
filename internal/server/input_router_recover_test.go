@@ -17,7 +17,7 @@ func TestLivePaneInputRecoversAfterWriteError(t *testing.T) {
 
 	var failed atomic.Bool
 	writes := make(chan string, 4)
-	pane := sess.ownPane(newProxyPane(7, mux.PaneMeta{
+	pane := sess.ownPane(newFakePane(7, mux.PaneMeta{
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

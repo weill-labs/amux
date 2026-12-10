@@ -21,7 +21,7 @@ func TestCaptureDefaultSinglePaneDoesNotSendClientCaptureRequest(t *testing.T) {
 	defer cleanup()
 	sess.captureTiming.responseTimeout = 20 * time.Millisecond
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -51,7 +51,7 @@ func TestCaptureDefaultSinglePaneJSONDoesNotSendClientCaptureRequest(t *testing.
 	defer cleanup()
 	sess.captureTiming.responseTimeout = 20 * time.Millisecond
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-JSON\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -90,7 +90,7 @@ func TestCaptureDefaultSinglePaneWorksWithoutAttachedClient(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -111,8 +111,8 @@ func TestCaptureFullSessionTextUsesServerLayoutWithoutAttachedClient(t *testing.
 	defer cleanup()
 	sess.captureTiming.attachMaxRetries = 1
 
-	pane1 := newStandaloneProxyPane(1, "pane-1")
-	pane2 := newStandaloneProxyPane(2, "pane-2")
+	pane1 := newStandaloneFakePane(1, "pane-1")
+	pane2 := newStandaloneFakePane(2, "pane-2")
 	pane1.FeedOutput([]byte("LEFT-SERVER\r\n"))
 	pane2.FeedOutput([]byte("RIGHT-SERVER\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane1, pane2)
@@ -136,8 +136,8 @@ func TestCaptureFullSessionJSONUsesServerPaneMetadataWithoutAttachedClient(t *te
 	defer cleanup()
 	sess.captureTiming.attachMaxRetries = 1
 
-	pane1 := newStandaloneProxyPane(1, "pane-1")
-	pane2 := newStandaloneProxyPane(2, "pane-2")
+	pane1 := newStandaloneFakePane(1, "pane-1")
+	pane2 := newStandaloneFakePane(2, "pane-2")
 	pane1.FeedOutput([]byte("JSON-SERVER-ONE\r\n"))
 	pane2.FeedOutput([]byte("JSON-SERVER-TWO\r\n"))
 	pane1.Meta.Task = "ship"
@@ -212,7 +212,7 @@ func TestCaptureFullSessionHistoryJSONSeparatesScrollback(t *testing.T) {
 	defer cleanup()
 	sess.captureTiming.attachMaxRetries = 1
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	var output strings.Builder
 	for i := 1; i <= 30; i++ {
 		fmt.Fprintf(&output, "SERVER-HISTORY-%02d\r\n", i)
@@ -250,7 +250,7 @@ func TestCaptureClientFlagForwardsToAttachedClient(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -287,7 +287,7 @@ func TestCaptureClientFlagForwardsFullSessionToAttachedClient(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -324,7 +324,7 @@ func TestCaptureLegacyClientEnvForwardsSinglePaneToAttachedClient(t *testing.T) 
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -361,7 +361,7 @@ func TestCaptureLegacyClientEnvForwardsFullSessionToAttachedClient(t *testing.T)
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -399,7 +399,7 @@ func TestCaptureClientFlagRequiresAttachedClient(t *testing.T) {
 	defer cleanup()
 	sess.captureTiming.attachMaxRetries = 1
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -417,7 +417,7 @@ func TestCaptureFullSessionDefaultDoesNotSendClientCaptureRequest(t *testing.T) 
 	defer cleanup()
 	sess.captureTiming.responseTimeout = 20 * time.Millisecond
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.FeedOutput([]byte("SERVER-LOCAL\r\n"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
@@ -447,7 +447,7 @@ func TestCaptureFullSessionDuringBusyOutputDoesNotRequestClientRepaint(t *testin
 	defer cleanup()
 	sess.captureTiming.responseTimeout = 20 * time.Millisecond
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
 	captureClient := attachCaptureClientForCommandTest(t, sess)
@@ -477,7 +477,7 @@ func TestCaptureHistoryPaneUsesServerHistoryPath(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	pane.SetRetainedHistory([]string{"SERVER-HISTORY"})
 	pane.FeedOutput([]byte("SERVER-VISIBLE"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
@@ -556,7 +556,7 @@ func TestCaptureSinglePaneLocallyReturnsResolveError(t *testing.T) {
 	_, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	pane := newStandaloneProxyPane(1, "pane-1")
+	pane := newStandaloneFakePane(1, "pane-1")
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
 

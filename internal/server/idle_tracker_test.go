@@ -73,10 +73,10 @@ func TestIdleTrackerSnapshotStateAndStopPane(t *testing.T) {
 	tracker := NewIdleTracker(testClockFn(clk))
 	tracker.VTIdleSettle = 2 * time.Second
 
-	pane1 := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	pane1 := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
-	pane2 := newProxyPane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: config.AccentColor(1)}, 80, 23, nil, nil, func(data []byte) (int, error) {
+	pane2 := newFakePane(2, mux.PaneMeta{Name: "pane-2", Host: mux.DefaultHost, Color: config.AccentColor(1)}, 80, 23, nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
 	pane1.SetCreatedAt(clk.Now().Add(-5 * time.Second))

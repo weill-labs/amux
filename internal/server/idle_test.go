@@ -43,7 +43,7 @@ func setupWaitIdleTestPane(t *testing.T) (*Server, *Session, *mux.Pane, func()) 
 	t.Helper()
 
 	srv, sess, cleanup := newCommandTestSession(t)
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),
@@ -259,7 +259,7 @@ func TestPaneOutputCallbackEmitsIdleEventAfterQuiescence(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),
@@ -295,7 +295,7 @@ func TestCurrentStateEventsIncludeExitedForIdlePane(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),

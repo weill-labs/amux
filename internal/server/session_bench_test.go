@@ -27,8 +27,8 @@ type discardAddr string
 func (a discardAddr) Network() string { return "discard" }
 func (a discardAddr) String() string  { return string(a) }
 
-func benchProxyPane(id uint32) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{
+func benchFakePane(id uint32) *mux.Pane {
+	return newFakePane(id, mux.PaneMeta{
 		Name:  fmt.Sprintf("pane-%d", id),
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),
@@ -39,7 +39,7 @@ func benchProxyPane(id uint32) *mux.Pane {
 
 func benchSessionWithPanes(n int) *Session {
 	panes := make([]*mux.Pane, 0, n)
-	first := benchProxyPane(1)
+	first := benchFakePane(1)
 	panes = append(panes, first)
 
 	w := mux.NewWindow(first, 80, 200)
@@ -47,7 +47,7 @@ func benchSessionWithPanes(n int) *Session {
 	w.Name = "window-1"
 
 	for i := 2; i <= n; i++ {
-		pane := benchProxyPane(uint32(i))
+		pane := benchFakePane(uint32(i))
 		panes = append(panes, pane)
 		if _, err := w.SplitRoot(mux.SplitHorizontal, pane); err != nil {
 			panic(err)

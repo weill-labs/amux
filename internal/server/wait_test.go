@@ -288,7 +288,7 @@ func TestBeginPaneOutputWait(t *testing.T) {
 		sess := newSession("test-begin-pane-output-wait-matched")
 		defer stopSessionBackgroundLoops(t, sess)
 
-		pane := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+		pane := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 			return len(data), nil
 		})
 		mustSessionMutation(t, sess, func(sess *Session) {
@@ -317,7 +317,7 @@ func TestBeginPaneOutputWait(t *testing.T) {
 		sess := newSession("test-begin-pane-output-wait-notify")
 		defer stopSessionBackgroundLoops(t, sess)
 
-		pane := newProxyPane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+		pane := newFakePane(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: config.AccentColor(0)}, 80, 23, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 			return len(data), nil
 		})
 		mustSessionMutation(t, sess, func(sess *Session) {

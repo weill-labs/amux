@@ -262,13 +262,13 @@ func readSignalCount(t *testing.T, signalFile string) int {
 	return len(data)
 }
 
-func TestProxyPaneFeedOutputSnapshotsAndClose(t *testing.T) {
+func TestPaneWithoutProcessFeedOutputSnapshotsAndClose(t *testing.T) {
 	t.Parallel()
 
 	var writes [][]byte
 	var callbackSeq uint64
 	var callbackData []byte
-	p := NewProxyPaneWithScrollback(7, PaneMeta{
+	p := NewPaneWithoutProcess(7, PaneMeta{
 		Name:  "pane-7",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
@@ -969,7 +969,7 @@ func TestCloseHandlesUnstartedProcessPane(t *testing.T) {
 func TestCloseAcceptsForbiddenOwnerInNonDebugBuilds(t *testing.T) {
 	t.Parallel()
 
-	p := NewProxyPaneWithScrollback(8, PaneMeta{
+	p := NewPaneWithoutProcess(8, PaneMeta{
 		Name:  "pane-8",
 		Host:  DefaultHost,
 		Color: "f5e0dc",

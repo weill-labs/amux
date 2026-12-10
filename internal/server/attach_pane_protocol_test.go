@@ -84,7 +84,7 @@ func cleanupAttachPaneProtocolSession(t *testing.T, sess *Session) {
 }
 
 func newAttachPaneProtocolPane(sess *Session, id uint32, writes chan<- []byte) *mux.Pane {
-	return sess.ownPane(newProxyPane(id, mux.PaneMeta{
+	return sess.ownPane(newFakePane(id, mux.PaneMeta{
 		Name:  fmt.Sprintf(mux.PaneNameFormat, id),
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),

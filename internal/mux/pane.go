@@ -838,11 +838,12 @@ func (p *Pane) logCloseWarning(message string, fields ...any) {
 	p.onCloseWarning(p, message, fields...)
 }
 
-// NewProxyPaneWithScrollback creates a proxy pane with an explicit retained
-// scrollback limit.
-func NewProxyPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int,
+// NewPaneWithoutProcess creates a pane with no PTY or process. Write sends
+// input to the input function, and FeedOutput supplies output. Tests use it as
+// a lightweight pane that needs no shell.
+func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
 	scrollbackLines int, onOutput func(uint32, []byte, uint64), onExit func(uint32, string),
-	writeOverride func([]byte) (int, error)) *Pane {
+	input func([]byte) (int, error)) *Pane {
 	manualBranch, err := NormalizePaneMeta(&meta)
 	if err != nil {
 		panic(err)
@@ -855,7 +856,7 @@ func NewProxyPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int,
 		ID:               id,
 		Meta:             meta,
 		emulator:         emu,
-		writeOverride:    writeOverride,
+		writeOverride:    input,
 		exitDone:         exitDone,
 		drainLoopDone:    make(chan struct{}),
 		onOutput:         onOutput,

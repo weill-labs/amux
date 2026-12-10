@@ -8,7 +8,7 @@ import (
 )
 
 func testPane(id uint32) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{Name: fmt.Sprintf(mux.PaneNameFormat, id)}, 80, 22, nil, nil, nil)
+	return newFakePane(id, mux.PaneMeta{Name: fmt.Sprintf(mux.PaneNameFormat, id)}, 80, 22, nil, nil, nil)
 }
 
 func TestMovePaneToWindowMovesPaneAcrossWindows(t *testing.T) {

@@ -42,7 +42,7 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 			stopCrashCheckpointLoop(t, sess)
 			defer stopSessionBackgroundLoops(t, sess)
 
-			pane := newProxyPane(1, mux.PaneMeta{
+			pane := newFakePane(1, mux.PaneMeta{
 				Name:  "pane-1",
 				Host:  mux.DefaultHost,
 				Color: "f5e0dc",
@@ -109,7 +109,7 @@ func TestHandleAttachStoresColorProfile(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	pane := newProxyPane(1, mux.PaneMeta{
+	pane := newFakePane(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",

@@ -423,7 +423,7 @@ func waitForPaneSnapshotContent(t *testing.T, pane *mux.Pane, substr string) pro
 }
 
 func newAttachTestPane(sess *Session, id uint32, name string, cols, rows int) *mux.Pane {
-	return newProxyPane(id, mux.PaneMeta{
+	return newFakePane(id, mux.PaneMeta{
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),

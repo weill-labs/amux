@@ -15,7 +15,7 @@ func TestQueuedCommandDebugScrollbackReportsPaneAndSessionTotals(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
-	p1 := sess.ownPane(mux.NewProxyPaneWithScrollback(1, mux.PaneMeta{
+	p1 := sess.ownPane(mux.NewPaneWithoutProcess(1, mux.PaneMeta{
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),

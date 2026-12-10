@@ -27,7 +27,7 @@ func TestSessionFindPaneByRef(t *testing.T) {
 		{12, "shared"},
 	}
 	for _, p := range panes {
-		sess.Panes = append(sess.Panes, newProxyPane(
+		sess.Panes = append(sess.Panes, newFakePane(
 			p.id,
 			mux.PaneMeta{Name: p.name, Host: mux.DefaultHost, Color: "f5e0dc"},
 			80,
@@ -108,7 +108,7 @@ func TestKillOrphanedPaneViaFallback(t *testing.T) {
 	orphanID := mustSessionQuery(t, sess, func(sess *Session) uint32 {
 		return sess.counter.Add(1)
 	})
-	orphanPane := newProxyPane(orphanID, mux.PaneMeta{
+	orphanPane := newFakePane(orphanID, mux.PaneMeta{
 		Name: "orphan-pane", Host: "remote", Color: "f5e0dc",
 	}, 80, 23,
 		sess.paneOutputCallback(),
