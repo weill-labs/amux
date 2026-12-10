@@ -5,6 +5,7 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
@@ -368,4 +369,43 @@ func canonicalPathForTest(t *testing.T, path string) string {
 		return filepath.Clean(path)
 	}
 	return filepath.Clean(resolved)
+}
+
+// Respawn builds the replacement pane off the event loop, and launching
+// it writes reserved keys into the metadata's KV map. The target must
+// carry its own copy of the pane's metadata: sharing the live pane's KV
+// map raced the event loop's layout snapshots (a concurrent map write).
+func TestQueryRespawnTargetSnapshotsPaneMetaWithoutSharingIt(t *testing.T) {
+	t.Parallel()
+
+	_, sess, cleanup := newCommandTestSession(t)
+	defer cleanup()
+
+	pane := newTestPane(sess, 1, "pane-1")
+	mustSessionMutation(t, sess, func(sess *Session) {
+		pane.Meta.Task = "build"
+		pane.Meta.KV = map[string]string{"owner": "lab-593"}
+		pane.SetMetaManualBranch(true)
+	})
+	w := newTestWindowWithPanes(t, sess, 1, "main", pane)
+	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, pane)
+
+	target, err := queryRespawnTarget(sess, 0, []string{"pane-1"})
+	if err != nil {
+		t.Fatalf("queryRespawnTarget: %v", err)
+	}
+	if got, want := target.meta.KV, map[string]string{"owner": "lab-593"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("target.meta.KV = %v, want %v", got, want)
+	}
+	if !target.manualBranch {
+		t.Fatal("target.manualBranch = false, want the pane's manual-branch flag")
+	}
+
+	target.meta.KV["task"] = "build"
+	got := mustSessionQuery(t, sess, func(sess *Session) map[string]string {
+		return mux.CloneMetaKV(sess.findPaneByID(pane.ID).Meta.KV)
+	})
+	if want := map[string]string{"owner": "lab-593"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pane Meta.KV after writing the target's copy = %v, want %v unchanged", got, want)
+	}
 }

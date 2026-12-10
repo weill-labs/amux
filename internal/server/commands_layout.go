@@ -93,7 +93,11 @@ func resolveInheritedPaneDir(sess *Session, pane *mux.Pane) string {
 }
 
 type respawnTarget struct {
-	pane         *mux.Pane
+	pane *mux.Pane
+	// meta and manualBranch snapshot the pane's metadata on the event loop
+	// (meta deep-copied) for the replacement built off it.
+	meta         mux.PaneMeta
+	manualBranch bool
 	colorProfile string
 	startDir     string
 	metaDir      string
@@ -581,6 +585,8 @@ func cmdRespawn(ctx *CommandContext) {
 	}
 	newPane, err := ctx.Sess.buildConfiguredLocalPane(ctx.Srv, localPaneBuildRequest{
 		sourcePane:   target.pane,
+		meta:         target.meta,
+		manualBranch: target.manualBranch,
 		sessionName:  ctx.Sess.Name,
 		colorProfile: target.colorProfile,
 		startDir:     startDir,
@@ -637,6 +643,8 @@ func queryRespawnTarget(sess *Session, actorPaneID uint32, args []string) (respa
 		}
 		return respawnTarget{
 			pane:         pane,
+			meta:         clonePaneMetaForReplacement(pane.Meta),
+			manualBranch: pane.MetaManualBranch(),
 			colorProfile: sess.paneLaunchColorProfile(nil),
 			startDir:     pane.LiveCwd(),
 			metaDir:      pane.Meta.Dir,

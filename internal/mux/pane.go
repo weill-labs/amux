@@ -951,9 +951,13 @@ func (p *Pane) waitForDetachedProcessExit(state detachedPaneState, proc *os.Proc
 	}
 }
 
-func (p *Pane) ReplacementWithColorProfile(sessionName, startDir, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+// ReplacementWithColorProfile starts a new process in a pane that replaces p
+// in place. It runs off the session event loop, so it takes p's metadata as
+// meta and manualBranch, snapshotted (meta deep-copied) on the event loop:
+// reading p.Meta here would race event-loop writes, and launching mutates
+// meta.KV, which must not be the live pane's map.
+func (p *Pane) ReplacementWithColorProfile(meta PaneMeta, manualBranch bool, sessionName, startDir, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
 	cols, rows := p.EmulatorSize()
-	meta := p.Meta
 	launchMeta := meta
 	if startDir != "" {
 		launchMeta.Dir = startDir
@@ -968,9 +972,9 @@ func (p *Pane) ReplacementWithColorProfile(sessionName, startDir, colorProfile s
 		return nil, err
 	}
 	pane.Meta = meta
-	pane.SetMetaManualBranch(p.MetaManualBranch())
+	pane.SetMetaManualBranch(manualBranch)
 	if startDir != "" {
-		pane.ApplyCwdBranch(startDir, p.Meta.GitBranch)
+		pane.ApplyCwdBranch(startDir, meta.GitBranch)
 	}
 	return pane, nil
 }

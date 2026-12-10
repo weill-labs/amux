@@ -21,6 +21,7 @@ type localPaneBuildRequest struct {
 	sourcePane      *mux.Pane
 	id              uint32
 	meta            mux.PaneMeta
+	manualBranch    bool
 	cols            int
 	rows            int
 	sessionName     string
@@ -65,7 +66,7 @@ func cleanupFailedPaneMutationContext(ctx *MutationContext, pane *mux.Pane, err 
 
 func defaultLocalPaneBuilder(req localPaneBuildRequest) (*mux.Pane, error) {
 	if req.sourcePane != nil {
-		return req.sourcePane.ReplacementWithColorProfile(req.sessionName, req.startDir, req.colorProfile, req.onOutput, req.onExit)
+		return req.sourcePane.ReplacementWithColorProfile(req.meta, req.manualBranch, req.sessionName, req.startDir, req.colorProfile, req.onOutput, req.onExit)
 	}
 	return mux.NewPaneWithScrollbackColorProfile(
 		req.id,
