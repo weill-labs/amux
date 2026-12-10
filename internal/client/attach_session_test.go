@@ -755,7 +755,10 @@ func TestReadAttachBootstrapDefersHiddenPaneHistoryUntilLaterWindowActivation(t 
 	}()
 
 	cr := NewClientRenderer(20, 4)
-	if err := readAttachBootstrap(proto.NewReader(clientConn), cr); err != nil {
+	// Read without bootstrap's 50ms replay deadline: the writer goroutine can
+	// miss it under load, and bootstrap would then return before pane-2's
+	// output. The trailing bell still ends the read.
+	if err := readAttachBootstrapFromSource(&blockingAttachReader{reader: proto.NewReader(clientConn)}, cr); err != nil {
 		t.Fatalf("readAttachBootstrap: %v", err)
 	}
 
