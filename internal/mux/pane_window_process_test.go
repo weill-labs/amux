@@ -157,7 +157,6 @@ func newProcessTestPane(t *testing.T, id uint32, name string, cmd *exec.Cmd) *Pa
 	p := &Pane{
 		ID:              id,
 		Meta:            PaneMeta{Name: name, Host: DefaultHost},
-		ptmx:            ptmx,
 		cmd:             cmd,
 		emulator:        NewVTEmulatorWithScrollback(40, 10, DefaultScrollbackLines),
 		exitDone:        make(chan struct{}),
@@ -165,6 +164,7 @@ func newProcessTestPane(t *testing.T, id uint32, name string, cmd *exec.Cmd) *Pa
 		scrollbackLines: effectiveScrollbackLines(DefaultScrollbackLines),
 		scrollbackLimit: effectiveScrollbackLines(DefaultScrollbackLines),
 	}
+	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
 	wireScrollbackCallbacks(p)
 	p.Start()
@@ -645,7 +645,7 @@ func TestRestorePaneWithScrollbackUsesExistingPTYAndProcess(t *testing.T) {
 		t.Fatalf("Render() = %q, want replayed content", p.Render())
 	}
 
-	p.ptmx = nil
+	p.ptmx.Store(nil)
 	if err := p.Resize(12, 5); err != nil {
 		t.Fatalf("Resize(): %v", err)
 	}
@@ -743,11 +743,11 @@ func TestCloseReturnsBeforeBackgroundTeardownCompletes(t *testing.T) {
 
 	p := &Pane{
 		ID:       1,
-		ptmx:     ptmxRead,
 		process:  cmd.Process,
 		emulator: NewVTEmulatorWithScrollback(20, 4, DefaultScrollbackLines),
 		exitDone: make(chan struct{}),
 	}
+	p.ptmx.Store(ptmxRead)
 	p.startActor()
 
 	var releaseOnce sync.Once
@@ -925,11 +925,11 @@ func TestCloseHandlesUnstartedProcessPane(t *testing.T) {
 
 	p := &Pane{
 		ID:       9,
-		ptmx:     ptmxRead,
 		cmd:      cmd,
 		emulator: NewVTEmulatorWithScrollback(20, 4, DefaultScrollbackLines),
 		exitDone: make(chan struct{}),
 	}
+	p.ptmx.Store(ptmxRead)
 	p.startActor()
 
 	waitDone := make(chan error, 1)
@@ -1354,11 +1354,63 @@ func stopDetachedPane(p *Pane, state detachedPaneState) {
 	}
 }
 
-// ForegroundJobState is called off the pane actor (crash checkpoints,
-// capture, wait idle) while Close detaches and closes the PTY on it. The
-// PTY master must only be read on the actor, or the read races the detach
-// and, after close, an ioctl can hit a reused fd. Run under -race.
-func TestForegroundJobStateDuringCloseDoesNotRace(t *testing.T) {
+// These Pane methods run off the pane actor (crash checkpoints, capture,
+// wait idle, client input, reload) while Close detaches and closes the PTY
+// master on the actor. Each must read the master safely, and fd-level work
+// must never run on a closed (and possibly reused) fd. Run under -race.
+func TestPTYReadersDuringCloseDoNotRace(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		read func(*Pane)
+	}{
+		{name: "ForegroundJobState", read: func(p *Pane) { _ = p.ForegroundJobState() }},
+		{name: "PtmxFd", read: func(p *Pane) { _ = p.PtmxFd() }},
+		{name: "Write", read: func(p *Pane) { _, _ = p.Write([]byte(" ")) }},
+		{name: "AcceptsInput", read: func(p *Pane) { _ = p.AcceptsInput() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p, err := NewPaneWithScrollback(99, PaneMeta{
+				Name:  "pane-99",
+				Host:  DefaultHost,
+				Color: "f5e0dc",
+			}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+			if err != nil {
+				t.Fatalf("NewPaneWithScrollback: %v", err)
+			}
+			p.Start()
+
+			stop := make(chan struct{})
+			readerDone := make(chan struct{})
+			go func() {
+				defer close(readerDone)
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						tt.read(p)
+					}
+				}
+			}()
+
+			if err := p.Close(); err != nil {
+				t.Fatalf("Close() = %v", err)
+			}
+			if err := p.WaitClosed(); err != nil {
+				t.Fatalf("WaitClosed() = %v", err)
+			}
+			close(stop)
+			<-readerDone
+		})
+	}
+}
+
+func TestPTYAccessAfterCloseReportsNoPTY(t *testing.T) {
 	t.Parallel()
 
 	p, err := NewPaneWithScrollback(99, PaneMeta{
@@ -1370,27 +1422,48 @@ func TestForegroundJobStateDuringCloseDoesNotRace(t *testing.T) {
 		t.Fatalf("NewPaneWithScrollback: %v", err)
 	}
 	p.Start()
-
-	stop := make(chan struct{})
-	readerDone := make(chan struct{})
-	go func() {
-		defer close(readerDone)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				_ = p.ForegroundJobState()
-			}
-		}
-	}()
-
 	if err := p.Close(); err != nil {
 		t.Fatalf("Close() = %v", err)
 	}
 	if err := p.WaitClosed(); err != nil {
 		t.Fatalf("WaitClosed() = %v", err)
 	}
-	close(stop)
-	<-readerDone
+
+	if got := p.PtmxFd(); got != -1 {
+		t.Errorf("PtmxFd() after Close = %d, want -1", got)
+	}
+	if p.AcceptsInput() {
+		t.Error("AcceptsInput() after Close = true, want false")
+	}
+	if _, err := p.Write([]byte("x")); err == nil {
+		t.Error("Write() after Close = nil error, want an error")
+	}
+	if pgrp, err := p.foregroundProcessGroup(); pgrp != 0 || err != nil {
+		t.Errorf("foregroundProcessGroup() after Close = (%d, %v), want (0, nil)", pgrp, err)
+	}
+}
+
+func TestWithPTYFdReportsClosedMaster(t *testing.T) {
+	t.Parallel()
+
+	f, err := os.CreateTemp(t.TempDir(), "ptmx")
+	if err != nil {
+		t.Fatalf("CreateTemp: %v", err)
+	}
+	_ = f.Close()
+	p := newPaneWithPTYForTest(f)
+
+	called := false
+	if err := p.withPTYFd(func(*os.File, uintptr) { called = true }); err == nil {
+		t.Fatal("withPTYFd on a closed master = nil error, want an error")
+	}
+	if called {
+		t.Fatal("withPTYFd ran fn on a closed master")
+	}
+	if got := p.PtmxFd(); got != -1 {
+		t.Fatalf("PtmxFd() on a closed master = %d, want -1", got)
+	}
+	if _, err := p.foregroundProcessGroup(); err == nil {
+		t.Fatal("foregroundProcessGroup() on a closed master = nil error, want an error")
+	}
 }

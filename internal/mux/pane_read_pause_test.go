@@ -30,11 +30,11 @@ func startPipeReadLoopPane(t *testing.T, onOutput func(uint32, []byte, uint64)) 
 	}
 	p := &Pane{
 		ID:       1,
-		ptmx:     r,
 		emulator: NewVTEmulatorWithScrollback(40, 4, DefaultScrollbackLines),
 		exitDone: make(chan struct{}),
 		onOutput: onOutput,
 	}
+	p.ptmx.Store(r)
 	p.startActor()
 	done := make(chan struct{})
 	go p.readLoop(r, done, p.openReadGate(r, done))
@@ -239,10 +239,10 @@ func TestCloseWakesReadLoopBlockedOnPollablePTY(t *testing.T) {
 
 	p := &Pane{
 		ID:       1,
-		ptmx:     r,
 		emulator: NewVTEmulatorWithScrollback(20, 4, DefaultScrollbackLines),
 		exitDone: make(chan struct{}),
 	}
+	p.ptmx.Store(r)
 	p.startActor()
 	p.Start()
 

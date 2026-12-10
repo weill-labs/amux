@@ -14,7 +14,7 @@ func markPaneResizeError(t *testing.T, pane *Pane) {
 	}
 	_ = w.Close()
 	_ = r.Close()
-	pane.ptmx = r
+	pane.ptmx.Store(r)
 }
 
 func mustSplitRootPane(t *testing.T, w *Window, dir SplitDir, pane *Pane) {

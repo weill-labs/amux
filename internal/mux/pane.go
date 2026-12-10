@@ -82,7 +82,10 @@ type Pane struct {
 	runtimePID      int
 	runtimeShellCmd string
 
-	ptmx     *os.File
+	// ptmx is the PTY master. It is set at construction and cleared only by
+	// detachRuntimeState on the pane actor; it is atomic because client
+	// input, checkpoints and capture read it from other goroutines.
+	ptmx     atomic.Pointer[os.File]
 	cmd      *exec.Cmd
 	process  *os.Process // set for restored panes (where cmd is nil)
 	emulator TerminalEmulator
@@ -207,7 +210,6 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 	p := &Pane{
 		ID:               id,
 		Meta:             meta,
-		ptmx:             ptmx,
 		cmd:              cmd,
 		emulator:         emu,
 		exitDone:         make(chan struct{}),
@@ -218,6 +220,7 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
 		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
 	}
+	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(cmd, nil)
 	wireScrollbackCallbacks(p)
@@ -337,7 +340,6 @@ func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows
 	p := &Pane{
 		ID:               id,
 		Meta:             meta,
-		ptmx:             ptmx,
 		process:          proc,
 		emulator:         emu,
 		exitDone:         make(chan struct{}),
@@ -349,6 +351,7 @@ func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows
 		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
 		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
 	}
+	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, proc)
 	wireScrollbackCallbacks(p)
@@ -414,13 +417,42 @@ func (p *Pane) ScrollbackSourceWidth(row int) int {
 	})
 }
 
-// PtmxFd returns the file descriptor number for the PTY master.
-// Returns -1 for a pane without a PTY.
-func (p *Pane) PtmxFd() int {
-	if p.ptmx == nil {
-		return -1
+// loadPTY returns the PTY master, or nil once the pane has been detached or
+// for a pane without a PTY. Safe on any goroutine. The file may be closed
+// concurrently after it is returned: os.File methods report ErrClosed then,
+// and fd-level work must go through withPTYFd.
+func (p *Pane) loadPTY() *os.File {
+	return p.ptmx.Load()
+}
+
+// withPTYFd runs fn with the PTY master's fd while holding a reference on
+// it, so a concurrent Close cannot release the fd (and let its number be
+// reused) mid-call. It returns errPaneNoPTY when the pane has no PTY and an
+// error when the master is already closed.
+func (p *Pane) withPTYFd(fn func(f *os.File, fd uintptr)) error {
+	f := p.loadPTY()
+	if f == nil {
+		return errPaneNoPTY
 	}
-	return int(p.ptmx.Fd())
+	rc, err := f.SyscallConn()
+	if err != nil {
+		return err
+	}
+	return rc.Control(func(fd uintptr) { fn(f, fd) })
+}
+
+var errPaneNoPTY = errors.New("pane has no PTY")
+
+// PtmxFd returns the file descriptor number for the PTY master.
+// Returns -1 for a pane without a PTY or whose PTY is closed.
+func (p *Pane) PtmxFd() int {
+	n := -1
+	_ = p.withPTYFd(func(f *os.File, _ uintptr) {
+		// f.Fd rather than the Control fd keeps PtmxFd's previous
+		// behaviour: Fd also switches the file to blocking mode.
+		n = int(f.Fd())
+	})
+	return n
 }
 
 // ShellName returns the shell's command name (e.g., "bash", "zsh") without
@@ -523,13 +555,13 @@ func (p *Pane) Start() {
 		startDrain    bool
 	)
 	p.withActor(func() {
-		ptmx = p.ptmx
+		ptmx = p.ptmx.Load()
 		emulator = p.emulator
 		cmd = p.cmd
 		proc = p.process
 		p.setRuntimeProcessInfo(cmd, proc)
 		exitDone = p.exitDone
-		if p.ptmx != nil && p.readLoopDone == nil {
+		if ptmx != nil && p.readLoopDone == nil {
 			p.readLoopDone = make(chan struct{})
 		}
 		if p.drainLoopDone == nil {
@@ -678,10 +710,11 @@ func (p *Pane) Write(data []byte) (int, error) {
 	if p.input != nil {
 		return writeAll(data, p.input)
 	}
-	if p.ptmx == nil {
+	ptmx := p.loadPTY()
+	if ptmx == nil {
 		return 0, errors.New("pane not ready")
 	}
-	return writeAll(data, p.ptmx.Write)
+	return writeAll(data, ptmx.Write)
 }
 
 // AcceptsInput reports whether writes can be routed to the pane immediately.
@@ -691,7 +724,7 @@ func (p *Pane) AcceptsInput() bool {
 	if p == nil {
 		return false
 	}
-	return p.input != nil || p.ptmx != nil
+	return p.input != nil || p.loadPTY() != nil
 }
 
 func writeAll(data []byte, write func([]byte) (int, error)) (int, error) {
@@ -721,10 +754,11 @@ func (p *Pane) SuppressCallbacks() {
 }
 
 func (p *Pane) resizePTY(cols, rows int) error {
-	if p.ptmx == nil {
+	ptmx := p.ptmx.Load()
+	if ptmx == nil {
 		return nil
 	}
-	return pty.Setsize(p.ptmx, &pty.Winsize{
+	return pty.Setsize(ptmx, &pty.Winsize{
 		Cols: uint16(cols),
 		Rows: uint16(rows),
 	})
@@ -891,7 +925,7 @@ type detachedPaneState struct {
 func (p *Pane) detachRuntimeState() detachedPaneState {
 	return paneActorValue(p, func() detachedPaneState {
 		state := detachedPaneState{
-			ptmx:          p.ptmx,
+			ptmx:          p.ptmx.Load(),
 			cmd:           p.cmd,
 			process:       p.process,
 			emulator:      p.emulator,
@@ -900,7 +934,7 @@ func (p *Pane) detachRuntimeState() detachedPaneState {
 			waitLoopDone:  p.waitLoopDone,
 			exitDone:      p.exitDone,
 		}
-		p.ptmx = nil
+		p.ptmx.Store(nil)
 		p.cmd = nil
 		p.process = nil
 		p.readLoopDone = nil
