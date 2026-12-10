@@ -485,6 +485,10 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 	p1 := mustCreatePane(t, sess, srv, 80, 23)
 	w := newTestWindowWithPanes(t, sess, 1, "window-1", p1)
 	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, p1)
+	// spawn inherits the active pane's cwd; the default resolver forks lsof
+	// and git, which can take longer than the build-start wait under load.
+	inheritedDir := t.TempDir()
+	sess.PaneMetaResolver = func(*mux.Pane) (string, string) { return inheritedDir, "" }
 
 	buildStarted := make(chan struct{})
 	buildFinished := make(chan struct{})
@@ -496,6 +500,16 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 		<-releaseBuild
 		return nil, buildErr
 	}
+	// Release the build if the test fails while it is blocked, so cleanup's
+	// wait for pending local pane builds does not hang the package.
+	buildReleased := false
+	release := func() {
+		if !buildReleased {
+			buildReleased = true
+			close(releaseBuild)
+		}
+	}
+	defer release()
 
 	serverConn, peerConn := net.Pipe()
 	defer serverConn.Close()
@@ -531,9 +545,11 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 		queryDone <- struct{}{}
 	}()
 
+	// The build stays blocked until release, so a query that completes at all
+	// proves the event loop is not waiting on it.
 	select {
 	case <-queryDone:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("event loop blocked while local pane build was in progress")
 	}
 
@@ -572,7 +588,7 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 		t.Fatal("timeout waiting for spawn command result")
 	}
 
-	close(releaseBuild)
+	release()
 
 	waitForSignal(t, buildFinished, "local pane build finished")
 
