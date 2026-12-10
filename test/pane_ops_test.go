@@ -181,13 +181,9 @@ func TestResetClearsPaneStateAndAcceptsNewOutput(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-reset-history-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 25); do echo \"RESET-HIST-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-reset-history.sh", scrollbackFillScript("RESET-HIST-", 25))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", "RESET-HIST-25")
 
 	beforeHistory := h.runCmd("capture", "--history", "pane-1")

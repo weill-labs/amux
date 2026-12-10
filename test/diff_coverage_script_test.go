@@ -1,7 +1,6 @@
 package test
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,8 +12,8 @@ func TestCheckDiffCoverageScriptFailsWhenCoverageRunProducesNoProfile(t *testing
 
 	tempDir := t.TempDir()
 	copyIssueMetaFixture(t, tempDir, "scripts/check-diff-coverage.sh")
-	writeExecutableScript(t, filepath.Join(tempDir, "scripts", "coverage.sh"), "#!/bin/sh\nexit 3\n")
-	writeExecutableScript(t, filepath.Join(tempDir, "git"), `#!/bin/sh
+	writeTestExecutable(t, filepath.Join(tempDir, "scripts", "coverage.sh"), "#!/bin/sh\nexit 3\n")
+	writeTestExecutable(t, filepath.Join(tempDir, "git"), `#!/bin/sh
 if [ "$1" = "diff" ]; then
     printf 'changed.go\n'
 fi
@@ -43,8 +42,8 @@ func TestCheckDiffCoverageScriptDefaultsTargetWithoutCodecovConfig(t *testing.T)
 
 	tempDir := t.TempDir()
 	copyIssueMetaFixture(t, tempDir, "scripts/check-diff-coverage.sh")
-	writeExecutableScript(t, filepath.Join(tempDir, "scripts", "coverage.sh"), "#!/bin/sh\nexit 3\n")
-	writeExecutableScript(t, filepath.Join(tempDir, "git"), `#!/bin/sh
+	writeTestExecutable(t, filepath.Join(tempDir, "scripts", "coverage.sh"), "#!/bin/sh\nexit 3\n")
+	writeTestExecutable(t, filepath.Join(tempDir, "git"), `#!/bin/sh
 if [ "$1" = "diff" ]; then
     printf 'changed.go\n'
 fi
@@ -60,17 +59,6 @@ exit 0
 	}
 	if !strings.Contains(string(out), "coverage generation failed and did not produce merged-coverage.txt") {
 		t.Fatalf("output = %q, want the script to reach the coverage run", out)
-	}
-}
-
-func writeExecutableScript(t *testing.T, path, contents string) {
-	t.Helper()
-
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
-	}
-	if err := os.WriteFile(path, []byte(contents), 0755); err != nil {
-		t.Fatalf("write %s: %v", path, err)
 	}
 }
 
@@ -135,11 +123,11 @@ func TestCheckDiffCoverageScriptModes(t *testing.T) {
 			tempDir := t.TempDir()
 			copyIssueMetaFixture(t, tempDir, "scripts/check-diff-coverage.sh")
 			coverageLog := filepath.Join(tempDir, "coverage-args.log")
-			writeExecutableScript(t, filepath.Join(tempDir, "scripts", "coverage.sh"),
+			writeTestExecutable(t, filepath.Join(tempDir, "scripts", "coverage.sh"),
 				"#!/bin/sh\necho \"$*\" > \"$COVERAGE_LOG\"\necho 'mode: atomic' > merged-coverage.txt\nexit \"$COVERAGE_RC\"\n")
-			writeExecutableScript(t, filepath.Join(tempDir, "git"),
+			writeTestExecutable(t, filepath.Join(tempDir, "git"),
 				"#!/bin/sh\nif [ \"$1\" = \"diff\" ]; then\n    printf 'changed.go\\n'\nfi\nexit 0\n")
-			writeExecutableScript(t, filepath.Join(tempDir, "go"),
+			writeTestExecutable(t, filepath.Join(tempDir, "go"),
 				"#!/bin/sh\nif [ \"$1\" = \"list\" ]; then\n    echo example.com/m\n    exit 0\nfi\nexit \"$DIFF_RC\"\n")
 
 			args := append([]string{filepath.Join(tempDir, "scripts/check-diff-coverage.sh"), "--no-fetch", "--target", "70"}, tt.args...)

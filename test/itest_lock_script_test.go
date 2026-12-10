@@ -54,7 +54,7 @@ func TestRunWithItestLock(t *testing.T) {
 			binDir := t.TempDir()
 			lockfLog := filepath.Join(tmp, "lockf.log")
 			if tt.withLockf {
-				writeExecutableScript(t, filepath.Join(binDir, "lockf"),
+				writeTestExecutable(t, filepath.Join(binDir, "lockf"),
 					"#!/bin/sh\necho \"$1 $2\" > \"$LOCKF_LOG\"\nshift 2\nexec \"$@\"\n")
 			}
 
@@ -101,7 +101,7 @@ func TestPushMainRebasesOntoOriginMainInsideLock(t *testing.T) {
 	root := t.TempDir()
 	binDir := t.TempDir()
 	lockfLog := filepath.Join(root, "lockf.log")
-	writeExecutableScript(t, filepath.Join(binDir, "lockf"),
+	writeTestExecutable(t, filepath.Join(binDir, "lockf"),
 		"#!/bin/sh\necho \"$*\" > \"$LOCKF_LOG\"\nshift 2\nexec \"$@\"\n")
 	env := []string{
 		"PATH=" + binDir + ":" + os.Getenv("PATH"),

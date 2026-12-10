@@ -1,8 +1,6 @@
 package test
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,11 +20,7 @@ func normalizeCaptureScreen(capture, sessionName string) string {
 
 func writeCursorAssembledScript(t *testing.T, body string) string {
 	t.Helper()
-	scriptPath := filepath.Join(t.TempDir(), "cursor-assembled.sh")
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\nset -eu\n"+body), 0o755); err != nil {
-		t.Fatalf("writing script: %v", err)
-	}
-	return scriptPath
+	return writeTestScript(t, "cursor-assembled.sh", "#!/bin/sh\nset -eu\n"+body)
 }
 
 func TestCaptureDisplayMatchesCaptureForCursorAssembledGraphemes(t *testing.T) {
@@ -83,9 +77,9 @@ func TestCaptureDisplayMatchesCaptureForCursorAssembledGraphemes(t *testing.T) {
 			t.Parallel()
 
 			h := newAmuxHarness(t)
-			scriptPath := writeCursorAssembledScript(t, tt.scriptBody)
+			scriptCmd := writeCursorAssembledScript(t, tt.scriptBody)
 
-			h.sendKeys("sh "+scriptPath, "Enter")
+			h.sendKeys(scriptCmd, "Enter")
 			if !h.waitFor("DONE", 10*time.Second) {
 				t.Fatalf("timed out waiting for DONE\nouter:\n%s", h.captureOuter())
 			}

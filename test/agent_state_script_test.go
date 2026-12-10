@@ -119,16 +119,12 @@ done
 printf '\n' >>"$FAKE_AMUX_LOG"
 exit ` + strconv.Itoa(exitCode) + `
 `
-	if err := os.WriteFile(filepath.Join(dir, "amux"), []byte(script), 0755); err != nil {
-		t.Fatalf("write fake amux: %v", err)
-	}
+	writeTestExecutable(t, filepath.Join(dir, "amux"), script)
 }
 
 func writeFakeAgentStateDate(t *testing.T, dir, now string) {
 	t.Helper()
 
 	script := "#!/bin/sh\nprintf '%s\\n' '" + now + "'\n"
-	if err := os.WriteFile(filepath.Join(dir, "date"), []byte(script), 0755); err != nil {
-		t.Fatalf("write fake date: %v", err)
-	}
+	writeTestExecutable(t, filepath.Join(dir, "date"), script)
 }

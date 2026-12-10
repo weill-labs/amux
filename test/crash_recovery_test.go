@@ -187,13 +187,9 @@ func TestCrashRecovery_PreservesHistoryCapture(t *testing.T) {
 	cpWrite := waitForCrashCheckpoint(t, h, 0, crashCheckpointTestTimeout)
 	preCrashCP := readCrashCheckpoint(t, cpWrite.path)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-crash-history-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 45); do echo \"CRASHHIST-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-crash-history.sh", scrollbackFillScript("CRASHHIST-", 45))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	before := waitForHistoryCaptureContains(t, h, "pane-1", "CRASHHIST-45", 10*time.Second)
 	if !strings.Contains(before, "CRASHHIST-01") {
 		t.Fatalf("history capture before crash should include earliest retained line, got:\n%s", before)

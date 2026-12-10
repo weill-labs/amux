@@ -18,9 +18,9 @@ func TestCoverageScriptUsesSelectedToolchain(t *testing.T) {
 	copyIssueMetaFixture(t, tempDir, "scripts/coverage.sh")
 	goroot := filepath.Join(tempDir, "goroot")
 	log := filepath.Join(tempDir, "go.log")
-	writeExecutableScript(t, filepath.Join(tempDir, "go"),
+	writeTestExecutable(t, filepath.Join(tempDir, "go"),
 		"#!/bin/sh\nif [ \"$1 $2\" = \"env GOROOT\" ]; then echo \"$FAKE_GOROOT\"; exit 0; fi\necho \"path-go $1\" >> \"$GO_LOG\"\n")
-	writeExecutableScript(t, filepath.Join(goroot, "bin", "go"),
+	writeTestExecutable(t, filepath.Join(goroot, "bin", "go"),
 		"#!/bin/sh\necho \"goroot-go $1\" >> \"$GO_LOG\"\n")
 
 	cmd := exec.Command("bash", filepath.Join(tempDir, "scripts/coverage.sh"), "--unit-only")

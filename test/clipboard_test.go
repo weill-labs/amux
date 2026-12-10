@@ -5,8 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -206,7 +204,6 @@ func TestCopyModeClipboardLargeUTF8RoundTripsPaste(t *testing.T) {
 	copyHarness.outer.runCmd("resize-window", "120", "40")
 	copyHarness.waitLayout(gen)
 
-	screenScriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-clipboard-fullscreen-%s.sh", copyHarness.session))
 	screenScript := `#!/bin/bash
 python3 - <<'PY'
 for i in range(1, 80):
@@ -214,12 +211,9 @@ for i in range(1, 80):
     print(line)
 PY
 `
-	if err := os.WriteFile(screenScriptPath, []byte(screenScript), 0o755); err != nil {
-		t.Fatalf("write screen script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(screenScriptPath) })
+	screenScriptCmd := writeTestScript(t, "amux-clipboard-fullscreen.sh", screenScript)
 
-	copyHarness.sendKeys(screenScriptPath, "Enter")
+	copyHarness.sendKeys(screenScriptCmd, "Enter")
 	if !copyHarness.waitFor("ROW79", 5*time.Second) {
 		t.Fatalf("expected large UTF-8 screen payload\nScreen:\n%s", copyHarness.captureOuter())
 	}
@@ -254,41 +248,9 @@ PY
 
 	pasteHarness := newServerHarness(t)
 
-	probeScriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-paste-probe-%s.py", pasteHarness.session))
-	probeScript := `#!/usr/bin/env python3
-import hashlib
-import os
-import sys
-import termios
-import tty
+	probeScriptCmd := writeTestScript(t, "amux-paste-probe.py", pasteProbeScript(sentinel, "__PASTE_READY__"))
 
-sentinel = ` + strconv.Quote(sentinel) + `.encode()
-fd = sys.stdin.fileno()
-orig = termios.tcgetattr(fd)
-try:
-    tty.setraw(fd)
-    os.write(1, b"__PASTE_READY__\n")
-    buf = bytearray()
-    while True:
-        ch = os.read(fd, 1)
-        if not ch:
-            break
-        buf += ch
-        if buf.endswith(sentinel):
-            del buf[-len(sentinel):]
-            break
-    digest = hashlib.sha256(bytes(buf)).hexdigest().encode()
-    os.write(1, b"__BYTES=%d__\n" % len(buf))
-    os.write(1, b"__SHA=" + digest + b"__\n")
-finally:
-    termios.tcsetattr(fd, termios.TCSADRAIN, orig)
-`
-	if err := os.WriteFile(probeScriptPath, []byte(probeScript), 0o755); err != nil {
-		t.Fatalf("write probe script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(probeScriptPath) })
-
-	pasteHarness.sendKeys("pane-1", probeScriptPath, "Enter")
+	pasteHarness.sendKeys("pane-1", probeScriptCmd, "Enter")
 	pasteHarness.waitFor("pane-1", "__PASTE_READY__")
 
 	paste := append(append([]byte(nil), decoded...), []byte(sentinel)...)

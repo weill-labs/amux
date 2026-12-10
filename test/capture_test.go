@@ -48,13 +48,9 @@ func TestCapturePaneHistory(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-history-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 50); do echo \"HISTORY-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-history.sh", scrollbackFillScript("HISTORY-", 50))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", "HISTORY-50")
 
 	plain := h.runCmd("capture", "pane-1")
@@ -72,13 +68,9 @@ func TestCapturePaneHistoryJSON(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-history-json-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 40); do echo \"JSONHIST-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-history-json.sh", scrollbackFillScript("JSONHIST-", 40))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", "JSONHIST-40")
 
 	out := h.runCmd("capture", "--history", "--format", "json", "pane-1")
@@ -105,13 +97,9 @@ func TestCapturePaneHistoryWithoutAttachedClient(t *testing.T) {
 
 	h := newServerHarnessPersistent(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-history-headless-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 35); do echo \"NOCLIENT-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-history-headless.sh", scrollbackFillScript("NOCLIENT-", 35))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", "NOCLIENT-35")
 	h.waitIdle("pane-1")
 
@@ -481,17 +469,14 @@ func TestCaptureSingleSplitPaneTrimsLeadingBlankRows(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(t.TempDir(), "split-centered.sh")
 	script := "#!/bin/bash\n" +
 		"clear\n" +
 		"for i in $(seq 1 12); do printf '\\n'; done\n" +
 		"printf 'CENTERED_SPLIT\\n'\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-		t.Fatalf("writing centered script: %v", err)
-	}
+	scriptCmd := writeTestScript(t, "split-centered.sh", script)
 
 	h.splitV()
-	h.sendKeys("pane-2", scriptPath, "Enter")
+	h.sendKeys("pane-2", scriptCmd, "Enter")
 	h.waitFor("pane-2", "CENTERED_SPLIT")
 
 	full := h.capture()

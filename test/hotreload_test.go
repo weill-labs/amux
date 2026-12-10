@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func captureHistoryPaneFromAmux(tb testing.TB, h *AmuxHarness, pane string) proto.CapturePane {
@@ -418,13 +417,9 @@ func TestServerReloadPreservesHistoryCapture(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-reload-history-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 45); do echo \"RLDHIST-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-reload-history.sh", scrollbackFillScript("RLDHIST-", 45))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("RLDHIST-45", 5*time.Second) {
 		t.Fatalf("expected scrollback source before reload\nScreen:\n%s", h.captureOuter())
 	}
@@ -456,13 +451,9 @@ func TestServerReloadPreservesConfiguredHistoryLimit(t *testing.T) {
 scrollback_lines = 5
 `)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-reload-history-limit-%s.sh", h.session))
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 45); do echo \"RLDCFG-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-reload-history-limit.sh", scrollbackFillScript("RLDCFG-", 45))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("RLDCFG-45", 5*time.Second) {
 		t.Fatalf("expected scrollback source before reload\nScreen:\n%s", h.captureOuter())
 	}
@@ -590,15 +581,13 @@ func TestServerReloadTUIRedraw(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-tui-%s.sh", h.session))
-	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/bash
+	scriptCmd := writeTestScript(t, "amux-tui.sh", `#!/bin/bash
 printf '\033[?1049h'
 draw() { printf '\033[2J\033[H'; echo TUIMARK_OK; }
 trap draw WINCH
 draw
 while true; do sleep 60; done
-`), 0755)
-	t.Cleanup(func() { os.Remove(scriptPath) })
+`)
 
 	// The inner pane runs the user's interactive shell; under load its startup
 	// files can take seconds. Type only once it is at a prompt, so the wait
@@ -606,7 +595,7 @@ while true; do sleep 60; done
 	if out := h.runCmd("wait", "idle", "pane-1", "--timeout", "15s"); strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
 		t.Fatalf("inner pane did not reach an idle prompt: %s\nouter:\n%s", strings.TrimSpace(out), h.captureOuter())
 	}
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("TUIMARK_OK", 5*time.Second) {
 		screen := h.captureOuter()
 		t.Fatalf("TUI script did not start\nScreen:\n%s", screen)

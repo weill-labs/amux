@@ -2,8 +2,6 @@ package test
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,13 +82,9 @@ func TestCaptureJSON_FullScreenHistorySeparatesScrollback(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(os.TempDir(), "amux-json-history-"+h.session+".sh")
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 40); do echo \"JSONFULL-$i\"; done\n"), 0755); err != nil {
-		t.Fatalf("writing history script: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-json-history.sh", scrollbackFillScript("JSONFULL-", 40))
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", "JSONFULL-40")
 
 	capture := captureJSONWithArgsFor(t, h.runCmd, "capture", "--history", "--format", "json")
@@ -277,13 +271,10 @@ func TestCaptureJSON_PreservesGraphemeClusters(t *testing.T) {
 
 	line := "GRAPHEMES: Λ̊ 👍🏻 🤷‍♂️ 🇸🇪"
 	doneMarker := "GRAPHEMES_DONE"
-	scriptPath := filepath.Join(t.TempDir(), "graphemes.sh")
 	script := "#!/bin/sh\nclear\nprintf '%s\\n' '" + line + "' '" + doneMarker + "'\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-		t.Fatalf("writing grapheme script: %v", err)
-	}
+	scriptCmd := writeTestScript(t, "graphemes.sh", script)
 
-	h.sendKeys("pane-1", "sh "+scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitFor("pane-1", doneMarker)
 
 	pane := captureJSONPane(t, h, "pane-1")

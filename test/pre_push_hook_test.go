@@ -21,14 +21,10 @@ func TestPrePushHookWarnsWhenOriginMainDiffersFromGitHubMain(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(checksPath), 0755); err != nil {
 		t.Fatalf("mkdir scripts dir: %v", err)
 	}
-	if err := os.WriteFile(checksPath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
-		t.Fatalf("write fake pre-push checks script: %v", err)
-	}
-	if err := os.WriteFile(ghPath, []byte(`#!/bin/sh
+	writeTestExecutable(t, checksPath, "#!/bin/sh\nexit 0\n")
+	writeTestExecutable(t, ghPath, `#!/bin/sh
 printf '%s\n' "$FAKE_GITHUB_MAIN_SHA"
-`), 0755); err != nil {
-		t.Fatalf("write fake gh: %v", err)
-	}
+`)
 
 	initRepo := exec.Command("git", "init", "-q")
 	initRepo.Dir = tempDir
@@ -161,11 +157,9 @@ func TestPrePushHookScrubsGitLocalEnvBeforeRunningTests(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(checksPath), 0755); err != nil {
 		t.Fatalf("mkdir scripts dir: %v", err)
 	}
-	if err := os.WriteFile(checksPath, []byte(`#!/bin/sh
+	writeTestExecutable(t, checksPath, `#!/bin/sh
 env | grep -E '^(GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|GIT_PREFIX)=' >"$FAKE_ENV_LOG" || true
-`), 0755); err != nil {
-		t.Fatalf("write fake pre-push checks script: %v", err)
-	}
+`)
 
 	initRepo := exec.Command("git", "init", "-q")
 	initRepo.Dir = tempDir
@@ -226,9 +220,9 @@ func TestPrePushChecksScript(t *testing.T) {
 			tempDir := t.TempDir()
 			copyIssueMetaFixture(t, tempDir, "scripts/pre-push-checks.sh")
 			stepsLog := filepath.Join(tempDir, "steps.log")
-			writeExecutableScript(t, filepath.Join(tempDir, "go"),
+			writeTestExecutable(t, filepath.Join(tempDir, "go"),
 				"#!/bin/sh\nprintf '%s ' \"$1\" >> \"$STEPS_LOG\"\n[ \"$1\" = \"$FAIL_STEP\" ] && exit 1\nexit 0\n")
-			writeExecutableScript(t, filepath.Join(tempDir, "scripts", "check-diff-coverage.sh"),
+			writeTestExecutable(t, filepath.Join(tempDir, "scripts", "check-diff-coverage.sh"),
 				"#!/bin/sh\nprintf 'diff:%s' \"$*\" >> \"$STEPS_LOG\"\n[ \"$FAIL_STEP\" = diff ] && exit 1\nexit 0\n")
 
 			cmd := exec.Command("bash", filepath.Join(tempDir, "scripts/pre-push-checks.sh"))
@@ -250,7 +244,7 @@ func TestPrePushHookFailsWhenChecksFail(t *testing.T) {
 
 	tempDir := t.TempDir()
 	copyIssueMetaFixture(t, tempDir, ".githooks/pre-push")
-	writeExecutableScript(t, filepath.Join(tempDir, "scripts", "pre-push-checks.sh"), "#!/bin/sh\nexit 1\n")
+	writeTestExecutable(t, filepath.Join(tempDir, "scripts", "pre-push-checks.sh"), "#!/bin/sh\nexit 1\n")
 	initRepo := exec.Command("git", "init", "-q")
 	initRepo.Dir = tempDir
 	initRepo.Env = issueMetaScriptEnv(tempDir)

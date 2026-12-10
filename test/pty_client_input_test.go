@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -119,41 +118,9 @@ func TestPTYClientLargeUTF8PasteDeliversFullPayload(t *testing.T) {
 			h := newServerHarness(t)
 			client := newPTYClientHarness(t, h)
 
-			probeScriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-lab1100-paste-probe-%s-%d.py", h.session, tt.chunkSize))
-			probeScript := `#!/usr/bin/env python3
-import hashlib
-import os
-import sys
-import termios
-import tty
+			probeScriptCmd := writeTestScript(t, "amux-paste-probe.py", pasteProbeScript(sentinel, "__READY__"))
 
-sentinel = ` + strconv.Quote(sentinel) + `.encode()
-fd = sys.stdin.fileno()
-orig = termios.tcgetattr(fd)
-try:
-    tty.setraw(fd)
-    os.write(1, b"__READY__\n")
-    buf = bytearray()
-    while True:
-        ch = os.read(fd, 1)
-        if not ch:
-            break
-        buf += ch
-        if buf.endswith(sentinel):
-            del buf[-len(sentinel):]
-            break
-    digest = hashlib.sha256(bytes(buf)).hexdigest().encode()
-    os.write(1, b"__BYTES=%d__\n" % len(buf))
-    os.write(1, b"__SHA=" + digest + b"__\n")
-finally:
-    termios.tcsetattr(fd, termios.TCSADRAIN, orig)
-`
-			if err := os.WriteFile(probeScriptPath, []byte(probeScript), 0o755); err != nil {
-				t.Fatalf("write probe script: %v", err)
-			}
-			t.Cleanup(func() { os.Remove(probeScriptPath) })
-
-			client.sendText(probeScriptPath)
+			client.sendText(probeScriptCmd)
 			client.sendText("\r")
 
 			if !client.waitForOutput("__READY__", 10*time.Second) {

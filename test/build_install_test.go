@@ -40,9 +40,7 @@ fi
 
 exec %q "$@"
 `, branch, gitPath)
-	if err := os.WriteFile(fakeGit, []byte(script), 0755); err != nil {
-		t.Fatalf("write fake git: %v", err)
-	}
+	writeTestExecutable(t, fakeGit, script)
 
 	pathValue := fakeGitDir
 	replaced := false
@@ -91,9 +89,7 @@ func newInstallTestToolDir(t *testing.T, fakeUID, installTerminfoBin string) str
 	writeTool := func(name, body string) {
 		t.Helper()
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(body), 0755); err != nil {
-			t.Fatalf("write fake %s: %v", name, err)
-		}
+		writeTestExecutable(t, path, body)
 	}
 
 	writeTool("go", fmt.Sprintf(`#!/usr/bin/env bash

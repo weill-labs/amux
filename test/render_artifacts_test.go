@@ -1,11 +1,8 @@
 package test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestCapturePreservesTruncatedStatusPaddingBeforeBorder(t *testing.T) {
@@ -55,17 +52,16 @@ func TestCaptureClearsVacatedCellsAfterShorterRedraw(t *testing.T) {
 
 	h := newServerHarness(t)
 
-	scriptPath := filepath.Join(t.TempDir(), "rewrite-shorter-line.sh")
-	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/sh
+	scriptCmd := writeTestScript(t, "rewrite-shorter-line.sh", `#!/bin/sh
 set -eu
 printf '\033[2J\033[Hbranch history still stays explicit and the worktree is actually'
 sleep 0.1
 printf '\033[Hbranch h'
 sleep 0.1
 printf '\033[K\nDONE\n'
-`), 0o755)
+`)
 
-	h.runShellCommandWithSettle("pane-1", "sh "+scriptPath, "DONE", "200ms")
+	h.runShellCommandWithSettle("pane-1", scriptCmd, "DONE", "200ms")
 
 	serverANSI := h.runCmd("capture", "--ansi", "pane-1")
 	if !strings.Contains(serverANSI, "branch h") {

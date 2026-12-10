@@ -378,7 +378,6 @@ func TestZoomRedrawsAltScreenPaneAtExpandedSize(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "zoom-redraw.log")
-	scriptPath := filepath.Join(tmpDir, "zoom-redraw.sh")
 	script := fmt.Sprintf(`#!/usr/bin/env python3
 import os
 import signal
@@ -411,11 +410,9 @@ threading.Timer(0.2, lambda: os.kill(os.getpid(), signal.SIGWINCH)).start()
 while True:
     time.sleep(60)
 `, logPath)
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatalf("write alt-screen zoom script: %v", err)
-	}
+	scriptCmd := writeTestScript(t, "zoom-redraw.sh", script)
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitForTimeout("pane-1", "DRAW 2 SIZE ", "10s")
 
 	gen := h.generation()
@@ -465,7 +462,6 @@ func TestZoomFirstResizeSignalRedrawsAtExpandedWidth(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "zoom-first-resize.log")
-	scriptPath := filepath.Join(tmpDir, "zoom-first-resize.sh")
 	script := fmt.Sprintf(`#!/usr/bin/env python3
 import os
 import signal
@@ -508,11 +504,9 @@ while True:
         draw()
     time.sleep(0.05)
 `, logPath)
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatalf("write one-shot zoom script: %v", err)
-	}
+	scriptCmd := writeTestScript(t, "zoom-first-resize.sh", script)
 
-	h.sendKeys("pane-1", scriptPath, "Enter")
+	h.sendKeys("pane-1", scriptCmd, "Enter")
 	h.waitForTimeout("pane-1", "READY ", "10s")
 
 	gen := h.generation()

@@ -2,15 +2,11 @@ package test
 
 import (
 	"bytes"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestCopyModeEnterExit(t *testing.T) {
@@ -33,13 +29,9 @@ func TestCopyModeScroll(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	// Generate 50 numbered lines of output using a temp script
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-scroll-%s.sh", h.session))
-	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/bash
-for i in $(seq -w 1 50); do echo "SCROLLTEST-$i"; done
-`), 0755)
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-scroll.sh", scrollbackFillScript("SCROLLTEST-", 50))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 
 	// Wait for the last line to appear, confirming all output was generated
 	if !h.waitFor("SCROLLTEST-50", 5*time.Second) {
@@ -76,13 +68,9 @@ func TestCopyModeKittyCtrlUDHalfPageScroll(t *testing.T) {
 
 	h.runCmd("resize-window", "80", "14")
 
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-kitty-half-page-%s.sh", h.session))
-	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/bash
-for i in $(seq -w 1 40); do echo "KITTYHALF-$i"; done
-`), 0755)
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-kitty-half-page.sh", scrollbackFillScript("KITTYHALF-", 40))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("KITTYHALF-40", 5*time.Second) {
 		t.Fatalf("expected KITTYHALF-40 in output\nScreen:\n%s", h.captureOuter())
 	}
@@ -219,11 +207,9 @@ func TestCopyModeResizeSurvives(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	// Generate output so scrollback has content
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-resize-%s.sh", h.session))
-	testutil.MustWriteFile(t, scriptPath, []byte("#!/bin/bash\nfor i in $(seq -w 1 30); do echo \"RESIZE-$i\"; done\n"), 0755)
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-resize.sh", scrollbackFillScript("RESIZE-", 30))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("RESIZE-30", 5*time.Second) {
 		t.Fatalf("RESIZE-30 not visible\nScreen:\n%s", h.captureOuter())
 	}
@@ -305,13 +291,9 @@ func TestCopyModeVimMotions(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	// Generate output with distinctive words on multiple lines.
-	scriptPath := filepath.Join(os.TempDir(), fmt.Sprintf("amux-motions-%s.sh", h.session))
-	testutil.MustWriteFile(t, scriptPath, []byte(`#!/bin/bash
-for i in $(seq -w 1 50); do echo "ALPHA BRAVO CHARLIE $i"; done
-`), 0755)
-	t.Cleanup(func() { os.Remove(scriptPath) })
+	scriptCmd := writeTestScript(t, "amux-motions.sh", scrollbackFillScript("ALPHA BRAVO CHARLIE ", 50))
 
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("ALPHA BRAVO CHARLIE 50", 5*time.Second) {
 		t.Fatalf("expected output\nScreen:\n%s", h.captureOuter())
 	}

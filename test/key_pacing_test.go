@@ -2,16 +2,13 @@ package test
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-func writeTimingSensitiveScript(t *testing.T, session string, minGap time.Duration) string {
+func writeTimingSensitiveScript(t *testing.T, minGap time.Duration) string {
 	t.Helper()
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("amux-key-pacing-%s-%s.sh", session, t.Name()))
 	script := fmt.Sprintf(`#!/bin/bash
 orig=$(stty -g)
 trap 'stty "$orig"' EXIT
@@ -42,18 +39,14 @@ while True:
 PY
 )"
 `, minGap.Seconds())
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
-	t.Cleanup(func() { os.Remove(path) })
-	return path
+	return writeTestScript(t, "amux-key-pacing.sh", script)
 }
 
 func TestSendKeysPacesEnterAfterText(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := writeTimingSensitiveScript(t, h.session, 20*time.Millisecond)
+	scriptPath := writeTimingSensitiveScript(t, 20*time.Millisecond)
 	h.sendKeys("pane-1", scriptPath, "Enter")
 	h.waitFor("pane-1", "READY")
 
@@ -73,7 +66,7 @@ func TestTypeKeysPacesEnterAfterText(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := writeTimingSensitiveScript(t, h.session, 20*time.Millisecond)
+	scriptPath := writeTimingSensitiveScript(t, 20*time.Millisecond)
 	h.sendKeys(scriptPath, "Enter")
 	if !h.waitFor("READY", 10*time.Second) {
 		t.Fatalf("expected timing-sensitive reader to arm\nscreen:\n%s", h.captureOuter())
@@ -92,7 +85,7 @@ func TestSendKeysDelayFinalAllowsLongerSettleTime(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t)
 
-	scriptPath := writeTimingSensitiveScript(t, h.session, 100*time.Millisecond)
+	scriptPath := writeTimingSensitiveScript(t, 100*time.Millisecond)
 	h.sendKeys("pane-1", scriptPath, "Enter")
 	h.waitFor("pane-1", "READY")
 

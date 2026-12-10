@@ -3,8 +3,6 @@ package test
 import (
 	"encoding/base64"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,42 +100,6 @@ func TestMouseBorderDrag(t *testing.T) {
 		t.Errorf("border should have moved right: was at %d, now at %d.\nScreen:\n%s",
 			borderCol, newBorderCol, h.captureAmux())
 	}
-}
-
-// macOS scans every newly written executable on its first launch, taking
-// 1-5s under load, which outran the 3s waits that follow a script launch.
-// Mouse scripts must therefore run through the already-scanned /bin/bash
-// rather than being executed as fresh files.
-func TestWriteMouseScriptRunsThroughBashNotAsFreshExecutable(t *testing.T) {
-	t.Parallel()
-
-	cmd := writeMouseScript(t, &AmuxHarness{session: "spec"}, "spec", "#!/bin/bash\necho ok\n")
-
-	path, ok := strings.CutPrefix(cmd, "/bin/bash ")
-	if !ok {
-		t.Fatalf("command = %q, want it to run the script via /bin/bash", cmd)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat script: %v", err)
-	}
-	if info.Mode().Perm()&0o111 != 0 {
-		t.Fatalf("script mode = %v, want it not executable", info.Mode().Perm())
-	}
-}
-
-// writeMouseScript writes a bash script for the test and returns the command
-// line that runs it. The script is passed to /bin/bash as data instead of
-// being executed: macOS scans each newly written executable on its first
-// launch, and that scan can outlast the waits that follow the launch.
-func writeMouseScript(t *testing.T, h *AmuxHarness, name, body string) string {
-	t.Helper()
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("%s-%s-%s.sh", name, h.session, t.Name()))
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
-	t.Cleanup(func() { os.Remove(path) })
-	return "/bin/bash " + path
 }
 
 func waitForOuterContains(h *AmuxHarness, fn func(string) bool, timeout time.Duration) bool {
@@ -593,10 +555,8 @@ func TestMouseScrollWheel(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-scroll", `#!/bin/bash
-for i in $(seq -w 1 24); do echo "MWHEEL-$i"; done
-`)
-	h.sendKeys(scriptPath, "Enter")
+	scriptCmd := writeTestScript(t, "mouse-scroll.sh", scrollbackFillScript("MWHEEL-", 24))
+	h.sendKeys(scriptCmd, "Enter")
 	h.waitFor("MWHEEL-24", 3*time.Second)
 
 	screen := h.captureOuter()
@@ -623,10 +583,8 @@ func TestMouseScrollWheelDownExitsCopyMode(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-exit", `#!/bin/bash
-for i in $(seq -w 1 24); do echo "MEXIT-$i"; done
-`)
-	h.sendKeys(scriptPath, "Enter")
+	scriptCmd := writeTestScript(t, "mouse-exit.sh", scrollbackFillScript("MEXIT-", 24))
+	h.sendKeys(scriptCmd, "Enter")
 	h.waitFor("MEXIT-24", 3*time.Second)
 
 	h.scrollAt(40, 12, true)
@@ -643,10 +601,8 @@ func TestMouseScrollWheelTargetsInactivePaneWithoutFocusChange(t *testing.T) {
 	h.splitV()
 	h.assertActive("pane-2")
 
-	scriptPath := writeMouseScript(t, h, "mouse-inactive", `#!/bin/bash
-for i in $(seq -w 1 24); do echo "MINACTIVE-$i"; done
-`)
-	h.runCmd("send-keys", "pane-1", scriptPath, "Enter")
+	scriptCmd := writeTestScript(t, "mouse-inactive.sh", scrollbackFillScript("MINACTIVE-", 24))
+	h.runCmd("send-keys", "pane-1", scriptCmd, "Enter")
 	if !h.waitFor("MINACTIVE-24", 3*time.Second) {
 		t.Fatalf("expected left pane output before wheel-up.\nScreen:\n%s", h.captureOuter())
 	}
@@ -662,7 +618,7 @@ func TestMouseScrollWheelPassThroughAppMouse(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-pass", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-pass.sh", `#!/bin/bash
 orig=$(stty -g)
 trap 'stty "$orig"' EXIT
 stty raw -echo
@@ -685,7 +641,7 @@ print("MOUSE2=" + events[1], flush=True)
 PY
 )"
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("READY", 3*time.Second) {
 		t.Fatalf("expected pass-through script to arm mouse mode.\nScreen:\n%s", h.captureOuter())
 	}
@@ -713,7 +669,7 @@ func TestMouseClickPassThroughAppMouse(t *testing.T) {
 
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-click-pass", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-click-pass.sh", `#!/bin/bash
 orig=$(stty -g)
 trap 'stty "$orig"' EXIT
 stty raw -echo
@@ -736,7 +692,7 @@ print("CLICK2=" + events[1], flush=True)
 PY
 )"
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("READY", 3*time.Second) {
 		t.Fatalf("expected click pass-through script to arm mouse mode.\nScreen:\n%s", h.captureOuter())
 	}
@@ -765,10 +721,10 @@ func TestMouseDragCopiesSelectionInCopyMode(t *testing.T) {
 
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-copy", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-copy.sh", `#!/bin/bash
 echo "MOUSE COPY TARGET"
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("MOUSE COPY TARGET", 3*time.Second) {
 		t.Fatalf("expected copy target output.\nScreen:\n%s", h.captureOuter())
 	}
@@ -851,10 +807,10 @@ func TestMouseDoubleClickCopiesWordInCopyMode(t *testing.T) {
 
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-double", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-double.sh", `#!/bin/bash
 echo "DOUBLE CLICK TARGET"
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("DOUBLE CLICK TARGET", 3*time.Second) {
 		t.Fatalf("expected double-click target output.\nScreen:\n%s", h.captureOuter())
 	}
@@ -874,10 +830,10 @@ func TestMouseTripleClickCopiesLineInCopyMode(t *testing.T) {
 
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-triple", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-triple.sh", `#!/bin/bash
 echo "TRIPLE CLICK TARGET"
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("TRIPLE CLICK TARGET", 3*time.Second) {
 		t.Fatalf("expected triple-click target output.\nScreen:\n%s", h.captureOuter())
 	}
@@ -897,11 +853,11 @@ func TestMouseScrollWheelIgnoredInAltScreenWithoutMouseMode(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	scriptPath := writeMouseScript(t, h, "mouse-alt", `#!/bin/bash
+	scriptCmd := writeTestScript(t, "mouse-alt.sh", `#!/bin/bash
 printf '\033[?1049hALTSCREEN'
 sleep 2
 `)
-	h.sendKeys(scriptPath, "Enter")
+	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("ALTSCREEN", 3*time.Second) {
 		t.Fatalf("expected alt-screen test program output.\nScreen:\n%s", h.captureOuter())
 	}
