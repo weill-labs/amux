@@ -270,8 +270,9 @@ func applyTestSocketDirEnv(env []string) []string {
 	return upsertEnv(env, proto.SocketDirEnv, testSocketDir())
 }
 
-// cleanupStaleTestTempDirs removes amux test build directories left behind
-// when previous test binaries exited before reaching their normal cleanup.
+// cleanupStaleTestTempDirs removes amux test build directories and per-run
+// socket directories left behind when previous test binaries exited before
+// reaching their normal cleanup.
 func cleanupStaleTestTempDirs() {
 	socketDir := testSocketDir()
 	cleanupStaleTestTempDirsWithDeps(testTempDirCleanupDeps{
@@ -289,15 +290,21 @@ func cleanupStaleTestTempDirsWithDeps(deps testTempDirCleanupDeps) {
 		return
 	}
 
-	entries, err := deps.readDir(deps.tempRoot)
+	removeStaleDirs(deps, deps.tempRoot, "amux-test-")
+	// Per-run socket dirs. Must run before this run creates its own.
+	removeStaleDirs(deps, deps.socketDir, testRunLockPrefix)
+}
+
+func removeStaleDirs(deps testTempDirCleanupDeps, root, prefix string) {
+	entries, err := deps.readDir(root)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "amux-test-") {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
 			continue
 		}
-		_ = deps.removeAll(filepath.Join(deps.tempRoot, entry.Name()))
+		_ = deps.removeAll(filepath.Join(root, entry.Name()))
 	}
 }
 

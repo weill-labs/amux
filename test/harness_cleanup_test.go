@@ -263,3 +263,41 @@ func TestListAmuxServerProcessesFindsRunningServer(t *testing.T) {
 	}
 	t.Fatalf("listAmuxServerProcesses did not report pid %s for %s", wantPID, session)
 }
+
+func TestCleanupStaleTestTempDirsRemovesStaleRunSocketDirs(t *testing.T) {
+	t.Parallel()
+
+	socketDir := t.TempDir()
+	staleRunDir := filepath.Join(socketDir, "test-run-429764938")
+	sessionDir := filepath.Join(socketDir, "main-not-a-run")
+	runLock := filepath.Join(socketDir, "test-run-9263.lock")
+	for _, dir := range []string{staleRunDir, sessionDir} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(staleRunDir, "t-0123456789abcdef.lock"), nil, 0o600); err != nil {
+		t.Fatalf("write stale session lock: %v", err)
+	}
+	if err := os.WriteFile(runLock, nil, 0o600); err != nil {
+		t.Fatalf("write run lock: %v", err)
+	}
+
+	cleanupStaleTestTempDirsWithDeps(testTempDirCleanupDeps{
+		tempRoot:              t.TempDir(),
+		socketDir:             socketDir,
+		selfPID:               os.Getpid(),
+		readDir:               os.ReadDir,
+		removeAll:             os.RemoveAll,
+		hasOtherActiveTestRun: func(string, int) bool { return false },
+	})
+
+	if _, err := os.Stat(staleRunDir); !os.IsNotExist(err) {
+		t.Fatalf("stale run socket dir should be removed, stat err=%v", err)
+	}
+	for _, path := range []string{sessionDir, runLock} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("%s should remain, stat err=%v", filepath.Base(path), err)
+		}
+	}
+}
