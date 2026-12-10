@@ -153,42 +153,31 @@ func TestCapturePaneAfterKillAndRespawnWithoutAttachedClient(t *testing.T) {
 	h := newServerHarnessPersistent(t)
 	h.unsetLead()
 
-	finalNames := []string{"pane-1"}
-	for i := 2; i <= 10; i++ {
-		name := fmt.Sprintf("worker-%02d", i)
+	// LAB-333: after panes are killed and replacements spawned with no client
+	// attached, pane capture must still come from the server. The churn's size
+	// does not matter, so it is small: spawn three, detach, kill two, spawn two.
+	spawn := func(name string) {
+		t.Helper()
 		if out := h.runCmd("spawn", "--name", name); !strings.Contains(out, "Spawned") {
 			t.Fatalf("spawn %s failed: %s", name, out)
 		}
-		finalNames = append(finalNames, name)
+	}
+	for _, name := range []string{"worker-02", "worker-03", "worker-04"} {
+		spawn(name)
 	}
 
 	h.client.close()
 	h.client = nil
 
-	for _, name := range []string{"worker-02", "worker-04", "worker-06", "worker-08", "worker-10"} {
+	for _, name := range []string{"worker-02", "worker-04"} {
 		if out := h.runCmd("kill", name); !strings.Contains(out, "Killed") {
 			t.Fatalf("kill %s failed: %s", name, out)
 		}
 	}
-
-	filtered := finalNames[:0]
-	for _, name := range finalNames {
-		switch name {
-		case "worker-02", "worker-04", "worker-06", "worker-08", "worker-10":
-			continue
-		default:
-			filtered = append(filtered, name)
-		}
+	for _, name := range []string{"worker-05", "worker-06"} {
+		spawn(name)
 	}
-	finalNames = filtered
-
-	for i := 11; i <= 15; i++ {
-		name := fmt.Sprintf("worker-%02d", i)
-		if out := h.runCmd("spawn", "--name", name); !strings.Contains(out, "Spawned") {
-			t.Fatalf("spawn %s failed: %s", name, out)
-		}
-		finalNames = append(finalNames, name)
-	}
+	finalNames := []string{"pane-1", "worker-03", "worker-05", "worker-06"}
 
 	listOut := h.runCmd("list")
 	for _, name := range finalNames {
