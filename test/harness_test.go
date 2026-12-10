@@ -3,7 +3,6 @@ package test
 import (
 	"encoding/hex"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -19,6 +18,11 @@ import (
 
 // amuxBin is the path to the built amux binary, set in TestMain.
 var amuxBin string
+
+// amuxReplacementBin is a second copy of amuxBin, already launched once,
+// that rewriteBinaryAtomic links into place to simulate an install. Set in
+// TestMain and read-only afterwards.
+var amuxReplacementBin string
 
 // harnessShell is the hermetic pane shell wrapper, written once in TestMain
 // and read-only afterwards.
@@ -86,31 +90,46 @@ func childGoCachePath(fallbackParent string) string {
 	return filepath.Join(fallbackParent, ".gocache")
 }
 
+// prepareSharedBinaries makes the shared amux binary read-only and writes
+// a warmed replacement copy next to it, returning the copy's path.
+//
+// macOS scans every newly written executable on its first launch (1.5-5s).
+// Tests that need a private binary get a hard link to an already-launched
+// file instead of a fresh copy, so they skip that scan. Links share the
+// file, so the shared binary is read-only (0555): a test that writes into
+// its private binary in place, instead of renaming a new file over it,
+// fails loudly instead of corrupting every other test's binary.
+func prepareSharedBinaries(bin string) (string, error) {
+	if err := os.Chmod(bin, 0o555); err != nil {
+		return "", fmt.Errorf("making shared amux binary read-only: %w", err)
+	}
+	replacement := bin + "-replacement"
+	data, err := os.ReadFile(bin)
+	if err != nil {
+		return "", fmt.Errorf("reading shared amux binary: %w", err)
+	}
+	if err := os.WriteFile(replacement, data, 0o555); err != nil {
+		return "", fmt.Errorf("writing replacement amux binary: %w", err)
+	}
+	// Pay both first-launch scans here, once, before any test starts.
+	for _, path := range []string{bin, replacement} {
+		if out, err := exec.Command(path, "version").CombinedOutput(); err != nil {
+			return "", fmt.Errorf("launching %s: %w\n%s", path, err, out)
+		}
+	}
+	return replacement, nil
+}
+
+// privateAmuxBin returns a private path to the shared amux binary, for tests
+// that replace the binary to trigger a hot reload. The path is a hard link
+// (see prepareSharedBinaries): replace it by renaming a new file over it,
+// never by writing into it.
 func privateAmuxBin(tb testing.TB) string {
 	tb.Helper()
 
-	src, err := os.Open(amuxBin)
-	if err != nil {
-		tb.Fatalf("opening shared amux binary: %v", err)
-	}
-	defer src.Close()
-
-	info, err := src.Stat()
-	if err != nil {
-		tb.Fatalf("stat shared amux binary: %v", err)
-	}
-
 	dstPath := filepath.Join(tb.TempDir(), "amux")
-	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
-	if err != nil {
-		tb.Fatalf("creating private amux binary: %v", err)
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		tb.Fatalf("copying private amux binary: %v", err)
-	}
-	if err := dst.Close(); err != nil {
-		tb.Fatalf("closing private amux binary: %v", err)
+	if err := os.Link(amuxBin, dstPath); err != nil {
+		tb.Fatalf("linking private amux binary: %v", err)
 	}
 	return dstPath
 }
@@ -190,6 +209,15 @@ func TestMain(m *testing.M) {
 	amuxBin = tmp + "/amux"
 	childGoCacheDir = filepath.Join(tmp, ".gocache")
 	if err := buildAmux(amuxBin); err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		_ = os.RemoveAll(tmp)
+		removeRunSocketDir()
+		removeTestRunLock()
+		os.Exit(1)
+	}
+
+	amuxReplacementBin, err = prepareSharedBinaries(amuxBin)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		_ = os.RemoveAll(tmp)
 		removeRunSocketDir()

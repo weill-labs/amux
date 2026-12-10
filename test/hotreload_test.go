@@ -3,7 +3,6 @@ package test
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,40 +81,32 @@ func buildAmuxAtomic(binPath, buildCommit string) error {
 	return nil
 }
 
+// rewriteBinaryAtomic simulates an install over binPath: it renames a link
+// to the warmed replacement binary over it, so the reload watcher sees a new
+// file without the new file paying macOS's first-launch scan.
 func rewriteBinaryAtomic(binPath string) error {
-	src, err := os.Open(binPath)
-	if err != nil {
-		return fmt.Errorf("opening binary for rewrite: %w", err)
-	}
-	defer src.Close()
+	return linkBinaryAtomic(amuxReplacementBin, binPath)
+}
 
-	info, err := src.Stat()
+// linkBinaryAtomic renames a fresh hard link to src over binPath. Renaming a
+// link to the file binPath already names is a silent no-op that the reload
+// watcher never sees, so that case is an error.
+func linkBinaryAtomic(src, binPath string) error {
+	srcInfo, err := os.Stat(src)
 	if err != nil {
-		return fmt.Errorf("stat binary for rewrite: %w", err)
+		return fmt.Errorf("stat replacement binary: %w", err)
+	}
+	if dstInfo, err := os.Stat(binPath); err == nil && os.SameFile(srcInfo, dstInfo) {
+		return fmt.Errorf("%s already is %s; linking it again would not change the file", binPath, src)
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(binPath), ".amux-rewrite-*")
-	if err != nil {
-		return fmt.Errorf("creating temp rewrite path: %w", err)
-	}
-	tmpPath := tmp.Name()
-	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
-		return fmt.Errorf("chmod temp rewrite path: %w", err)
-	}
-	if _, err := io.Copy(tmp, src); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
-		return fmt.Errorf("copying binary for rewrite: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("closing temp rewrite path: %w", err)
+	tmpPath := filepath.Join(filepath.Dir(binPath), fmt.Sprintf(".amux-rewrite-%d", time.Now().UnixNano()))
+	if err := os.Link(src, tmpPath); err != nil {
+		return fmt.Errorf("linking replacement binary: %w", err)
 	}
 	if err := os.Rename(tmpPath, binPath); err != nil {
 		os.Remove(tmpPath)
-		return fmt.Errorf("renaming rewritten binary into place: %w", err)
+		return fmt.Errorf("renaming replacement binary into place: %w", err)
 	}
 	return nil
 }
