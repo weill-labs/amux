@@ -474,6 +474,13 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
+	// Spawn resolves the new pane's start dir from the active pane before it
+	// starts the build; for a real pane that runs lsof and git, which took
+	// over a second under load and tripped the build-start wait below. This
+	// test is about the build, so resolve the dir without subprocesses. Set
+	// it before the first pane exists: the session's background refresh
+	// also reads it.
+	sess.PaneMetaResolver = func(*mux.Pane) (string, string) { return "/tmp", "" }
 
 	p1 := mustCreatePane(t, sess, srv, 80, 23)
 	w := newTestWindowWithPanes(t, sess, 1, "window-1", p1)
