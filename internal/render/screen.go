@@ -942,10 +942,6 @@ type emittedCellState struct {
 	link     uv.Link
 }
 
-func defaultEmittedCellState() emittedCellState {
-	return emittedCellState{hasStyle: true}
-}
-
 func (s *emittedCellState) stylePtr() *uv.Style {
 	if !s.hasStyle {
 		return nil
