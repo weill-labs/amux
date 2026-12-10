@@ -1,7 +1,6 @@
 package test
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -236,18 +235,14 @@ func TestAttachResyncsStaleCursorState(t *testing.T) {
 		// until the attach-time pane replay arrives.
 		r.HandlePaneOutput(2, []byte("\033[1;24H"))
 
-		if err := json.Unmarshal([]byte(r.CapturePaneJSON(2, nil)), &before); err != nil {
-			t.Fatalf("unmarshal pane-2 before replay: %v", err)
-		}
+		testutil.MustUnmarshalJSON(t, []byte(r.CapturePaneJSON(2, nil)), &before)
 		if got := before.Cursor.Col; got != 23 {
 			t.Fatalf("precondition failed: pane-2 cursor col = %d, want 23", got)
 		}
 	})
 
 	var after proto.CapturePane
-	if err := json.Unmarshal([]byte(r.CapturePaneJSON(2, nil)), &after); err != nil {
-		t.Fatalf("unmarshal pane-2 after replay: %v", err)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(r.CapturePaneJSON(2, nil)), &after)
 	if got, want := strings.TrimLeft(lastNonEmptyContentLine(after.Content), " "), strings.TrimLeft(lastNonEmptyContentLine(healthy.Content), " "); got != want {
 		t.Fatalf("pane-2 prompt after attach = %q, want %q", got, want)
 	}

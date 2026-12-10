@@ -1,13 +1,13 @@
 package test
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestIdleStatus_ShellAtPrompt(t *testing.T) {
@@ -18,9 +18,7 @@ func TestIdleStatus_ShellAtPrompt(t *testing.T) {
 	out := h.runCmd("capture", "--format", "json", "pane-1")
 
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 
 	if !pane.Exited {
 		t.Error("pane at shell prompt should be exited")

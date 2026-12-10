@@ -1,7 +1,6 @@
 package test
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -54,9 +54,7 @@ func TestNewWindowCLIFirstPaneDefaultsToLead(t *testing.T) {
 
 	single := h.runCmd("capture", "--format", "json", "pane-2")
 	var singlePane proto.CapturePane
-	if err := json.Unmarshal([]byte(single), &singlePane); err != nil {
-		t.Fatalf("unmarshal pane-2 capture: %v\nraw output:\n%s", err, single)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(single), &singlePane)
 	if !singlePane.Lead {
 		t.Fatal("pane-2 should be marked lead in single-pane capture")
 	}
@@ -232,9 +230,7 @@ func TestSetLeadSinglePaneWindowSurvivesCollapseAndRegrowsAnchoredLayout(t *test
 
 	single := h.runCmd("capture", "--format", "json", "pane-1")
 	var singlePane proto.CapturePane
-	if err := json.Unmarshal([]byte(single), &singlePane); err != nil {
-		t.Fatalf("unmarshal pane-1 capture: %v\nraw output:\n%s", err, single)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(single), &singlePane)
 	if !singlePane.Lead {
 		t.Fatal("pane-1 should be marked lead in single-pane capture after set-lead")
 	}
@@ -453,9 +449,7 @@ func TestWindowSwitchResyncsStaleCursorState(t *testing.T) {
 			h.client.renderer.HandlePaneOutput(1, []byte("\033[1;24H"))
 
 			var before proto.CapturePane
-			if err := json.Unmarshal([]byte(h.client.renderer.CapturePaneJSON(1, nil)), &before); err != nil {
-				t.Fatalf("unmarshal pane-1 before switch: %v", err)
-			}
+			testutil.MustUnmarshalJSON(t, []byte(h.client.renderer.CapturePaneJSON(1, nil)), &before)
 			if got := before.Cursor.Col; got != 23 {
 				t.Fatalf("precondition failed: pane-1 cursor col = %d, want 23", got)
 			}

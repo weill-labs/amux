@@ -1,7 +1,6 @@
 package test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestCapture(t *testing.T) {
@@ -75,9 +75,7 @@ func TestCapturePaneHistoryJSON(t *testing.T) {
 
 	out := h.runCmd("capture", "--history", "--format", "json", "pane-1")
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("json.Unmarshal: %v\noutput:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 	if len(pane.History) == 0 {
 		t.Fatalf("history JSON should include retained history, got: %+v", pane)
 	}
@@ -116,9 +114,7 @@ func TestCapturePaneHistoryWithoutAttachedClient(t *testing.T) {
 
 	jsonOut := h.runCmd("capture", "--format", "json", "pane-1")
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(jsonOut), &pane); err != nil {
-		t.Fatalf("json.Unmarshal: %v\noutput:\n%s", err, jsonOut)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(jsonOut), &pane)
 	if pane.Name != "pane-1" {
 		t.Fatalf("json pane name = %q, want pane-1", pane.Name)
 	}
@@ -141,9 +137,7 @@ func TestCapturePaneHistoryWithoutAttachedClient(t *testing.T) {
 
 	fullJSON := h.runCmd("capture", "--format", "json")
 	var capture proto.CaptureJSON
-	if err := json.Unmarshal([]byte(fullJSON), &capture); err != nil {
-		t.Fatalf("json.Unmarshal full capture: %v\noutput:\n%s", err, fullJSON)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(fullJSON), &capture)
 	if capture.Error != nil {
 		t.Fatalf("full JSON capture error = %+v, want nil\n%s", capture.Error, h.diagnosticSnapshot("full json capture unavailable after detach"))
 	}
@@ -211,9 +205,7 @@ func TestCapturePaneAfterKillAndRespawnWithoutAttachedClient(t *testing.T) {
 
 		jsonOut := h.runCmd("capture", "--format", "json", name)
 		var pane proto.CapturePane
-		if err := json.Unmarshal([]byte(jsonOut), &pane); err != nil {
-			t.Fatalf("json.Unmarshal(%s): %v\noutput:\n%s", name, err, jsonOut)
-		}
+		testutil.MustUnmarshalJSON(t, []byte(jsonOut), &pane)
 		if pane.Name != name {
 			t.Fatalf("json pane name = %q, want %q", pane.Name, name)
 		}
@@ -238,9 +230,7 @@ func TestCapturePaneJSONColumnIndexWithoutAttachedClient(t *testing.T) {
 
 	out := h.runCmd("capture", "--format", "json", "pane-3")
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("json.Unmarshal: %v\noutput:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 	if got := pane.ColumnIndex; got != 2 {
 		t.Fatalf("pane-3 column_index = %d, want 2", got)
 	}
@@ -304,9 +294,7 @@ func TestCapturePaneHistoryRewrapsNarrowLiveHistoryAndContent(t *testing.T) {
 
 	out := h.runCmd("capture", "--history", "--rewrap", "80", "--format", "json", "pane-1")
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("json.Unmarshal: %v\noutput:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 	joined := strings.Join(append(append([]string{}, pane.History...), pane.Content...), "")
 	if !strings.Contains(joined, historyLine) {
 		t.Fatalf("rewrapped JSON content should reconstruct the full history line, got:\n%s", joined)

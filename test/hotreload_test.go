@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func captureHistoryPaneFromAmux(tb testing.TB, h *AmuxHarness, pane string) proto.CapturePane {
@@ -19,19 +20,15 @@ func captureHistoryPaneFromAmux(tb testing.TB, h *AmuxHarness, pane string) prot
 
 	out := h.runCmd("capture", "--history", "--format", "json", pane)
 	var capture proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &capture); err != nil {
-		tb.Fatalf("capture history JSON: %v\nraw:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(tb, []byte(out), &capture)
 	return capture
 }
 
 func waitForHistoryPaneCapture(tb testing.TB, h *AmuxHarness, pane string, timeout time.Duration, match func(proto.CapturePane) bool) proto.CapturePane {
 	tb.Helper()
 
-	var lastRaw string
 	raw := waitForOutput(tb, timeout, func() string {
-		lastRaw = h.runCmd("capture", "--history", "--format", "json", pane)
-		return lastRaw
+		return h.runCmd("capture", "--history", "--format", "json", pane)
 	}, func(out string) bool {
 		var capture proto.CapturePane
 		if err := json.Unmarshal([]byte(out), &capture); err != nil {
@@ -41,9 +38,7 @@ func waitForHistoryPaneCapture(tb testing.TB, h *AmuxHarness, pane string, timeo
 	})
 
 	var capture proto.CapturePane
-	if err := json.Unmarshal([]byte(raw), &capture); err != nil {
-		tb.Fatalf("capture history JSON: %v\nraw:\n%s\nlast raw:\n%s", err, raw, lastRaw)
-	}
+	testutil.MustUnmarshalJSON(tb, []byte(raw), &capture)
 	return capture
 }
 

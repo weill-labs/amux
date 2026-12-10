@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 func TestBackgroundAttachedClientCommandDoesNotStealSizeOwner(t *testing.T) {
@@ -69,9 +70,7 @@ func mustHeadlessCaptureJSON(t *testing.T, hc *headlessClient) proto.CaptureJSON
 	t.Helper()
 
 	var capture proto.CaptureJSON
-	if err := json.Unmarshal([]byte(hc.renderer.CaptureJSON(nil)), &capture); err != nil {
-		t.Fatalf("headless capture json: %v", err)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(hc.renderer.CaptureJSON(nil)), &capture)
 	return capture
 }
 

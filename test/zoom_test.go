@@ -1,7 +1,6 @@
 package test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -317,9 +317,7 @@ func TestZoomResyncsStaleCursorState(t *testing.T) {
 			h.client.renderer.HandlePaneOutput(2, []byte("\033[1;24H"))
 
 			var before proto.CapturePane
-			if err := json.Unmarshal([]byte(h.client.renderer.CapturePaneJSON(2, nil)), &before); err != nil {
-				t.Fatalf("unmarshal pane-2 before %s: %v", tt.name, err)
-			}
+			testutil.MustUnmarshalJSON(t, []byte(h.client.renderer.CapturePaneJSON(2, nil)), &before)
 			if got := before.Cursor.Col; got != 23 {
 				t.Fatalf("precondition failed before %s: pane-2 cursor col = %d, want 23", tt.name, got)
 			}

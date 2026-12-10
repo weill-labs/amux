@@ -93,7 +93,7 @@ func TestMustHelpersFailLoudly(t *testing.T) {
 		want string
 	}{
 		{name: "write file", call: func(tb testing.TB) { MustWriteFile(tb, missingDir, nil, 0o600) }, want: "WriteFile("},
-		{name: "unmarshal", call: func(tb testing.TB) { MustUnmarshalJSON(tb, []byte("{"), &struct{}{}) }, want: "Unmarshal() error"},
+		{name: "unmarshal", call: func(tb testing.TB) { MustUnmarshalJSON(tb, []byte("{"), &struct{}{}) }, want: "Unmarshal() error = unexpected end of JSON input\ndata:\n{"},
 		{name: "read deadline", call: func(tb testing.TB) { MustSetReadDeadline(tb, deadlineErr{errors.New("closed")}, time.Now()) }, want: "SetReadDeadline() error = closed"},
 		{name: "color", call: func(tb testing.TB) { AssertSameColor(tb, rgba{1, 2, 3, 4}, rgba{1, 2, 3, 5}) }, want: "color = (1,2,3,4), want (1,2,3,5)"},
 	}

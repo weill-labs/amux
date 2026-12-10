@@ -22,11 +22,11 @@ func MustWriteFile(tb testing.TB, path string, data []byte, perm os.FileMode) {
 	}
 }
 
-// MustUnmarshalJSON decodes data into target or fails the test.
+// MustUnmarshalJSON decodes data into target or fails the test, showing data.
 func MustUnmarshalJSON(tb testing.TB, data []byte, target any) {
 	tb.Helper()
 	if err := json.Unmarshal(data, target); err != nil {
-		tb.Fatalf("Unmarshal() error = %v", err)
+		tb.Fatalf("Unmarshal() error = %v\ndata:\n%s", err, data)
 	}
 }
 

@@ -1,12 +1,12 @@
 package test
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/testutil"
 )
 
 // captureJSONPane is a test helper that captures JSON and returns the named pane.
@@ -27,9 +27,7 @@ func TestCaptureJSON_FullScreen(t *testing.T) {
 	out := h.runCmd("capture", "--format", "json")
 
 	var capture proto.CaptureJSON
-	if err := json.Unmarshal([]byte(out), &capture); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &capture)
 
 	if capture.Session == "" {
 		t.Error("session should be non-empty")
@@ -116,9 +114,7 @@ func TestCaptureJSON_SinglePane(t *testing.T) {
 	out := h.runCmd("capture", "--format", "json", "pane-1")
 
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 
 	if pane.Name != "pane-1" {
 		t.Errorf("name: got %q, want %q", pane.Name, "pane-1")
@@ -159,9 +155,7 @@ func TestCaptureJSON_Zoomed(t *testing.T) {
 	out := h.runCmd("capture", "--format", "json")
 
 	var capture proto.CaptureJSON
-	if err := json.Unmarshal([]byte(out), &capture); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &capture)
 
 	for _, p := range capture.Panes {
 		if p.Name == "pane-1" {
@@ -200,9 +194,7 @@ func TestCaptureJSON_RoundTrip(t *testing.T) {
 	jsonOut := h.runCmd("capture", "--format", "json", "pane-1")
 
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(jsonOut), &pane); err != nil {
-		t.Fatalf("failed to parse JSON: %v", err)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(jsonOut), &pane)
 
 	// Verify every non-empty line from plain text appears in JSON content.
 	for _, line := range strings.Split(strings.TrimSpace(plain), "\n") {
@@ -233,9 +225,7 @@ func TestCaptureJSON_ClientUIState(t *testing.T) {
 	out := h.runCmd("capture", "--client", "--format", "json")
 
 	var capture proto.CaptureJSON
-	if err := json.Unmarshal([]byte(out), &capture); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &capture)
 	if capture.UI == nil {
 		t.Fatal("capture UI state should be present for live client capture")
 	}
@@ -257,9 +247,7 @@ func TestCaptureClientPaneJSON_CopyMode(t *testing.T) {
 	out := h.runCmd("capture", "--client", "--format", "json", "pane-1")
 
 	var pane proto.CapturePane
-	if err := json.Unmarshal([]byte(out), &pane); err != nil {
-		t.Fatalf("failed to parse JSON: %v\nraw output:\n%s", err, out)
-	}
+	testutil.MustUnmarshalJSON(t, []byte(out), &pane)
 	if !pane.CopyMode {
 		t.Fatalf("expected pane copy_mode=true, got %+v", pane)
 	}
