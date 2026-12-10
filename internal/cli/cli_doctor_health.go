@@ -354,7 +354,7 @@ func (s *doctorRunState) diagInfoForSession(ctx context.Context, session string)
 	}
 	var info server.DiagInfo
 	if err := json.Unmarshal(body, &info); err != nil {
-		res := doctorDiagInfoResult{err: fmt.Errorf("decoding _diag info: %w", err)}
+		res := doctorDiagInfoResult{err: fmt.Errorf("decoding debug info: %w", err)}
 		s.diagInfo[session] = res
 		return res
 	}
@@ -391,7 +391,7 @@ func doctorCheckPprof(_ context.Context, state *doctorRunState, _ string) doctor
 		"global",
 		"",
 		"[debug] pprof is disabled",
-		"Set `[debug] pprof = true` and restart server so `_diag` and `amux debug` can reach the pprof endpoint.",
+		"Set `[debug] pprof = true` and restart server so `amux debug` can reach the pprof endpoint.",
 	)
 }
 
@@ -477,7 +477,7 @@ func doctorCheckServerReachable(ctx context.Context, state *doctorRunState, sess
 			"session",
 			session,
 			"Server unresponsive: "+err.Error(),
-			"Server unresponsive; see `amux _diag dump` for goroutine state.",
+			"Server unresponsive; see `amux debug goroutines` for goroutine state.",
 		)
 	}
 	return checkOK("server-reachable", "session", session, "server responded to bounded `amux list`")
@@ -548,7 +548,7 @@ func doctorCheckSocket(ctx context.Context, state *doctorRunState, session strin
 func doctorCheckDiagInfo(ctx context.Context, state *doctorRunState, session string) doctorCheckResult {
 	info := state.diagInfoForSession(ctx, session)
 	if info.err != nil {
-		return checkWarn("diag-info", "session", session, "_diag info unavailable", info.err.Error())
+		return checkWarn("diag-info", "session", session, "debug info unavailable", info.err.Error())
 	}
 	summary := fmt.Sprintf("pid %d, uptime %s, build %s, goroutines %d", info.info.PID, info.info.Uptime, info.info.Build, info.info.Goroutines)
 	return checkOK("diag-info", "session", session, summary)
@@ -557,21 +557,21 @@ func doctorCheckDiagInfo(ctx context.Context, state *doctorRunState, session str
 func doctorCheckGoroutines(ctx context.Context, state *doctorRunState, session string) doctorCheckResult {
 	info := state.diagInfoForSession(ctx, session)
 	if info.err != nil {
-		return checkWarn("goroutines", "session", session, "goroutine summary unavailable", "Check `amux _diag goroutines` after enabling `[debug] pprof = true`.")
+		return checkWarn("goroutines", "session", session, "goroutine summary unavailable", "Check `amux debug goroutines --summary` after enabling `[debug] pprof = true`.")
 	}
 	total := info.info.Goroutines
 	states, err := doctorGoroutineHistogram(ctx, state, session)
 	if err != nil {
 		if total >= doctorGoroutineWarn {
-			return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines", total), fmt.Sprintf("%d goroutines; check `amux _diag goroutines` for state histogram.", total))
+			return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines", total), fmt.Sprintf("%d goroutines; check `amux debug goroutines --summary` for state histogram.", total))
 		}
 		return checkOK("goroutines", "session", session, fmt.Sprintf("%d goroutines; histogram unavailable: %v", total, err))
 	}
 	if total >= doctorGoroutineWarn {
-		return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines", total), fmt.Sprintf("%d goroutines; check `amux _diag goroutines` for state histogram.", total))
+		return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines", total), fmt.Sprintf("%d goroutines; check `amux debug goroutines --summary` for state histogram.", total))
 	}
 	if stateName, count := largestGoroutineState(states); count >= doctorGoroutineBucketWarn {
-		return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines; %s=%d", total, stateName, count), fmt.Sprintf("%d goroutines in state %q; check `amux _diag goroutines`.", count, stateName))
+		return checkWarn("goroutines", "session", session, fmt.Sprintf("%d goroutines; %s=%d", total, stateName, count), fmt.Sprintf("%d goroutines in state %q; check `amux debug goroutines --summary`.", count, stateName))
 	}
 	return checkOK("goroutines", "session", session, fmt.Sprintf("%d goroutines", total))
 }

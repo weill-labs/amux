@@ -4,135 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/weill-labs/amux/internal/config"
 )
 
-func TestRunDiagCommandFetchesExpectedEndpoints(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		args        []string
-		wantPath    string
-		wantOutput  string
-		wantFile    string
-		wantTimeout time.Duration
-	}{
-		{
-			name:        "default dumps goroutines",
-			wantPath:    "/debug/pprof/goroutine?debug=2",
-			wantOutput:  "profile-body",
-			wantTimeout: 5 * time.Second,
-		},
-		{
-			name:        "heap writes binary profile to stdout",
-			args:        []string{"heap"},
-			wantPath:    "/debug/pprof/heap?gc=1",
-			wantOutput:  "profile-body",
-			wantTimeout: 5 * time.Second,
-		},
-		{
-			name:        "heap writes binary profile to output file",
-			args:        []string{"heap", "--output", "heap.pprof"},
-			wantPath:    "/debug/pprof/heap?gc=1",
-			wantFile:    "heap.pprof",
-			wantTimeout: 5 * time.Second,
-		},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			var out bytes.Buffer
-			var wrotePath string
-			var wroteData []byte
-			err := runDiagCommandWithDeps(context.Background(), &out, "diag-session", tt.args, diagDeps{
-				loadConfig: func() (*config.Config, error) {
-					return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
-				},
-				discoverSocket: func(ctx context.Context, session string, cfg *config.Config) (string, error) {
-					if session != "diag-session" {
-						t.Fatalf("session = %q, want diag-session", session)
-					}
-					return "/tmp/live.pprof", nil
-				},
-				fetch: func(req debugEndpointRequest) ([]byte, error) {
-					if req.sockPath != "/tmp/live.pprof" {
-						t.Fatalf("sockPath = %q, want /tmp/live.pprof", req.sockPath)
-					}
-					if req.path != tt.wantPath {
-						t.Fatalf("path = %q, want %q", req.path, tt.wantPath)
-					}
-					if req.timeout != tt.wantTimeout {
-						t.Fatalf("timeout = %v, want %v", req.timeout, tt.wantTimeout)
-					}
-					return []byte("profile-body"), nil
-				},
-				writeFile: func(path string, data []byte, perm fs.FileMode) error {
-					wrotePath = path
-					wroteData = append([]byte(nil), data...)
-					if perm != 0600 {
-						t.Fatalf("perm = %#o, want 0600", perm)
-					}
-					return nil
-				},
-			})
-			if err != nil {
-				t.Fatalf("runDiagCommandWithDeps(%v): %v", tt.args, err)
-			}
-			if got := out.String(); got != tt.wantOutput {
-				t.Fatalf("stdout = %q, want %q", got, tt.wantOutput)
-			}
-			if wrotePath != tt.wantFile {
-				t.Fatalf("wrote path = %q, want %q", wrotePath, tt.wantFile)
-			}
-			if tt.wantFile != "" && string(wroteData) != "profile-body" {
-				t.Fatalf("wrote data = %q, want profile-body", wroteData)
-			}
-		})
-	}
-}
-
-func TestRunDiagCompatibilityAliasWarnsOnStderr(t *testing.T) {
-	t.Parallel()
-
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	err := runDiagCommandWithDeps(context.Background(), &stdout, "diag-session", []string{"dump"}, diagDeps{
-		loadConfig: func() (*config.Config, error) {
-			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
-		},
-		discoverSocket: func(context.Context, string, *config.Config) (string, error) {
-			return "/tmp/live.pprof", nil
-		},
-		fetch: func(req debugEndpointRequest) ([]byte, error) {
-			return []byte("goroutine dump"), nil
-		},
-		stderr: &stderr,
-	})
-	if err != nil {
-		t.Fatalf("runDiagCommandWithDeps(dump): %v", err)
-	}
-	if got := stdout.String(); got != "goroutine dump" {
-		t.Fatalf("stdout = %q, want raw dump only", got)
-	}
-	for _, want := range []string{"amux _diag dump is deprecated", "amux debug goroutines"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
-		}
-	}
-}
-
-func TestRunDiagGoroutinesSummarizesStateHistogram(t *testing.T) {
+func TestRunDebugGoroutinesSummaryReportsStateHistogram(t *testing.T) {
 	t.Parallel()
 
 	dump := `goroutine 1 [running]:
@@ -146,7 +26,7 @@ main.worker()
 `
 
 	var out bytes.Buffer
-	err := runDiagCommandWithDeps(context.Background(), &out, "diag-session", []string{"goroutines"}, diagDeps{
+	err := runDebugCommandWithFullDeps(context.Background(), &out, "diag-session", []string{"goroutines", "--summary"}, debugDeps{
 		loadConfig: func() (*config.Config, error) {
 			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
 		},
@@ -161,7 +41,7 @@ main.worker()
 		},
 	})
 	if err != nil {
-		t.Fatalf("runDiagCommandWithDeps(goroutines): %v", err)
+		t.Fatalf("debug goroutines --summary: %v", err)
 	}
 
 	want := "goroutines: 3\nstates:\n  IO wait: 1\n  chan receive: 1\n  running: 1\n"
@@ -170,7 +50,7 @@ main.worker()
 	}
 }
 
-func TestRunDiagInfoFormatsEndpointAndWatchdogLines(t *testing.T) {
+func TestRunDebugInfoFormatsEndpointAndWatchdogLines(t *testing.T) {
 	t.Parallel()
 
 	logPath := filepath.Join(t.TempDir(), "diag-session.log")
@@ -182,7 +62,7 @@ func TestRunDiagInfoFormatsEndpointAndWatchdogLines(t *testing.T) {
 	}, "\n")
 
 	var out bytes.Buffer
-	err := runDiagCommandWithDeps(context.Background(), &out, "diag-session", []string{"info"}, diagDeps{
+	err := runDebugCommandWithFullDeps(context.Background(), &out, "diag-session", []string{"info"}, debugDeps{
 		loadConfig: func() (*config.Config, error) {
 			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
 		},
@@ -209,7 +89,7 @@ func TestRunDiagInfoFormatsEndpointAndWatchdogLines(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("runDiagCommandWithDeps(info): %v", err)
+		t.Fatalf("debug info: %v", err)
 	}
 
 	got := out.String()
@@ -233,20 +113,20 @@ func TestRunDiagInfoFormatsEndpointAndWatchdogLines(t *testing.T) {
 	}
 }
 
-func TestRunDiagMissingPprofErrorNamesConfigAndRestart(t *testing.T) {
+func TestRunDebugMissingPprofSocketErrorNamesConfigAndRestart(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	err := runDiagCommandWithDeps(context.Background(), &out, "diag-session", []string{"dump"}, diagDeps{
+	err := runDebugCommandWithFullDeps(context.Background(), &out, "diag-session", []string{"goroutines"}, debugDeps{
 		loadConfig: func() (*config.Config, error) {
-			return &config.Config{}, nil
+			return &config.Config{Debug: config.DebugConfig{Pprof: true}}, nil
 		},
 		discoverSocket: func(context.Context, string, *config.Config) (string, error) {
 			return "", os.ErrNotExist
 		},
 	})
 	if err == nil {
-		t.Fatal("runDiagCommandWithDeps(dump) error = nil, want missing pprof error")
+		t.Fatal("debug goroutines error = nil, want missing pprof error")
 	}
 	for _, want := range []string{"[debug] pprof = true", "~/.config/amux/config.toml", "restart"} {
 		if !strings.Contains(err.Error(), want) {
@@ -255,40 +135,6 @@ func TestRunDiagMissingPprofErrorNamesConfigAndRestart(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("stdout = %q, want empty", out.String())
-	}
-}
-
-func TestRunDiagCommandRejectsInvalidArgs(t *testing.T) {
-	t.Parallel()
-
-	tests := [][]string{
-		{"heap", "--output"},
-		{"profile"},
-		{"profile", "--seconds", "0"},
-		{"profile", "--duration", "1s"},
-		{"pprof"},
-		{"pprof", "block"},
-		{"pprof", "../heap"},
-		{"info", "--output", "info.txt"},
-		{"unknown"},
-	}
-
-	for _, args := range tests {
-		args := args
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			t.Parallel()
-
-			var out bytes.Buffer
-			err := runDiagCommandWithDeps(context.Background(), &out, "diag-session", args, diagDeps{
-				loadConfig: func() (*config.Config, error) {
-					t.Fatal("loadConfig should not be called for invalid args")
-					return nil, nil
-				},
-			})
-			if err == nil || !strings.Contains(err.Error(), diagUsage) {
-				t.Fatalf("runDiagCommandWithDeps(%v) error = %v, want usage", args, err)
-			}
-		})
 	}
 }
 

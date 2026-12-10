@@ -38,7 +38,6 @@ type debugDeps struct {
 	writeFile        func(string, []byte, fs.FileMode) error
 	readFile         func(string) ([]byte, error)
 	logPath          func(string) string
-	diagCompat       bool
 }
 
 func runDebugCommand(sessionName string, args []string) {
@@ -58,7 +57,7 @@ func runDebugCommandWithFullDeps(ctx context.Context, w io.Writer, sessionName s
 		return deps.runServerCommand(w, sessionName, endpoint.serverCommand, nil)
 	}
 	if endpoint.discoverSocket {
-		if !deps.diagCompat && !endpoint.configEnabled {
+		if !endpoint.configEnabled {
 			if err := ensureDebugSocketAvailable(endpoint); err != nil {
 				return err
 			}

@@ -77,7 +77,6 @@ func defaultRuntime(buildCommit string) Runtime {
 		},
 		InstallTerminfo: terminfo.Install,
 		RunDebugCommand: runDebugCommand,
-		RunDiagCommand:  runDiagCommand,
 		RunServer: func(sessionName string) {
 			RunServer(sessionName, buildVersion(buildCommit))
 		},

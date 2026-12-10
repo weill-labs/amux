@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -22,77 +21,8 @@ import (
 )
 
 type diagDeps struct {
-	loadConfig     debugConfigLoader
-	discoverSocket func(context.Context, string, *config.Config) (string, error)
-	fetch          func(debugEndpointRequest) ([]byte, error)
-	writeFile      func(string, []byte, fs.FileMode) error
-	readFile       func(string) ([]byte, error)
-	logPath        func(string) string
-	stderr         io.Writer
-}
-
-func runDiagCommand(sessionName string, args []string) {
-	if err := runDiagCommandWithDeps(context.Background(), os.Stdout, sessionName, args, diagDeps{stderr: os.Stderr}); err != nil {
-		fmt.Fprintf(os.Stderr, "amux _diag: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-func runDiagCommandWithDeps(ctx context.Context, w io.Writer, sessionName string, args []string, deps diagDeps) error {
-	debugArgs, warning, err := parseDiagCompatCommand(args)
-	if err != nil {
-		return err
-	}
-	if warning != "" && deps.stderr != nil {
-		if _, err := fmt.Fprintln(deps.stderr, warning); err != nil {
-			return err
-		}
-	}
-	return runDebugCommandWithFullDeps(ctx, w, sessionName, debugArgs, debugDeps{
-		loadConfig:     deps.loadConfig,
-		discoverSocket: deps.discoverSocket,
-		fetch:          deps.fetch,
-		writeFile:      deps.writeFile,
-		readFile:       deps.readFile,
-		logPath:        deps.logPath,
-		diagCompat:     true,
-	})
-}
-
-func parseDiagCompatCommand(args []string) ([]string, string, error) {
-	if len(args) == 0 {
-		args = []string{"dump"}
-	}
-
-	switch args[0] {
-	case "dump":
-		if len(args) != 1 {
-			return nil, "", errors.New(diagUsage)
-		}
-		return []string{"goroutines"}, `amux _diag dump is deprecated; use "amux debug goroutines"`, nil
-	case "goroutines":
-		if len(args) != 1 {
-			return nil, "", errors.New(diagUsage)
-		}
-		return []string{"goroutines", "--summary"}, `amux _diag goroutines is deprecated; use "amux debug goroutines --summary"`, nil
-	case "heap":
-		outputPath, err := parseDiagOutputFlag(args[1:])
-		if err != nil {
-			return nil, "", err
-		}
-		debugArgs := []string{"heap", "--raw"}
-		if outputPath != "" {
-			debugArgs = append(debugArgs, "--output", outputPath)
-		}
-		return debugArgs, `amux _diag heap is deprecated; use "amux debug heap --raw"`, nil
-	case "info":
-		if len(args) != 1 {
-			return nil, "", errors.New(diagUsage)
-		}
-		return []string{"info"}, `amux _diag info is deprecated; use "amux debug info"`, nil
-	default:
-		return nil, "", errors.New(diagUsage)
-	}
+	readFile func(string) ([]byte, error)
+	logPath  func(string) string
 }
 
 func parseDiagOutputFlag(args []string) (string, error) {
@@ -101,11 +31,11 @@ func parseDiagOutputFlag(args []string) (string, error) {
 		return "", nil
 	case 2:
 		if args[0] != "--output" || args[1] == "" {
-			return "", errors.New(diagUsage)
+			return "", errors.New(debugUsage)
 		}
 		return args[1], nil
 	default:
-		return "", errors.New(diagUsage)
+		return "", errors.New(debugUsage)
 	}
 }
 

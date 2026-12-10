@@ -314,3 +314,55 @@ func TestDebugCommandUsesServerSession(t *testing.T) {
 		t.Fatalf("goroutine dump missing goroutine text:\n%s", out)
 	}
 }
+
+func TestDebugGoroutinesSummaryPrintsHistogram(t *testing.T) {
+	t.Parallel()
+
+	h := newServerHarnessWithConfig(t, 80, 24, "[debug]\npprof = true\n")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := h.commandWithContext(ctx, "debug", "goroutines", "--summary")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("debug goroutines --summary: %v\n%s", err, out)
+	}
+	for _, want := range []string{"goroutines:", "states:"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("debug goroutines --summary output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestDebugInfoIncludesWatchdogLogLines(t *testing.T) {
+	t.Parallel()
+
+	h := newServerHarnessWithConfig(t, 80, 24, "[debug]\npprof = true\n")
+	watchdogLine := `{"event":"event_loop_watchdog","session":"` + h.session + `","elapsed":"31s"}`
+	if err := appendFile(h.logPath, "\n"+watchdogLine+"\n"); err != nil {
+		t.Fatalf("append watchdog line: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := h.commandWithContext(ctx, "debug", "info")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("debug info: %v\n%s", err, out)
+	}
+	for _, want := range []string{"pid:", "uptime:", "binary:", "build:", "go:", "goroutines:", "recent event_loop_watchdog log lines:", watchdogLine} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("debug info output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func appendFile(path, data string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.WriteString(data)
+	return err
+}

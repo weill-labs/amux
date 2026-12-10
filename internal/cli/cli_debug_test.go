@@ -63,6 +63,18 @@ func TestParseDebugCommand(t *testing.T) {
 			wantErr:    debugUsage,
 		},
 		{
+			name:       "rejects raw heap output flag without path",
+			loadConfig: func() (*config.Config, error) { return &config.Config{}, nil },
+			args:       []string{"heap", "--raw", "--output"},
+			wantErr:    debugUsage,
+		},
+		{
+			name:       "rejects raw heap with unknown flag",
+			loadConfig: func() (*config.Config, error) { return &config.Config{}, nil },
+			args:       []string{"heap", "--raw", "--path", "heap.pprof"},
+			wantErr:    debugUsage,
+		},
+		{
 			name:       "rejects extra goroutines args",
 			loadConfig: func() (*config.Config, error) { return &config.Config{}, nil },
 			args:       []string{"goroutines", "extra"},
