@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -204,22 +205,48 @@ func RunServerCommand(sessionName, cmdName string, args []string) {
 }
 
 func runServerCommandWithIO(w io.Writer, sessionName, cmdName string, args []string) error {
-	socket, err := dialServer(sessionName)
+	return runServerCommand(context.Background(), w, sessionName, cmdName, args, serverCommandOptions{echoBell: true})
+}
+
+// serverCommandOptions tunes how runServerCommand treats messages that
+// arrive before the command result.
+type serverCommandOptions struct {
+	// echoBell writes a BEL to the output for each bell message; otherwise
+	// bells are skipped like any other non-result message.
+	echoBell bool
+}
+
+// runServerCommand sends one command to the session's server and writes its
+// output to w. A ctx deadline bounds the dial and the whole exchange.
+func runServerCommand(ctx context.Context, w io.Writer, sessionName, cmdName string, args []string, opts serverCommandOptions) error {
+	return runServerCommandAtPath(ctx, w, server.SocketPath(sessionName), cmdName, args, opts)
+}
+
+func runServerCommandAtPath(ctx context.Context, w io.Writer, sockPath, cmdName string, args []string, opts serverCommandOptions) error {
+	conn, err := dialutil.DialUnixContext(ctx, sockPath)
 	if err != nil {
+		return fmt.Errorf("connecting to server: %w", err)
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	return exchangeServerCommand(conn, w, cmdName, args, opts)
+}
+
+// exchangeServerCommand writes the command message to conn and copies the
+// first command result's output to w, returning its error if it has one.
+func exchangeServerCommand(conn io.ReadWriter, w io.Writer, cmdName string, args []string, opts serverCommandOptions) error {
+	if err := server.NewWriter(conn).WriteMsg(newCommandMessage(cmdName, args)); err != nil {
 		return err
 	}
-	defer socket.conn.Close()
-
-	if err := socket.writer.WriteMsg(newCommandMessage(cmdName, args)); err != nil {
-		return err
-	}
-
+	reader := server.NewReader(conn)
 	for {
-		reply, err := socket.reader.ReadMsg()
+		reply, err := reader.ReadMsg()
 		if err != nil {
 			return err
 		}
-		if reply != nil && reply.Type == server.MsgTypeBell {
+		if opts.echoBell && reply.Type == server.MsgTypeBell {
 			if _, err := fmt.Fprint(w, "\a"); err != nil {
 				return err
 			}

@@ -761,44 +761,10 @@ func discoverDoctorSessions(deps doctorDeps) ([]string, error) {
 
 func runDoctorServerCommand(ctx context.Context, sessionName, cmdName string, args []string) (string, error) {
 	var out bytes.Buffer
-	if err := runDoctorServerCommandWithIO(ctx, &out, sessionName, cmdName, args); err != nil {
+	if err := runServerCommand(ctx, &out, sessionName, cmdName, args, serverCommandOptions{}); err != nil {
 		return "", err
 	}
 	return out.String(), nil
-}
-
-func runDoctorServerCommandWithIO(ctx context.Context, w io.Writer, sessionName, cmdName string, args []string) error {
-	conn, err := dialutil.DialUnixContext(ctx, server.SocketPath(sessionName))
-	if err != nil {
-		return fmt.Errorf("connecting to server: %w", err)
-	}
-	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	}
-
-	socket := &serverSocket{
-		conn:   conn,
-		reader: server.NewReader(conn),
-		writer: server.NewWriter(conn),
-	}
-	if err := socket.writer.WriteMsg(newCommandMessage(cmdName, args)); err != nil {
-		return err
-	}
-	for {
-		reply, err := socket.reader.ReadMsg()
-		if err != nil {
-			return err
-		}
-		if reply.Type != server.MsgTypeCmdResult {
-			continue
-		}
-		if reply.CmdErr != "" {
-			return fmt.Errorf("%s", reply.CmdErr)
-		}
-		_, err = io.WriteString(w, reply.CmdOutput)
-		return err
-	}
 }
 
 func listDoctorProcesses(ctx context.Context) ([]doctorProcess, error) {
