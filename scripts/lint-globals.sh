@@ -36,10 +36,11 @@ if [ -z "$source_content" ]; then
 fi
 
 # Match package-level var declarations (single-line only — grouped var blocks
-# would need multi-line parsing which is impractical in bash).
+# would need multi-line parsing which is impractical in bash). Package-level
+# declarations start at column 0; an indented `var` is a function local.
 violations=$(
   echo "$source_content" |
-  grep -E '^\+?\s*var [a-zA-Z]' |
+  grep -E '^\+?var [a-zA-Z]' |
   grep -v '^\+?\s*//' |
   # Exclude const-like patterns: sync types, embed, error sentinels, byte slices, maps, string constants, registries, arrays
   grep -v 'sync\.\|embed\.\|= errors\.New\|= fmt\.Errorf\|= \[\]byte\|= map\[' |
