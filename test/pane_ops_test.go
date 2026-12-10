@@ -237,7 +237,9 @@ func TestRespawnPreservesPaneMetadataAndCwdWhileResettingState(t *testing.T) {
 		wantCwd = resolved
 	}
 
-	h.runShellCommand("worker", fmt.Sprintf("cd %q && pwd -P && printf 'RESPAWN-HISTORY\\n'", tmpDir), "RESPAWN-HISTORY")
+	// printf assembles the marker so the tty echo of the typed command cannot
+	// satisfy the wait before the command has run.
+	h.runShellCommand("worker", fmt.Sprintf("cd %q && pwd -P && printf 'RESPAWN-%%s\\n' HISTORY", tmpDir), "RESPAWN-HISTORY")
 
 	before := h.captureJSON()
 	beforePane := h.jsonPane(before, "worker")
