@@ -15,7 +15,7 @@ func (m *waiterManager) paneOutputWaiterRegistered(paneID uint32) bool {
 }
 
 func (m *waiterManager) layoutWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.layoutWaiters {
+	for _, waiter := range m.layoutWaiters.waiters {
 		if waiter.afterGen == afterGen {
 			return true
 		}
@@ -24,7 +24,7 @@ func (m *waiterManager) layoutWaiterRegistered(afterGen uint64) bool {
 }
 
 func (m *waiterManager) clipboardWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.clipboardWaiters {
+	for _, waiter := range m.clipboardWaiters.waiters {
 		if waiter.afterGen == afterGen {
 			return true
 		}
@@ -33,7 +33,7 @@ func (m *waiterManager) clipboardWaiterRegistered(afterGen uint64) bool {
 }
 
 func (m *waiterManager) checkpointWaiterRegistered(afterGen uint64) bool {
-	for _, waiter := range m.checkpointWaiters {
+	for _, waiter := range m.checkpointWaiters.waiters {
 		if waiter.afterGen == afterGen {
 			return true
 		}

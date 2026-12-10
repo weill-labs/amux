@@ -5,24 +5,9 @@ import (
 	"time"
 )
 
-type layoutWaiter struct {
-	afterGen uint64
-	reply    chan uint64
-}
-
-type clipboardWaiter struct {
-	afterGen uint64
-	reply    chan string
-}
-
 type crashCheckpointRecord struct {
 	generation uint64
 	path       string
-}
-
-type crashCheckpointWaiter struct {
-	afterGen uint64
-	reply    chan crashCheckpointRecord
 }
 
 type paneOutputWaitStart struct {
@@ -34,26 +19,33 @@ type paneOutputWaitStart struct {
 type waiterManager struct {
 	waiterCounter atomic.Uint64
 
-	layoutWaiters map[uint64]layoutWaiter
+	layoutWaiters generationWaiters[struct{}]
 
 	paneOutputSubs map[uint32][]chan struct{}
 
 	clipboardGen     atomic.Uint64
 	lastClipboardB64 string
-	clipboardWaiters map[uint64]clipboardWaiter
+	clipboardWaiters generationWaiters[string]
 
 	crashCheckpointGen  uint64
 	lastCrashCheckpoint string
-	checkpointWaiters   map[uint64]crashCheckpointWaiter
+	checkpointWaiters   generationWaiters[string]
 }
 
 func newWaiterManager() *waiterManager {
-	return &waiterManager{
-		layoutWaiters:     make(map[uint64]layoutWaiter),
-		paneOutputSubs:    make(map[uint32][]chan struct{}),
-		clipboardWaiters:  make(map[uint64]clipboardWaiter),
-		checkpointWaiters: make(map[uint64]crashCheckpointWaiter),
+	m := &waiterManager{
+		paneOutputSubs: make(map[uint32][]chan struct{}),
 	}
+	m.layoutWaiters = newGenerationWaiters(func(s *Session) generationValue[struct{}] {
+		return generationValue[struct{}]{gen: s.generation.Load()}
+	})
+	m.clipboardWaiters = newGenerationWaiters(func(*Session) generationValue[string] {
+		return generationValue[string]{gen: m.clipboardGen.Load(), value: m.lastClipboardB64}
+	})
+	m.checkpointWaiters = newGenerationWaiters(func(*Session) generationValue[string] {
+		return generationValue[string]{gen: m.crashCheckpointGen, value: m.lastCrashCheckpoint}
+	})
+	return m
 }
 
 func (s *Session) ensureWaiters() *waiterManager {
@@ -124,147 +116,11 @@ func (m *waiterManager) beginPaneOutputWait(sess *Session, paneID uint32, substr
 	})
 }
 
-func (m *waiterManager) notifyLayoutWaiters(gen uint64) {
-	for id, waiter := range m.layoutWaiters {
-		if gen <= waiter.afterGen {
-			continue
-		}
-		waiter.reply <- gen
-		delete(m.layoutWaiters, id)
-	}
-}
-
-func (m *waiterManager) waitGeneration(sess *Session, afterGen uint64, timeout time.Duration) (uint64, bool) {
-	type waitRegistration struct {
-		gen      uint64
-		waiterID uint64
-		reply    chan uint64
-	}
-	type waitState struct {
-		gen     uint64
-		matched bool
-	}
-
-	reg, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitRegistration, error) {
-		gen := s.generation.Load()
-		if gen > afterGen {
-			return waitRegistration{gen: gen}, nil
-		}
-		reply := make(chan uint64, 1)
-		waiterID := m.waiterCounter.Add(1)
-		m.layoutWaiters[waiterID] = layoutWaiter{afterGen: afterGen, reply: reply}
-		return waitRegistration{waiterID: waiterID, reply: reply}, nil
-	})
-	if err != nil {
-		return 0, false
-	}
-	if reg.reply == nil {
-		return reg.gen, true
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	select {
-	case gen := <-reg.reply:
-		return gen, true
-	case <-timer.C:
-		state, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitState, error) {
-			delete(m.layoutWaiters, reg.waiterID)
-			gen := s.generation.Load()
-			return waitState{gen: gen, matched: gen > afterGen}, nil
-		})
-		if err != nil {
-			return 0, false
-		}
-		return state.gen, state.matched
-	}
-}
-
-func (m *waiterManager) waitGenerationAfterCurrent(sess *Session, timeout time.Duration) (uint64, bool) {
-	afterGen, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (uint64, error) {
-		return s.generation.Load(), nil
-	})
-	if err != nil {
-		return 0, false
-	}
-	return m.waitGeneration(sess, afterGen, timeout)
-}
-
 func (m *waiterManager) recordClipboard(data []byte) (uint64, string) {
 	m.lastClipboardB64 = string(data)
 	gen := m.clipboardGen.Add(1)
-	m.notifyClipboardWaiters(gen, m.lastClipboardB64)
+	m.clipboardWaiters.notify(gen, m.lastClipboardB64)
 	return gen, m.lastClipboardB64
-}
-
-func (m *waiterManager) notifyClipboardWaiters(gen uint64, payload string) {
-	for id, waiter := range m.clipboardWaiters {
-		if gen <= waiter.afterGen {
-			continue
-		}
-		waiter.reply <- payload
-		delete(m.clipboardWaiters, id)
-	}
-}
-
-func (m *waiterManager) waitClipboard(sess *Session, afterGen uint64, timeout time.Duration) (string, bool) {
-	type waitRegistration struct {
-		payload  string
-		waiterID uint64
-		reply    chan string
-	}
-	type waitState struct {
-		payload string
-		matched bool
-	}
-
-	reg, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitRegistration, error) {
-		gen := m.clipboardGen.Load()
-		if gen > afterGen {
-			return waitRegistration{payload: m.lastClipboardB64}, nil
-		}
-		reply := make(chan string, 1)
-		waiterID := m.waiterCounter.Add(1)
-		m.clipboardWaiters[waiterID] = clipboardWaiter{afterGen: afterGen, reply: reply}
-		return waitRegistration{waiterID: waiterID, reply: reply}, nil
-	})
-	if err != nil {
-		return "", false
-	}
-	if reg.reply == nil {
-		return reg.payload, true
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	select {
-	case payload := <-reg.reply:
-		return payload, true
-	case <-timer.C:
-		state, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitState, error) {
-			delete(m.clipboardWaiters, reg.waiterID)
-			if m.clipboardGen.Load() > afterGen {
-				return waitState{payload: m.lastClipboardB64, matched: true}, nil
-			}
-			return waitState{}, nil
-		})
-		if err != nil {
-			return "", false
-		}
-		return state.payload, state.matched
-	}
-}
-
-func (m *waiterManager) waitClipboardAfterCurrent(sess *Session, timeout time.Duration) (string, bool) {
-	afterGen, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (uint64, error) {
-		return m.clipboardGen.Load(), nil
-	})
-	if err != nil {
-		return "", false
-	}
-	return m.waitClipboard(sess, afterGen, timeout)
 }
 
 func (m *waiterManager) recordCrashCheckpoint(path string) crashCheckpointRecord {
@@ -274,85 +130,56 @@ func (m *waiterManager) recordCrashCheckpoint(path string) crashCheckpointRecord
 		path:       path,
 	}
 	m.lastCrashCheckpoint = path
-	m.notifyCrashCheckpointWaiters(record)
+	m.checkpointWaiters.notify(record.generation, path)
 	return record
 }
 
-func (m *waiterManager) notifyCrashCheckpointWaiters(record crashCheckpointRecord) {
-	for id, waiter := range m.checkpointWaiters {
-		if record.generation <= waiter.afterGen {
-			continue
-		}
-		waiter.reply <- record
-		delete(m.checkpointWaiters, id)
-	}
+// waitGeneration blocks until the layout generation exceeds afterGen or
+// timeout expires. Returns the current generation and whether it matched.
+func (s *Session) waitGeneration(afterGen uint64, timeout time.Duration) (uint64, bool) {
+	m := s.ensureWaiters()
+	got, ok := waitForGeneration(s, &m.waiterCounter, &m.layoutWaiters, afterGen, timeout)
+	return got.gen, ok
 }
 
-func (m *waiterManager) waitCrashCheckpoint(sess *Session, afterGen uint64, timeout time.Duration) (crashCheckpointRecord, bool) {
-	type waitRegistration struct {
-		record   crashCheckpointRecord
-		waiterID uint64
-		reply    chan crashCheckpointRecord
-	}
-	type waitState struct {
-		record  crashCheckpointRecord
-		matched bool
-	}
-
-	reg, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitRegistration, error) {
-		if m.crashCheckpointGen > afterGen {
-			return waitRegistration{
-				record: crashCheckpointRecord{
-					generation: m.crashCheckpointGen,
-					path:       m.lastCrashCheckpoint,
-				},
-			}, nil
-		}
-		reply := make(chan crashCheckpointRecord, 1)
-		waiterID := m.waiterCounter.Add(1)
-		m.checkpointWaiters[waiterID] = crashCheckpointWaiter{afterGen: afterGen, reply: reply}
-		return waitRegistration{waiterID: waiterID, reply: reply}, nil
-	})
-	if err != nil {
-		return crashCheckpointRecord{}, false
-	}
-	if reg.reply == nil {
-		return reg.record, true
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	select {
-	case record := <-reg.reply:
-		return record, true
-	case <-timer.C:
-		state, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (waitState, error) {
-			delete(m.checkpointWaiters, reg.waiterID)
-			if m.crashCheckpointGen > afterGen {
-				return waitState{
-					record: crashCheckpointRecord{
-						generation: m.crashCheckpointGen,
-						path:       m.lastCrashCheckpoint,
-					},
-					matched: true,
-				}, nil
-			}
-			return waitState{}, nil
-		})
-		if err != nil {
-			return crashCheckpointRecord{}, false
-		}
-		return state.record, state.matched
-	}
+func (s *Session) waitGenerationAfterCurrent(timeout time.Duration) (uint64, bool) {
+	m := s.ensureWaiters()
+	got, ok := waitForNextGeneration(s, &m.waiterCounter, &m.layoutWaiters, timeout)
+	return got.gen, ok
 }
 
-func (m *waiterManager) waitCrashCheckpointAfterCurrent(sess *Session, timeout time.Duration) (crashCheckpointRecord, bool) {
-	afterGen, err := enqueueSessionQueryOnState(sess.context(), sess, func(s *Session) (uint64, error) {
-		return m.crashCheckpointGen, nil
-	})
-	if err != nil {
+// waitClipboard blocks until the clipboard generation exceeds afterGen or
+// timeout expires. Returns the last clipboard payload and whether it matched.
+func (s *Session) waitClipboard(afterGen uint64, timeout time.Duration) (string, bool) {
+	m := s.ensureWaiters()
+	return clipboardWaitResult(waitForGeneration(s, &m.waiterCounter, &m.clipboardWaiters, afterGen, timeout))
+}
+
+func (s *Session) waitClipboardAfterCurrent(timeout time.Duration) (string, bool) {
+	m := s.ensureWaiters()
+	return clipboardWaitResult(waitForNextGeneration(s, &m.waiterCounter, &m.clipboardWaiters, timeout))
+}
+
+func (s *Session) waitCrashCheckpoint(afterGen uint64, timeout time.Duration) (crashCheckpointRecord, bool) {
+	m := s.ensureWaiters()
+	return crashCheckpointWaitResult(waitForGeneration(s, &m.waiterCounter, &m.checkpointWaiters, afterGen, timeout))
+}
+
+func (s *Session) waitCrashCheckpointAfterCurrent(timeout time.Duration) (crashCheckpointRecord, bool) {
+	m := s.ensureWaiters()
+	return crashCheckpointWaitResult(waitForNextGeneration(s, &m.waiterCounter, &m.checkpointWaiters, timeout))
+}
+
+func clipboardWaitResult(got generationValue[string], ok bool) (string, bool) {
+	if !ok {
+		return "", false
+	}
+	return got.value, true
+}
+
+func crashCheckpointWaitResult(got generationValue[string], ok bool) (crashCheckpointRecord, bool) {
+	if !ok {
 		return crashCheckpointRecord{}, false
 	}
-	return m.waitCrashCheckpoint(sess, afterGen, timeout)
+	return crashCheckpointRecord{generation: got.gen, path: got.value}, true
 }

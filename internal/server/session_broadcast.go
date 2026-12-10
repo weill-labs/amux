@@ -110,11 +110,11 @@ func (s *Session) broadcastPaneHistoryNow(update paneHistoryUpdate) {
 }
 
 func (s *Session) notifyLayoutWaiters(gen uint64) {
-	s.ensureWaiters().notifyLayoutWaiters(gen)
+	s.ensureWaiters().layoutWaiters.notify(gen, struct{}{})
 }
 
 func (s *Session) notifyClipboardWaiters(gen uint64, payload string) {
-	s.ensureWaiters().notifyClipboardWaiters(gen, payload)
+	s.ensureWaiters().clipboardWaiters.notify(gen, payload)
 }
 
 func (s *Session) broadcastLayoutNow() {
@@ -270,32 +270,4 @@ func (s *Session) addPaneOutputSubscriber(paneID uint32) chan struct{} {
 // ScreenContains check and later subscription registration.
 func (s *Session) beginPaneOutputWait(paneID uint32, substr string) (paneOutputWaitStart, error) {
 	return s.ensureWaiters().beginPaneOutputWait(s, paneID, substr)
-}
-
-// waitGeneration blocks until the layout generation exceeds afterGen or
-// timeout expires. Returns the current generation and whether it matched.
-func (s *Session) waitGeneration(afterGen uint64, timeout time.Duration) (uint64, bool) {
-	return s.ensureWaiters().waitGeneration(s, afterGen, timeout)
-}
-
-func (s *Session) waitGenerationAfterCurrent(timeout time.Duration) (uint64, bool) {
-	return s.ensureWaiters().waitGenerationAfterCurrent(s, timeout)
-}
-
-// waitClipboard blocks until the clipboard generation exceeds afterGen or
-// timeout expires. Returns the last clipboard payload and whether it matched.
-func (s *Session) waitClipboard(afterGen uint64, timeout time.Duration) (string, bool) {
-	return s.ensureWaiters().waitClipboard(s, afterGen, timeout)
-}
-
-func (s *Session) waitClipboardAfterCurrent(timeout time.Duration) (string, bool) {
-	return s.ensureWaiters().waitClipboardAfterCurrent(s, timeout)
-}
-
-func (s *Session) waitCrashCheckpoint(afterGen uint64, timeout time.Duration) (crashCheckpointRecord, bool) {
-	return s.ensureWaiters().waitCrashCheckpoint(s, afterGen, timeout)
-}
-
-func (s *Session) waitCrashCheckpointAfterCurrent(timeout time.Duration) (crashCheckpointRecord, bool) {
-	return s.ensureWaiters().waitCrashCheckpointAfterCurrent(s, timeout)
 }

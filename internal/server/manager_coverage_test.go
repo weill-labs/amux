@@ -70,19 +70,19 @@ func TestWaiterManagerCoverageHelpersAndDelegates(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		clipCh := make(chan string, 1)
+		clipCh := make(chan generationValue[string], 1)
 
 		mustSessionQuery(t, sess, func(sess *Session) struct{} {
 			waiters := sess.ensureWaiters()
-			waiters.clipboardWaiters[1] = clipboardWaiter{afterGen: 0, reply: clipCh}
+			waiters.clipboardWaiters.waiters[1] = generationWaiter[string]{afterGen: 0, reply: clipCh}
 			return struct{}{}
 		})
 
 		sess.notifyClipboardWaiters(1, "clip-data")
 		select {
 		case got := <-clipCh:
-			if got != "clip-data" {
-				t.Fatalf("notifyClipboardWaiters() = %q, want clip-data", got)
+			if got.value != "clip-data" {
+				t.Fatalf("notifyClipboardWaiters() = %q, want clip-data", got.value)
 			}
 		case <-time.After(time.Second):
 			t.Fatal("timeout waiting for clipboard waiter")
