@@ -182,6 +182,13 @@ func samplePeakHeapAlloc(fn func() error) (uint64, error) {
 		errCh <- fn()
 	}()
 
+	// ReadMemStats stops the world. Sampling in a tight loop stalled fn on
+	// every call, which made the replay several times slower under -race.
+	// Heap growth persists until the next GC, so a 1ms interval still sees
+	// the peak.
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+
 	for {
 		runtime.ReadMemStats(&mem)
 		if mem.HeapAlloc > peak {
@@ -198,8 +205,7 @@ func samplePeakHeapAlloc(fn func() error) (uint64, error) {
 				return 0, <-errCh
 			}
 			return peak - start, <-errCh
-		default:
-			runtime.Gosched()
+		case <-tick.C:
 		}
 	}
 }
