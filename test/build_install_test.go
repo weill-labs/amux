@@ -250,6 +250,14 @@ exit 1
 `), 0755); err != nil {
 		t.Fatalf("write fake amux: %v", err)
 	}
+	// The installed binary is serving live sessions, so it has run before.
+	// Run the fake once to match: macOS scans a newly written executable on
+	// its first launch, and that scan (1-5s under load) would otherwise land
+	// inside install.sh's 2s live-session probe, hide the session, and skip
+	// the confirmation prompt this test expects.
+	if out, err := exec.Command(dest, "version", "--json").CombinedOutput(); err != nil {
+		t.Fatalf("first launch of fake amux: %v\n%s", err, out)
+	}
 
 	socketDir := filepath.Join("/tmp", "amux-"+fakeUID)
 	if err := os.MkdirAll(socketDir, 0700); err != nil {
