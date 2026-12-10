@@ -189,9 +189,6 @@ func parseConfig(data []byte) (*Config, error) {
 		}
 	}
 	undecoded := withoutRemovedSectionKeys(md.Undecoded())
-	if hasLegacyKeysConfig(undecoded) {
-		return nil, fmt.Errorf(`unsupported config section "keys"`)
-	}
 	if len(undecoded) > 0 {
 		// A typo such as `[debug] prof = true` would otherwise load silently
 		// and leave the intended setting at its default.
@@ -230,15 +227,6 @@ func withoutRemovedSectionKeys(keys []toml.Key) []toml.Key {
 		kept = append(kept, key)
 	}
 	return kept
-}
-
-func hasLegacyKeysConfig(undecoded []toml.Key) bool {
-	for _, key := range undecoded {
-		if len(key) > 0 && key[0] == "keys" {
-			return true
-		}
-	}
-	return false
 }
 
 // ResolveScrollbackLines validates a configured scrollback limit and returns

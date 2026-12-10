@@ -311,7 +311,7 @@ func TestLoadRejectsZeroScrollbackLines(t *testing.T) {
 [keys]
 prefix = "C-b"
 `,
-			wantErr: `unsupported config section "keys"`,
+			wantErr: "unknown config key(s): keys, keys.prefix",
 		},
 		{
 			name: "keys bind subsection",
@@ -319,7 +319,7 @@ prefix = "C-b"
 [keys.bind]
 s = "split"
 `,
-			wantErr: `unsupported config section "keys"`,
+			wantErr: "unknown config key(s): keys.bind, keys.bind.s",
 		},
 		{
 			name: "misspelled key in known section",

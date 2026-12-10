@@ -1766,9 +1766,9 @@ func assertRunSessionRejectsLegacyKeysConfig(t *testing.T) {
 		return 80, 24, nil
 	})
 	if err == nil {
-		t.Fatal("RunSession() should reject legacy keys config")
+		t.Fatal("RunSession() should reject a config with unknown keys")
 	}
-	if got, want := err.Error(), `loading config: unsupported config section "keys"`; got != want {
+	if got, want := err.Error(), "loading config: unknown config key(s): keys, keys.prefix"; got != want {
 		t.Fatalf("RunSession() error = %q, want %q", got, want)
 	}
 	if _, statErr := os.Stat(proto.SocketPath("legacy-keys")); !os.IsNotExist(statErr) {
