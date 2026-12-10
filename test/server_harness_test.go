@@ -203,7 +203,9 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 	env = upsertEnv(env, "AMUX_LOG_DIR", logDir)
 	env = applyTestSocketDirEnv(env)
 	env = upsertEnv(env, "AMUX_COLOR_PROFILE", "TrueColor")
-	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_DISABLE_META_REFRESH=1")
+	// A 500ms vt-idle settle instead of the 2s default: every idle wait and
+	// idle event pays the settle, and 500ms still needs real output quiet.
+	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_DISABLE_META_REFRESH=1", "AMUX_IDLE_SETTLE=500ms")
 	if exitUnattached {
 		env = append(env, "AMUX_EXIT_UNATTACHED=1")
 	}
