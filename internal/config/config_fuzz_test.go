@@ -57,12 +57,6 @@ func assertParsedConfigValid(t *testing.T, cfg *Config) {
 	if _, err := ResolveScrollbackLines(cfg.ScrollbackLines); err != nil {
 		t.Fatalf("global scrollback did not validate after parse: %v", err)
 	}
-	if _, err := ResolveLocalEchoMode(cfg.Client.LocalEcho); err != nil {
-		t.Fatalf("local_echo did not validate after parse: %v", err)
-	}
-	if _, err := ResolveLocalEchoStyle(cfg.Client.LocalEchoStyle); err != nil {
-		t.Fatalf("local_echo_style did not validate after parse: %v", err)
-	}
 	if _, err := ResolveStatusStyle(cfg.Theme.StatusStyle); err != nil {
 		t.Fatalf("status_style did not validate after parse: %v", err)
 	}

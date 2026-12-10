@@ -140,7 +140,7 @@ func (w *busyMultiPaneClientRenderBench) Step() busyMultiPaneClientRenderResult 
 			payload := busyMultiPaneTickPayload(paneID, cell.W, mux.PaneContentHeight(cell.H), seq)
 			inputBytes += len(payload)
 			paneOutputs++
-			info := w.cr.handlePaneOutputRenderInfo(paneID, payload, 0)
+			info := w.cr.handlePaneOutputRenderInfo(paneID, payload)
 			if info.screenChanged {
 				screenChanged++
 			}

@@ -59,17 +59,6 @@ func (cr *ClientRenderer) overlayLabels() []render.PaneOverlayLabel {
 	return cr.overlayLabelsFromSnapshot(cr.loadState())
 }
 
-func (p *predictor) predict(paneID uint32, base panePredictionBase, data []byte, _ time.Time) (uint32, bool) {
-	if !p.enabled() {
-		return 0, false
-	}
-	if _, _, ok := singlePrintableInput(data); !ok {
-		return 0, false
-	}
-	epoch := p.nextPredictionEpoch()
-	return epoch, p.predictWithEpoch(paneID, base, data, epoch)
-}
-
 func (r *Renderer) PaneBufferSnapshot(paneID uint32, baseHistory []string) (paneBufferSnapshot, bool) {
 	return r.PaneBufferSnapshotStyled(paneID, plainStyledHistory(baseHistory))
 }

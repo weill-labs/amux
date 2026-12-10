@@ -231,7 +231,7 @@ func (w *longLivedSessionRendererBench) renderFrame(fullRedraw bool) longLivedSe
 		payload := w.tinyDirtyPayload(paneID)
 		result.InputBytes += len(payload)
 		result.PaneOutputs++
-		info := w.cr.handlePaneOutputRenderInfo(paneID, payload, 0)
+		info := w.cr.handlePaneOutputRenderInfo(paneID, payload)
 		if info.paneVisible {
 			result.VisibleOutputPanes++
 		} else {

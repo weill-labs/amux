@@ -89,11 +89,6 @@ type DebugConfig struct {
 	Pprof bool `toml:"pprof"`
 }
 
-type ClientConfig struct {
-	LocalEcho      string `toml:"local_echo"`
-	LocalEchoStyle string `toml:"local_echo_style"`
-}
-
 const (
 	StatusStyleCompact   = "compact"
 	StatusStylePlain     = "plain"
@@ -117,24 +112,45 @@ type ThemeConfig struct {
 
 // Config is the top-level amux configuration.
 type Config struct {
-	ScrollbackLines *int         `toml:"scrollback_lines"`
-	Debug           DebugConfig  `toml:"debug"`
-	Client          ClientConfig `toml:"client"`
-	Theme           ThemeConfig  `toml:"theme"`
-	// hasRemote records a [remote] section from before remote hosts were
-	// removed. Such a config still loads; see Warnings.
-	hasRemote bool
+	ScrollbackLines *int        `toml:"scrollback_lines"`
+	Debug           DebugConfig `toml:"debug"`
+	Theme           ThemeConfig `toml:"theme"`
+	// ignoredSections records sections for features that were removed, such
+	// as [remote]. Such a config still loads; see Warnings.
+	ignoredSections []string
 }
 
 // RemoteIgnoredWarning is reported when a config still has a [remote] section.
 const RemoteIgnoredWarning = "[remote] is ignored: remote hosts were removed from amux; delete the section"
 
+// ClientIgnoredWarning is reported when a config still has a [client] section,
+// which only held the removed local echo settings.
+const ClientIgnoredWarning = "[client] is ignored: local echo was removed from amux; delete the section"
+
+// removedSectionWarning reports the warning for a top-level section whose
+// feature was removed, or false if the section is not one of them.
+func removedSectionWarning(section string) (string, bool) {
+	switch section {
+	case "remote":
+		return RemoteIgnoredWarning, true
+	case "client":
+		return ClientIgnoredWarning, true
+	default:
+		return "", false
+	}
+}
+
 // Warnings lists settings in the config that load but have no effect.
 func (c *Config) Warnings() []string {
-	if c == nil || !c.hasRemote {
+	if c == nil || len(c.ignoredSections) == 0 {
 		return nil
 	}
-	return []string{RemoteIgnoredWarning}
+	warnings := make([]string, 0, len(c.ignoredSections))
+	for _, section := range c.ignoredSections {
+		warning, _ := removedSectionWarning(section)
+		warnings = append(warnings, warning)
+	}
+	return warnings
 }
 
 // DefaultPath returns the default config file path.
@@ -167,8 +183,12 @@ func parseConfig(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	cfg.hasRemote = md.IsDefined("remote")
-	undecoded := withoutRemoteKeys(md.Undecoded())
+	for _, section := range []string{"remote", "client"} {
+		if md.IsDefined(section) {
+			cfg.ignoredSections = append(cfg.ignoredSections, section)
+		}
+	}
+	undecoded := withoutRemovedSectionKeys(md.Undecoded())
 	if hasLegacyKeysConfig(undecoded) {
 		return nil, fmt.Errorf(`unsupported config section "keys"`)
 	}
@@ -186,12 +206,6 @@ func parseConfig(data []byte) (*Config, error) {
 	if _, err := ResolveScrollbackLines(cfg.ScrollbackLines); err != nil {
 		return nil, err
 	}
-	if _, err := ResolveLocalEchoMode(cfg.Client.LocalEcho); err != nil {
-		return nil, err
-	}
-	if _, err := ResolveLocalEchoStyle(cfg.Client.LocalEchoStyle); err != nil {
-		return nil, err
-	}
 	if _, err := ResolveStatusStyle(cfg.Theme.StatusStyle); err != nil {
 		return nil, err
 	}
@@ -202,13 +216,16 @@ func parseConfig(data []byte) (*Config, error) {
 	return cfg, nil
 }
 
-// withoutRemoteKeys drops keys under the removed [remote] section, which is
-// ignored rather than rejected so configs written for older builds still load.
-func withoutRemoteKeys(keys []toml.Key) []toml.Key {
+// withoutRemovedSectionKeys drops keys under sections whose feature was
+// removed, which are ignored rather than rejected so configs written for older
+// builds still load.
+func withoutRemovedSectionKeys(keys []toml.Key) []toml.Key {
 	kept := keys[:0]
 	for _, key := range keys {
-		if len(key) > 0 && key[0] == "remote" {
-			continue
+		if len(key) > 0 {
+			if _, removed := removedSectionWarning(key[0]); removed {
+				continue
+			}
 		}
 		kept = append(kept, key)
 	}
@@ -258,28 +275,6 @@ func (c *Config) PprofEnabled() bool {
 	return c != nil && c.Debug.Pprof
 }
 
-func ResolveLocalEchoMode(mode string) (string, error) {
-	switch mode {
-	case "", "auto":
-		return "auto", nil
-	case "off", "always":
-		return mode, nil
-	default:
-		return "", fmt.Errorf(`local_echo must be one of "auto", "off", or "always"`)
-	}
-}
-
-func ResolveLocalEchoStyle(style string) (string, error) {
-	switch style {
-	case "", "dim":
-		return "dim", nil
-	case "underline", "none":
-		return style, nil
-	default:
-		return "", fmt.Errorf(`local_echo_style must be one of "dim", "underline", or "none"`)
-	}
-}
-
 func ResolveStatusStyle(style string) (string, error) {
 	switch style {
 	case "", StatusStyleCompact:
@@ -289,28 +284,6 @@ func ResolveStatusStyle(style string) (string, error) {
 	default:
 		return "", fmt.Errorf(`status_style must be one of "compact", "plain", or "powerline"`)
 	}
-}
-
-func (c *Config) EffectiveLocalEchoMode() string {
-	if c == nil {
-		return "auto"
-	}
-	mode, err := ResolveLocalEchoMode(c.Client.LocalEcho)
-	if err != nil {
-		return "auto"
-	}
-	return mode
-}
-
-func (c *Config) EffectiveLocalEchoStyle() string {
-	if c == nil {
-		return "dim"
-	}
-	style, err := ResolveLocalEchoStyle(c.Client.LocalEchoStyle)
-	if err != nil {
-		return "dim"
-	}
-	return style
 }
 
 func (c *Config) EffectiveStatusStyle() string {

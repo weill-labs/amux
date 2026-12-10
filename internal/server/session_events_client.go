@@ -66,18 +66,14 @@ func (e resizeClientEvent) handle(_ context.Context, s *Session) {
 }
 
 type liveInputEvent struct {
-	cc    *clientConn
-	data  []byte
-	epoch uint32
+	cc   *clientConn
+	data []byte
 }
 
 func (e liveInputEvent) handle(_ context.Context, s *Session) {
 	pane := s.ensureInputRouter().activeInputPaneForWriteOnActor(s, e.cc)
 	if pane == nil {
 		return
-	}
-	if e.cc != nil {
-		e.cc.notePredictionEpoch(pane.ID, e.epoch, e.data)
 	}
 	s.logLiveInputError(pane.ID, pane.Meta.Name, s.enqueueLivePaneInput(pane, e.data))
 }
@@ -86,16 +82,12 @@ type liveInputPaneEvent struct {
 	cc     *clientConn
 	paneID uint32
 	data   []byte
-	epoch  uint32
 }
 
 func (e liveInputPaneEvent) handle(_ context.Context, s *Session) {
 	pane := s.ensureInputRouter().paneByIDOnActor(s, e.paneID)
 	if pane == nil {
 		return
-	}
-	if e.cc != nil {
-		e.cc.notePredictionEpoch(pane.ID, e.epoch, e.data)
 	}
 	s.logLiveInputError(pane.ID, pane.Meta.Name, s.enqueueLivePaneInput(pane, e.data))
 }
@@ -157,7 +149,7 @@ func (s *Session) enqueueResizeClient(cc *clientConn, cols, rows int) {
 	s.enqueueEvent(ctx, resizeClientEvent{cc: cc, cols: cols, rows: rows})
 }
 
-func (s *Session) enqueueLiveInputWithEpoch(cc *clientConn, data []byte, epoch uint32) bool {
+func (s *Session) enqueueLiveInput(cc *clientConn, data []byte) bool {
 	if len(data) == 0 {
 		return true
 	}
@@ -165,10 +157,10 @@ func (s *Session) enqueueLiveInputWithEpoch(cc *clientConn, data []byte, epoch u
 	if cc != nil {
 		ctx = cc.context()
 	}
-	return s.enqueueEvent(ctx, liveInputEvent{cc: cc, data: append([]byte(nil), data...), epoch: epoch})
+	return s.enqueueEvent(ctx, liveInputEvent{cc: cc, data: append([]byte(nil), data...)})
 }
 
-func (s *Session) enqueueLiveInputPaneFromClient(cc *clientConn, paneID uint32, data []byte, epoch uint32) bool {
+func (s *Session) enqueueLiveInputPaneFromClient(cc *clientConn, paneID uint32, data []byte) bool {
 	if len(data) == 0 {
 		return true
 	}
@@ -176,7 +168,7 @@ func (s *Session) enqueueLiveInputPaneFromClient(cc *clientConn, paneID uint32, 
 	if cc != nil {
 		ctx = cc.context()
 	}
-	return s.enqueueEvent(ctx, liveInputPaneEvent{cc: cc, paneID: paneID, data: append([]byte(nil), data...), epoch: epoch})
+	return s.enqueueEvent(ctx, liveInputPaneEvent{cc: cc, paneID: paneID, data: append([]byte(nil), data...)})
 }
 
 // --- Event subscribe/unsubscribe through the event loop ---

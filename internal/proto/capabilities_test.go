@@ -21,16 +21,14 @@ func TestNegotiateClientCapabilities(t *testing.T) {
 		{
 			name: "partial modern attach",
 			advertised: &ClientCapabilities{
-				Hyperlinks:          true,
-				PromptMarkers:       true,
-				CursorMetadata:      true,
-				PredictionSupported: true,
+				Hyperlinks:     true,
+				PromptMarkers:  true,
+				CursorMetadata: true,
 			},
 			want: ClientCapabilities{
-				Hyperlinks:          true,
-				PromptMarkers:       true,
-				CursorMetadata:      true,
-				PredictionSupported: true,
+				Hyperlinks:     true,
+				PromptMarkers:  true,
+				CursorMetadata: true,
 			},
 		},
 		{
@@ -71,10 +69,9 @@ func TestClientCapabilitiesEnabledNamesAndSummary(t *testing.T) {
 				GraphicsPlaceholder: true,
 				Hyperlinks:          true,
 				KittyKeyboard:       true,
-				PredictionSupported: true,
 			},
-			want: []string{"kitty_keyboard", "hyperlinks", "graphics_placeholder", "prediction_supported"},
-			text: "kitty_keyboard,hyperlinks,graphics_placeholder,prediction_supported",
+			want: []string{"kitty_keyboard", "hyperlinks", "graphics_placeholder"},
+			text: "kitty_keyboard,hyperlinks,graphics_placeholder",
 		},
 	}
 

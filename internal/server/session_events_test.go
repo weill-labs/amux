@@ -327,7 +327,7 @@ func TestEnqueueLiveInputPaneResolvesFreshSessionPane(t *testing.T) {
 	sess.Panes = []*mux.Pane{pane}
 	sess.refreshInputTarget()
 
-	if ok := sess.enqueueLiveInputPaneFromClient(nil, pane.ID, []byte("hello"), 0); !ok {
+	if ok := sess.enqueueLiveInputPaneFromClient(nil, pane.ID, []byte("hello")); !ok {
 		t.Fatal("enqueueLiveInputPaneFromClient returned false")
 	}
 

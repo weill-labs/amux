@@ -19,8 +19,7 @@ import (
 // Renderer (which handles emulators, layout, and capture) and adds copy mode,
 // dirty tracking, and the coalesced render loop.
 type ClientRenderer struct {
-	renderer  *Renderer
-	predictor *predictor
+	renderer *Renderer
 
 	state           atomic.Pointer[clientSnapshot]
 	frameStats      clientFrameStats
@@ -40,7 +39,6 @@ type ClientRenderer struct {
 func NewClientRendererWithScrollback(width, height, scrollbackLines int) *ClientRenderer {
 	cr := &ClientRenderer{
 		renderer:        NewWithScrollback(width, height, scrollbackLines),
-		predictor:       newPredictor(localEchoModeOff, localEchoStyleDim),
 		scrollbackLines: scrollbackLines,
 	}
 	cr.state.Store(newClientSnapshot())
@@ -74,7 +72,6 @@ func (cr *ClientRenderer) handleLayoutResult(snap *proto.LayoutSnapshot) (bool, 
 			validPanes[ps.ID] = true
 		}
 	}
-	cr.predictor.prune(validPanes, structureChanged)
 	result := cr.updateState(func(next *clientSnapshot) clientUIResult {
 		for paneID := range next.baseHistory {
 			if !validPanes[paneID] {
@@ -168,11 +165,7 @@ func (cr *ClientRenderer) SetInputIdle(idle bool) {
 // HandlePaneOutput applies pane output and reports whether it affects the
 // currently visible frame.
 func (cr *ClientRenderer) HandlePaneOutput(paneID uint32, data []byte) bool {
-	return cr.HandlePaneOutputWithEpoch(paneID, data, 0)
-}
-
-func (cr *ClientRenderer) HandlePaneOutputWithEpoch(paneID uint32, data []byte, sourceEpoch uint32) bool {
-	info := cr.handlePaneOutputRenderInfo(paneID, data, sourceEpoch)
+	info := cr.handlePaneOutputRenderInfo(paneID, data)
 	return info.screenChanged || info.cursorChanged
 }
 
@@ -187,25 +180,13 @@ func paneOutputNeedsRender(info paneOutputRenderInfo, copyModeVisible bool) bool
 	return info.cursorChanged || (info.paneVisible && !copyModeVisible && info.screenChanged)
 }
 
-func (cr *ClientRenderer) handlePaneOutputRenderInfo(paneID uint32, data []byte, sourceEpoch uint32) paneOutputRenderInfo {
+func (cr *ClientRenderer) handlePaneOutputRenderInfo(paneID uint32, data []byte) paneOutputRenderInfo {
 	state := cr.loadState()
 	activePaneID := cr.renderer.ActivePaneID()
 	copyModeVisible := state.ui.copyModes[paneID] != nil
 	cursorVisible := paneOutputCursorVisible(state, activePaneID, paneID)
 
-	var before panePredictionSnapshot
-	if sourceEpoch != 0 {
-		before, _ = cr.renderer.PanePredictionSnapshot(paneID)
-	}
 	info := cr.renderer.HandlePaneOutputInfo(paneID, data, cursorVisible)
-	if sourceEpoch != 0 {
-		if after, ok := cr.renderer.PanePredictionSnapshot(paneID); ok {
-			cr.predictor.recordAck(paneID, classifyPredictionAck(before, after, data))
-			if result := cr.predictor.reconcile(paneID, after, sourceEpoch); result.Changed {
-				info.screenChanged = true
-			}
-		}
-	}
 	cr.trimBaseHistoryAfterPaneOutputInfo(paneID, info)
 	if !paneOutputNeedsRender(info, copyModeVisible) {
 		return info
@@ -276,15 +257,12 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 			return nil
 		}
 		cm := state.ui.copyModes[paneID]
-		shadow, _ := cr.predictor.shadow(paneID)
 		return &clientPaneData{
-			emu:             emu,
-			prediction:      shadow,
-			predictionStyle: cr.predictor.style,
-			info:            info,
-			cm:              cm,
-			hideCursor:      paneDragHidesCursor(state, st.snapshot.activePaneID, paneID),
-			caps:            st.snapshot.capabilities,
+			emu:        emu,
+			info:       info,
+			cm:         cm,
+			hideCursor: paneDragHidesCursor(state, st.snapshot.activePaneID, paneID),
+			caps:       st.snapshot.capabilities,
 		}
 	}
 }
@@ -426,15 +404,14 @@ const (
 
 // RenderMsg is an internal message type for the render coalescing loop.
 type RenderMsg struct {
-	Typ         RenderMsgType
-	Layout      *proto.LayoutSnapshot
-	PaneID      uint32
-	Data        []byte
-	SourceEpoch uint32
-	Text        string
-	Local       localRenderFunc
-	Reply       chan any
-	QueuedAt    time.Time
+	Typ      RenderMsgType
+	Layout   *proto.LayoutSnapshot
+	PaneID   uint32
+	Data     []byte
+	Text     string
+	Local    localRenderFunc
+	Reply    chan any
+	QueuedAt time.Time
 
 	queueLatencyRecorded bool
 }
@@ -537,7 +514,7 @@ func appendStopAndRenderNow(effects []clientEffect) []clientEffect {
 }
 
 func paneOutputCanBatch(msg *RenderMsg) bool {
-	return msg != nil && msg.Typ == RenderMsgPaneOutput && msg.SourceEpoch == 0
+	return msg != nil && msg.Typ == RenderMsgPaneOutput
 }
 
 func collectPaneOutputBatch(first *RenderMsg, msgCh <-chan *RenderMsg) (batch []*RenderMsg, next *RenderMsg, closed bool) {
@@ -590,7 +567,7 @@ func (cr *ClientRenderer) handleRenderMsg(msg *RenderMsg) []clientEffect {
 		}
 		return appendStopAndRenderNow(effects)
 	case RenderMsgPaneOutput:
-		if !cr.HandlePaneOutputWithEpoch(msg.PaneID, msg.Data, msg.SourceEpoch) {
+		if !cr.HandlePaneOutput(msg.PaneID, msg.Data) {
 			return nil
 		}
 		if cr.shouldPrioritizePaneOutput(msg.PaneID) {
@@ -1092,31 +1069,6 @@ func (cr *ClientRenderer) copyModeCopy(cm *copymode.CopyMode) {
 	}
 }
 
-func (cr *ClientRenderer) ConfigureLocalEcho(mode, style string) {
-	if cr == nil || cr.predictor == nil {
-		return
-	}
-	cr.predictor.configure(mode, style)
-}
-
-func (cr *ClientRenderer) PrepareLocalEchoInput(data []byte, now time.Time) (uint32, bool) {
-	if cr == nil || cr.predictor == nil || !cr.predictor.enabled() {
-		return 0, false
-	}
-	if !cr.Capabilities().PredictionSupported {
-		return 0, false
-	}
-	paneID := cr.ActivePaneID()
-	if paneID == 0 || cr.InCopyMode(paneID) {
-		return 0, false
-	}
-	ctx, base, ok := cr.renderer.PanePredictionBase(paneID)
-	if !ok {
-		return 0, false
-	}
-	return cr.predictor.prepareInput(paneID, ctx, base, data, now)
-}
-
 // HandleCaptureRequest processes a capture request forwarded from the server.
 // It renders from the client-side emulators and returns a response message.
 func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[uint32]proto.PaneAgentStatus) *proto.Message {
@@ -1143,13 +1095,11 @@ func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[ui
 // clientPaneData adapts an emulator + snapshot metadata for the render.PaneData
 // interface, including optional copy mode overlay.
 type clientPaneData struct {
-	emu             mux.TerminalEmulator
-	prediction      mux.TerminalEmulator
-	predictionStyle localEchoStyle
-	info            proto.PaneSnapshot
-	cm              *copymode.CopyMode // nil when not in copy mode
-	hideCursor      bool
-	caps            proto.ClientCapabilities
+	emu        mux.TerminalEmulator
+	info       proto.PaneSnapshot
+	cm         *copymode.CopyMode // nil when not in copy mode
+	hideCursor bool
+	caps       proto.ClientCapabilities
 }
 
 func (c *clientPaneData) suppressCursor(active bool) bool {
@@ -1160,20 +1110,10 @@ func (c *clientPaneData) localCursorHidden() bool {
 	return c.cm != nil || c.hideCursor
 }
 
-func (c *clientPaneData) displayEmulator() mux.TerminalEmulator {
-	if c.prediction != nil {
-		return c.prediction
-	}
-	return c.emu
-}
-
 func (c *clientPaneData) RenderScreen(active bool) string {
 	var rendered string
 	if c.cm != nil {
 		rendered = render.RenderPaneViewportANSI(c.cm.ViewportWidth(), c.cm.ViewportHeight(), active, c)
-	} else if c.prediction != nil {
-		width, height := c.prediction.Size()
-		rendered = render.RenderPaneViewportANSI(width, height, active, c)
 	} else if c.suppressCursor(active) {
 		rendered = c.emu.RenderWithoutCursorBlock()
 	} else {
@@ -1198,19 +1138,12 @@ func (c *clientPaneData) cellFieldsAt(col, row int, active bool) (string, uv.Lin
 	if c.cm != nil {
 		return render.ScreenCellFieldsFromCopyMode(c.cm.ViewportCellAt(col, row))
 	}
-	emu := c.displayEmulator()
+	emu := c.emu
 	cell := emu.CellAt(col, row)
 	char, link, style, width := render.CellFieldsFromUV(cell)
 	sc := render.ScreenCell{Char: char, Link: link, Style: style, Width: width}
 	if c.suppressCursor(active) {
 		stripCursorBlock(&sc, emu, col, row)
-	}
-	if c.prediction != nil {
-		var confirmed render.ScreenCell
-		render.CellFromUVInto(&confirmed, c.emu.CellAt(col, row))
-		if predictionCellChanged(confirmed, sc) {
-			applyPredictionStyleInPlace(&sc, c.predictionStyle)
-		}
 	}
 	return sc.Char, sc.Link, sc.Style, sc.Width
 }
@@ -1219,7 +1152,7 @@ func (c *clientPaneData) CursorPos() (col, row int) {
 	if c.cm != nil {
 		return c.cm.CursorPos()
 	}
-	return c.displayEmulator().CursorPosition()
+	return c.emu.CursorPosition()
 }
 
 func (c *clientPaneData) CopyModeOverlay() *proto.ViewportOverlay {
@@ -1233,14 +1166,14 @@ func (c *clientPaneData) CursorHidden() bool {
 	if c.localCursorHidden() {
 		return true // copy mode and pane drag manage cursor visibility locally
 	}
-	return c.displayEmulator().CursorHidden()
+	return c.emu.CursorHidden()
 }
 
 func (c *clientPaneData) HasCursorBlock() bool {
 	if c.localCursorHidden() {
 		return false // local cursor suppression strips any emulator cursor block
 	}
-	return c.displayEmulator().HasCursorBlock()
+	return c.emu.HasCursorBlock()
 }
 
 func (c *clientPaneData) ID() uint32   { return c.info.ID }
