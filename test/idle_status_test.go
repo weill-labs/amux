@@ -172,9 +172,10 @@ func TestWaitIdle_TreatsQuietBusyPaneAsIdle(t *testing.T) {
 
 	h.startLongSleep("pane-1")
 
-	time.Sleep(config.VTIdleSettle + time.Second)
-
-	out := h.runCmd("wait", "idle", "pane-1", "--timeout", "1s")
+	// The pane goes idle once it has been quiet for the idle window, so wait
+	// for that instead of sleeping past it. The bound matches the old
+	// sleep-then-wait budget.
+	out := h.runCmd("wait", "idle", "pane-1", "--timeout", (config.VTIdleSettle + 2*time.Second).String())
 	if strings.Contains(out, "timeout") || strings.Contains(out, "not found") {
 		t.Fatalf("quiet pane should become idle after the idle window, got: %s", strings.TrimSpace(out))
 	}
@@ -188,7 +189,9 @@ func TestWaitExited_DoesNotTreatQuietBusyPaneAsExited(t *testing.T) {
 
 	h.startLongSleep("pane-1")
 
-	time.Sleep(config.VTIdleSettle + time.Second)
+	// Wait until the busy pane is quiet enough to count as idle, then check
+	// that quiet is still not mistaken for exited.
+	h.waitIdle("pane-1")
 
 	out := h.runCmd("wait", "exited", "pane-1", "--timeout", "1s")
 	if !strings.Contains(out, "timeout") {

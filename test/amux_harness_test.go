@@ -653,7 +653,6 @@ func (h *AmuxHarness) sendMouseSGR(button, x, y int, press bool) {
 func (h *AmuxHarness) clickAt(x, y int) {
 	h.tb.Helper()
 	h.sendMouseSGR(0, x, y, true)
-	time.Sleep(50 * time.Millisecond) // simulate human timing between press/release
 	h.sendMouseSGR(0, x, y, false)
 }
 
@@ -661,9 +660,7 @@ func (h *AmuxHarness) clickAt(x, y int) {
 func (h *AmuxHarness) dragBorder(startX, startY, endX, endY int) {
 	h.tb.Helper()
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, endX, endY, true) // motion = button + 32
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, endX, endY, false)
 }
 
