@@ -1270,13 +1270,6 @@ func (h *ServerHarness) startLongSleep(pane string) {
 	h.waitBusy(pane)
 }
 
-// waitIdle blocks until the named pane has emitted an idle transition and no
-// foreground child process is still running.
-func (h *ServerHarness) waitIdle(pane string) {
-	h.tb.Helper()
-	h.mustWait("wait-idle "+pane, "idle", pane, "--timeout", "20s")
-}
-
 func (h *ServerHarness) waitIdleWithSettle(pane, settle, timeout string) {
 	h.tb.Helper()
 	h.mustWait(fmt.Sprintf("wait-idle %s settle=%s timeout=%s", pane, settle, timeout), "idle", pane, "--settle", settle, "--timeout", timeout)

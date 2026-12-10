@@ -198,6 +198,16 @@ func (h *cmdHarness) mustWait(label string, args ...string) {
 	}
 }
 
+// waitIdle blocks until the named pane has emitted an idle transition and no
+// foreground child process is still running. In a fresh harness that means the
+// pane's shell is at its prompt: call it before typing a command that a short
+// wait then times, since under load the shell can take seconds to start and
+// keys typed before its prompt make the wait time shell startup too.
+func (h *cmdHarness) waitIdle(pane string) {
+	h.tb.Helper()
+	h.mustWait("wait-idle "+pane, "idle", pane, "--timeout", "20s")
+}
+
 // waitForFunc polls the compositor capture until fn returns true or timeout.
 // It waits on layout generation bumps between capture checks, avoiding
 // sleep-based polling. Prefer waitLayout for layout changes.
