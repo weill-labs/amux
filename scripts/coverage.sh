@@ -81,10 +81,14 @@ echo "=== Integration tests (GOCOVERDIR) ==="
 # race instrumentation here balloons CI wall time because each test harness
 # rebuilds and runs a race-enabled amux binary under GOCOVERDIR.
 integ_args=(-parallel 2 -timeout 300s ./test/)
+# Take the shared integration-test lock so this run does not overlap other
+# agents' runs on the same machine (see scripts/itest-lock.sh).
+# shellcheck source=scripts/itest-lock.sh
+source "$(dirname "$0")/itest-lock.sh"
 if [[ "$CI_MODE" == true ]]; then
-  GOCOVERDIR="$COVDIR" go test -json "${integ_args[@]}" | tee integration-results.json || integ_rc=$?
+  GOCOVERDIR="$COVDIR" run_with_itest_lock go test -json "${integ_args[@]}" | tee integration-results.json || integ_rc=$?
 else
-  GOCOVERDIR="$COVDIR" go test "${integ_args[@]}" || integ_rc=$?
+  GOCOVERDIR="$COVDIR" run_with_itest_lock go test "${integ_args[@]}" || integ_rc=$?
 fi
 
 # --- Merge coverage ---
