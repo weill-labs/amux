@@ -2,7 +2,7 @@
 
 amux theme settings control human-facing status glyphs and status-line shape.
 They do not change pane state, structured capture JSON, or event payloads.
-Agents should keep using semantic fields such as pane state, host, tracked PRs,
+Agents should keep using semantic fields such as pane state, tracked PRs,
 and tracked issues instead of parsing rendered glyphs.
 
 Config file: `~/.config/amux/config.toml` unless `AMUX_CONFIG` points
@@ -23,7 +23,7 @@ Valid values:
 | --- | --- | --- |
 | `unicode` | Your terminal handles common Unicode symbols. | Default. Uses compact symbols such as `●`, `◇`, `⚡`, and `[copy]`. |
 | `ascii` | You need the safest fallback for plain terminals, CI logs, serial consoles, or remote environments with unknown font support. | Uses printable single-cell ASCII markers such as `*`, `.`, `+`, `#`, `I`, and `T`. |
-| `nerd` | Your terminal is configured to use a Nerd Font-compatible patched font. | Uses Private Use Area glyphs for pane state, hosts, PRs, issues, tasks, copy mode, and connection state. |
+| `nerd` | Your terminal is configured to use a Nerd Font-compatible patched font. | Uses Private Use Area glyphs for pane state, PRs, issues, tasks, copy mode, and connection state. |
 
 Examples:
 
