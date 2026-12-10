@@ -10,27 +10,16 @@ set -euo pipefail
 # Known usages being tracked for actor conversion.
 # Remove entries as they get refactored.
 ALLOWLIST=(
-  # Production — tracked for conversion
-  "hooks.go"                           # hooks.Registry RWMutex — LAB-427
-
-  # Third-party — not our code
-  "safe_emulator.go"                   # charmbracelet/x/vt SafeEmulator
-
   # Test helpers — coordination between test goroutines
-  "host_conn_test.go"                  # remote host connection test mocks
   "event_helpers_test.go"              # event subscriber test helper
-  "test_sshd_test.go"                  # test SSH server size tracking
   "pane_output_recorder_test.go"       # test pane output accumulator
   "attach_session_test.go"             # test session/conn mocks
   "clock_test.go"                      # fakeClock and fakeTimer
-  "hooks_test.go"                      # hook test recorder
   "pty_client_harness_test.go"         # PTY client test harness
   "capture_forward_test.go"            # capture test state tracking
   "amux_harness_test.go"              # nested harness startup serialization
-  "daemon_test.go"                     # daemon test state tracking
   "headless_client_test.go"            # test headless client connection bookkeeping
   "server_harness_test.go"             # integration harness diagnostics bookkeeping
-  "pane_window_process_test.go"        # pane process exit-order assertions
   "commands_low_coverage_test.go"      # test command output synchronization
 )
 
