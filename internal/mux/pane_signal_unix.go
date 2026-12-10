@@ -13,16 +13,28 @@ import (
 // rejects TIOCGPGRP with ENOTTY on a freshly opened slave path (it is already
 // the controlling terminal of the shell's session), so reading the master is
 // the only portable approach across darwin and linux.
+//
+// The master is read on the pane actor, which owns it: callers run on other
+// goroutines (crash checkpoints, capture, wait idle) while Close detaches the
+// master on the actor and then closes it. On the actor the ioctl runs either
+// before the detach or sees nil after it, never on a closed (and possibly
+// reused) fd.
 func (p *Pane) foregroundProcessGroup() (int, error) {
-	if p.ptmx == nil {
-		return 0, nil
+	type result struct {
+		pgrp int
+		err  error
 	}
-
-	pgrp, err := unix.IoctlGetInt(int(p.ptmx.Fd()), unix.TIOCGPGRP)
-	if err != nil {
-		return 0, err
-	}
-	return pgrp, nil
+	r := paneActorValue(p, func() result {
+		if p.ptmx == nil {
+			return result{}
+		}
+		pgrp, err := unix.IoctlGetInt(int(p.ptmx.Fd()), unix.TIOCGPGRP)
+		if err != nil {
+			return result{err: err}
+		}
+		return result{pgrp: pgrp}
+	})
+	return r.pgrp, r.err
 }
 
 // SignalForegroundProcessGroup sends sig to the pane's foreground job, falling

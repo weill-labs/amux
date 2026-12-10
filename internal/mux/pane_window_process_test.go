@@ -1353,3 +1353,44 @@ func stopDetachedPane(p *Pane, state detachedPaneState) {
 		<-state.drainLoopDone
 	}
 }
+
+// ForegroundJobState is called off the pane actor (crash checkpoints,
+// capture, wait idle) while Close detaches and closes the PTY on it. The
+// PTY master must only be read on the actor, or the read races the detach
+// and, after close, an ioctl can hit a reused fd. Run under -race.
+func TestForegroundJobStateDuringCloseDoesNotRace(t *testing.T) {
+	t.Parallel()
+
+	p, err := NewPaneWithScrollback(99, PaneMeta{
+		Name:  "pane-99",
+		Host:  DefaultHost,
+		Color: "f5e0dc",
+	}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+	if err != nil {
+		t.Fatalf("NewPaneWithScrollback: %v", err)
+	}
+	p.Start()
+
+	stop := make(chan struct{})
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = p.ForegroundJobState()
+			}
+		}
+	}()
+
+	if err := p.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	if err := p.WaitClosed(); err != nil {
+		t.Fatalf("WaitClosed() = %v", err)
+	}
+	close(stop)
+	<-readerDone
+}
