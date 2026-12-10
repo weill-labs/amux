@@ -348,24 +348,17 @@ func lastNonEmptyContentLine(lines []string) string {
 func waitForLastNonEmptyPaneLine(t *testing.T, h *ServerHarness, pane, want string, timeout time.Duration) {
 	t.Helper()
 
-	deadline := time.Now().Add(timeout)
-	ticker := time.NewTicker(25 * time.Millisecond)
-	defer ticker.Stop()
-	for time.Now().Before(deadline) {
-		capture := h.captureJSON()
+	lastLineIs := func(capture proto.CaptureJSON) bool {
 		for _, p := range capture.Panes {
-			if p.Name != pane {
-				continue
+			if p.Name == pane {
+				return strings.TrimSpace(lastNonEmptyContentLine(p.Content)) == want
 			}
-			if strings.TrimSpace(lastNonEmptyContentLine(p.Content)) == want {
-				return
-			}
-			break
 		}
-		<-ticker.C
+		return false
 	}
-
-	t.Fatalf("pane %s last non-empty line did not become %q within %v", pane, want, timeout)
+	if _, ok := h.waitForCaptureJSON(lastLineIs, timeout); !ok {
+		t.Fatalf("pane %s last non-empty line did not become %q within %v", pane, want, timeout)
+	}
 }
 
 func TestZoomRedrawsAltScreenPaneAtExpandedSize(t *testing.T) {
