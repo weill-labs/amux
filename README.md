@@ -292,6 +292,10 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 `spawn` is the canonical pane-creation command. Use plain `spawn` for the default vertical split path, `spawn --auto` for column-fill placement that rebalances after each insert, `spawn --window ...` to target another window's active pane, and `spawn --auto --window ...` to run auto-placement in that window. Use `spawn --at ...` for targeted pane splits. These layout mutations keep focus unless you add `--focus`. When the active pane is zoomed, they preserve the zoom and keep the focused pane unchanged unless `--focus` is set.
 Higher-level prompt delegation now lives at the script layer: compose `wait idle`, `send-keys`, `wait busy`, and `wait exited` or `wait ready` to match the workflow you want.
 
+`broadcast` sends the same keys to several panes in one command. Choose the targets with exactly one selector: `--panes` takes a comma-separated list of pane names or IDs from any window, `--window` targets every pane in one window, and `--match` takes a shell glob matched against pane names (for example `--match 'worker-*'`). Keys are written as for `send-keys`, with `--hex` for raw bytes, and a pane named twice receives them once. It prints the byte count and the panes that received the keys. If a named pane or window does not exist, or nothing matches the glob, it fails and sends nothing.
+
+`rotate` moves every pane in the active window one slot forward in layout order, and the last pane wraps to the first slot; `--reverse` goes the other way. The slots keep their sizes, so each pane is resized to fit its new slot.
+
 ### Agent API
 
 | Command | Description |
@@ -322,6 +326,8 @@ Higher-level prompt delegation now lives at the script layer: compose `wait idle
 | `amux list-clients` | List attached clients and client-local UI state |
 | `amux log clients` | Show recent client attach/detach history |
 | `amux log panes` | Show recent pane create/exit history with exit cwd, git branch, and reason |
+
+`log clients` and `log panes` each keep the last 100 events in server memory, so they start empty again after the server restarts or hot-reloads. `log clients` lists attach and detach events with the client ID, terminal size, and the reason for each detach. `log panes` lists pane creation and exit with the pane's last working directory, git branch, and exit reason (for example `killed`), which helps work out what a pane was doing after it is gone.
 
 ### Windows
 
@@ -414,10 +420,13 @@ amux debug heap --raw > heap.pprof
 amux debug profile --duration 30s > cpu.pprof.gz
 amux debug info
 amux debug socket
+amux debug scrollback
 amux debug client-goroutines
 amux debug client-heap
 amux debug client-profile --duration 30s > client-cpu.pprof.gz
 ```
+
+`amux debug scrollback` estimates how much memory each pane's scrollback uses. For every pane it shows the size, the line limit, the retained history and live scrollback line counts, and an estimated byte total, followed by session totals and a breakdown into history strings, live scrollback cells, and screen buffers. Use it to find the pane responsible when the server's memory grows. Like the other wrappers, it needs `[debug] pprof = true`.
 
 
 ## AI Agent Support
