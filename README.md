@@ -199,13 +199,9 @@ Event types: `layout`, `output`, `terminal`, `idle`, `busy`, `exited`, `client-c
 
 `idle`/`busy` track screen output, so an agent TUI that finished its turn, one
 blocked on a permission prompt, and one asking a question all read as `idle`.
-To tell them apart, have each worker publish `agent_state` (`working`, `idle`,
-`waiting`, `done`) to its pane metadata from Claude Code or Codex hooks with
-`scripts/amux-agent-state.sh`, then read it with `amux meta get <pane>
-agent_state` or `amux list`. The label is only as fresh as the last hook, so
-a crashed or hung agent can still say `working`; cross-check it against
-`idle`/`exited`. [docs/monitoring-agent-panes.md](docs/monitoring-agent-panes.md)
-has the hook configuration for both agents and a screen-parsing fallback.
+To tell them apart, read the agent's screen;
+[docs/monitoring-agent-panes.md](docs/monitoring-agent-panes.md) covers the
+signals amux provides and how to parse an agent's screen.
 
 ### Agent Loop Example
 
