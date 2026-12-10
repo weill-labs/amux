@@ -301,3 +301,20 @@ func TestCleanupStaleTestTempDirsRemovesStaleRunSocketDirs(t *testing.T) {
 		}
 	}
 }
+
+// A nested amux starts its panes with "$SHELL -l". SHELL must name the
+// hermetic wrapper, not the host bash, or nested panes load host profiles.
+func TestHarnessShellExportsItselfAsShell(t *testing.T) {
+	t.Parallel()
+
+	wrapper := harnessShellPath(t)
+	cmd := exec.Command(wrapper, "-l", "-c", `printf %s "$SHELL"`)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir()}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running harness shell: %v", err)
+	}
+	if got := string(out); got != wrapper {
+		t.Fatalf("SHELL inside harness shell = %q, want the wrapper %q", got, wrapper)
+	}
+}

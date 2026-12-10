@@ -89,6 +89,9 @@ func writeHarnessShell(dir string) (string, error) {
 	scriptPath := filepath.Join(dir, "amux-harness-shell")
 	// Pane startup uses "<shell> -l"; the wrapper intentionally drops that
 	// login flag so host profile files and prompt hooks stay out of test panes.
+	// SHELL names the wrapper itself so an amux started inside a pane (the
+	// nested AmuxHarness) gives its panes the same hermetic shell rather than
+	// a host login shell, which is slow to start and non-deterministic.
 	script := fmt.Sprintf(`#!/usr/bin/env bash
 while [ "$1" = "-l" ]; do
   shift
@@ -100,7 +103,7 @@ unset BASH_ENV
 unset ENV
 export HISTFILE=/dev/null
 exec %q --noprofile --norc -i "$@"
-`, bashPath, bashPath)
+`, scriptPath, bashPath)
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		return "", fmt.Errorf("writing harness shell wrapper: %w", err)
 	}
