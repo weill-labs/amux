@@ -225,12 +225,12 @@ func TestCaptureJSON_RoundTrip(t *testing.T) {
 
 func TestCaptureJSON_ClientUIState(t *testing.T) {
 	t.Parallel()
-	h := newAmuxHarness(t, "AMUX_CAPTURE_LEGACY_CLIENT=1")
+	h := newAmuxHarness(t)
 
 	h.sendClientKeys("C-a", "q")
 	h.runCmd("wait", "ui", proto.UIEventDisplayPanesShown, "--timeout", "3s")
 
-	out := h.runCmd("capture", "--format", "json")
+	out := h.runCmd("capture", "--client", "--format", "json")
 
 	var capture proto.CaptureJSON
 	if err := json.Unmarshal([]byte(out), &capture); err != nil {
@@ -247,14 +247,14 @@ func TestCaptureJSON_ClientUIState(t *testing.T) {
 	}
 }
 
-func TestCaptureLegacyClientPaneJSON_CopyMode(t *testing.T) {
+func TestCaptureClientPaneJSON_CopyMode(t *testing.T) {
 	t.Parallel()
-	h := newAmuxHarness(t, "AMUX_CAPTURE_LEGACY_CLIENT=1")
+	h := newAmuxHarness(t)
 
 	h.sendKeys("C-a", "[")
 	h.waitUI(proto.UIEventCopyModeShown, 3*time.Second)
 
-	out := h.runCmd("capture", "--format", "json", "pane-1")
+	out := h.runCmd("capture", "--client", "--format", "json", "pane-1")
 
 	var pane proto.CapturePane
 	if err := json.Unmarshal([]byte(out), &pane); err != nil {

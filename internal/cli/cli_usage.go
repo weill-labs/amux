@@ -10,7 +10,7 @@ import (
 
 const (
 	sendKeysUsage     = usage.CLI + usage.SendKeys
-	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors]"
+	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors] [--format json]"
 	logUsage          = "usage: amux log <clients|panes>"
 	debugUsage        = "usage: amux debug <goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
 	leadUsage         = "usage: amux lead [pane] | amux lead --clear"
@@ -188,6 +188,8 @@ Usage:
   amux [-s session] capture            Capture full composited screen
   amux [-s session] capture --client [pane]
                                        Capture the attached client's displayed screen
+  amux [-s session] capture --client --format json [pane]
+                                       Capture JSON from the attached client, including its UI state and copy mode
   amux [-s session] capture --history --format json
                                        Capture full-session JSON with per-pane scrollback prepended to content
   amux [-s session] capture <pane>     Capture a single pane's output

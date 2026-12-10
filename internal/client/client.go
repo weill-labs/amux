@@ -1073,8 +1073,11 @@ func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[ui
 		return clientFrameStatsResponse(&cr.frameStats)
 	}
 	req := caputil.ParseArgs(args)
-	if !req.FormatJSON || req.IncludeANSI || req.ColorMap || req.DisplayMode || req.ClientMode {
+	if !req.FormatJSON || req.IncludeANSI || req.ColorMap || req.DisplayMode {
 		return cr.renderer.HandleCaptureRequest(args, agentStatus)
+	}
+	if err := caputil.ValidateScreenRequest(req); err != nil {
+		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdErr: err.Error()}
 	}
 	if req.PaneRef != "" {
 		paneID, err := cr.ResolvePaneID(req.PaneRef)

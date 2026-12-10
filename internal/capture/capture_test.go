@@ -98,9 +98,17 @@ func TestValidateScreenRequest(t *testing.T) {
 			wantErr: "--display is mutually exclusive with other flags",
 		},
 		{
-			name:    "client with json",
-			req:     Request{ClientMode: true, FormatJSON: true},
-			wantErr: "--client is mutually exclusive with --ansi, --colors, --format json, and --history",
+			name: "client with json",
+			req:  Request{ClientMode: true, FormatJSON: true},
+		},
+		{
+			name: "client with json and pane",
+			req:  Request{ClientMode: true, FormatJSON: true, PaneRef: "pane-1"},
+		},
+		{
+			name:    "client with history",
+			req:     Request{ClientMode: true, HistoryMode: true},
+			wantErr: "--client is mutually exclusive with --ansi, --colors, and --history",
 		},
 		{
 			name: "client with pane",

@@ -106,8 +106,8 @@ func ValidateScreenRequest(req Request) error {
 	if req.DisplayMode && (req.IncludeANSI || req.ColorMap || req.FormatJSON || req.ClientMode || req.HistoryMode || req.PaneRef != "") {
 		return fmt.Errorf("--display is mutually exclusive with other flags")
 	}
-	if req.ClientMode && (req.IncludeANSI || req.ColorMap || req.FormatJSON || req.HistoryMode) {
-		return fmt.Errorf("--client is mutually exclusive with --ansi, --colors, --format json, and --history")
+	if req.ClientMode && (req.IncludeANSI || req.ColorMap || req.HistoryMode) {
+		return fmt.Errorf("--client is mutually exclusive with --ansi, --colors, and --history")
 	}
 	if req.RewrapSpecified {
 		return fmt.Errorf("--rewrap requires --history")

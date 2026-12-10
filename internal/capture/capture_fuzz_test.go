@@ -107,7 +107,7 @@ func assertCaptureValidationResult(t *testing.T, req Request) (error, error) {
 		if req.DisplayMode && (req.IncludeANSI || req.ColorMap || req.FormatJSON || req.ClientMode || req.HistoryMode || req.PaneRef != "") {
 			t.Fatalf("display request with other options validated: %+v", req)
 		}
-		if req.ClientMode && (req.IncludeANSI || req.ColorMap || req.FormatJSON || req.DisplayMode || req.HistoryMode) {
+		if req.ClientMode && (req.IncludeANSI || req.ColorMap || req.DisplayMode || req.HistoryMode) {
 			t.Fatalf("client request with incompatible options validated: %+v", req)
 		}
 		if req.RewrapSpecified {

@@ -24,7 +24,7 @@ See [README.md -- How it works](README.md#how-it-works) for the project overview
 
 **`render.RenderFull()`** -- Composites pane content, borders with junction characters, per-pane status lines, and the global session bar into a single ANSI output string.
 
-**Capture architecture** -- `amux capture` renders server-side by default (source of truth, works with no client attached). `capture --client` is the opt-in path that reads an attached client's last rendered grid to show what the user sees.
+**Capture architecture** -- `amux capture` renders server-side by default (source of truth, works with no client attached). `capture --client` is the opt-in path that reads an attached client's last rendered grid to show what the user sees; `capture --client --format json` returns the client's JSON capture, which adds client-local UI state and copy mode.
 
 ### Patterns To Follow
 

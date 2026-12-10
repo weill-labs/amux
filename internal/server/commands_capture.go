@@ -1,8 +1,6 @@
 package server
 
 import (
-	"os"
-
 	caputil "github.com/weill-labs/amux/internal/capture"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 	capturecmd "github.com/weill-labs/amux/internal/server/commands/capture"
@@ -22,10 +20,6 @@ func (ctx captureCommandContext) CapturePaneWithFallback(args []string) *Message
 
 func (ctx captureCommandContext) ForwardCapture(args []string) *Message {
 	return ctx.Sess.forwardCaptureForActor(ctx.ActorPaneID, args)
-}
-
-func captureLegacyClientPathEnabled() bool {
-	return os.Getenv("AMUX_CAPTURE_LEGACY_CLIENT") == "1"
 }
 
 func captureLocally(ctx *CommandContext, args []string) *Message {
@@ -52,7 +46,7 @@ func captureSinglePaneLocally(ctx *CommandContext, req caputil.Request) *Message
 }
 
 func shouldCaptureLocally(req caputil.Request) bool {
-	if req.ClientMode || req.DisplayMode || captureLegacyClientPathEnabled() {
+	if req.ClientMode || req.DisplayMode {
 		return false
 	}
 	if req.PaneRef == "" {

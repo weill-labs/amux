@@ -2843,8 +2843,8 @@ func TestHandleCaptureRequest_DisplayFlag(t *testing.T) {
 	for _, args := range [][]string{
 		{"--client", "--ansi"},
 		{"--client", "--colors"},
-		{"--client", "--format", "json"},
 		{"--client", "--history", "pane-1"},
+		{"--client", "--history", "--format", "json"},
 	} {
 		resp = cr.HandleCaptureRequest(args, nil)
 		if resp.CmdErr == "" {
@@ -3113,5 +3113,52 @@ func TestRescaleLayoutForSmallerClientClampsOversizedScrollRegion(t *testing.T) 
 	}
 	if got := cr.RenderDiff(); got == "" {
 		t.Fatal("RenderDiff after oversized scroll region should produce output")
+	}
+}
+
+func TestHandleCaptureRequestClientJSON(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantJSON string
+	}{
+		{
+			name:     "full session",
+			args:     []string{"--client", "--format", "json"},
+			wantJSON: `"session"`,
+		},
+		{
+			name:     "single pane",
+			args:     []string{"--client", "--format", "json", "pane-1"},
+			wantJSON: "hello from pane 1",
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cr := buildTestRenderer(t)
+
+			for _, handler := range []struct {
+				name   string
+				handle func([]string, map[uint32]proto.PaneAgentStatus) *proto.Message
+			}{
+				{name: "client renderer", handle: cr.HandleCaptureRequest},
+				{name: "headless renderer", handle: cr.renderer.HandleCaptureRequest},
+			} {
+				resp := handler.handle(tt.args, nil)
+				if resp.CmdErr != "" {
+					t.Fatalf("%s: CmdErr = %q, want JSON capture", handler.name, resp.CmdErr)
+				}
+				if !json.Valid([]byte(resp.CmdOutput)) {
+					t.Fatalf("%s: output is not JSON: %q", handler.name, resp.CmdOutput)
+				}
+				if !strings.Contains(resp.CmdOutput, tt.wantJSON) {
+					t.Fatalf("%s: output = %q, want it to contain %q", handler.name, resp.CmdOutput, tt.wantJSON)
+				}
+			}
+		})
 	}
 }

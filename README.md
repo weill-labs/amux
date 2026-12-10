@@ -101,7 +101,10 @@ amux capture --history --format json
 
 Full-session capture reads server-owned pane state by default and does not
 require an attached interactive client. Use `--client` when you need the
-attached client's displayed view, including client-local overlays.
+attached client's displayed view, including client-local overlays. With
+`--format json`, `--client` returns the client's JSON capture instead, which
+adds client-local state the server does not track: the top-level `ui` object
+(for example `display_panes` and `input_idle`) and each pane's `copy_mode`.
 
 Returns a JSON object with session metadata, window info, and per-pane state:
 
@@ -302,6 +305,7 @@ Higher-level prompt delegation now lives at the script layer: compose `wait idle
 |---------|-------------|
 | `amux capture [pane]` | Capture screen output (text) |
 | `amux capture --client [pane]` | Capture the attached client's displayed screen |
+| `amux capture --client --format json [pane]` | JSON capture from the attached client, including its UI state (`ui`) and pane `copy_mode` |
 | `amux capture --history <pane>` | Capture retained scrollback plus visible screen |
 | `amux capture --history --rewrap <width> <pane>` | Best-effort rewrap retained history and visible content to a wider width |
 | `amux capture --format json [pane]` | Structured JSON capture |

@@ -783,7 +783,7 @@ func (r *Renderer) HandleCaptureRequest(args []string, agentStatus map[uint32]pr
 			CmdErr: err.Error()}
 	}
 
-	if req.DisplayMode || req.ClientMode {
+	if req.DisplayMode || (req.ClientMode && !req.FormatJSON) {
 		out := ""
 		if req.PaneRef != "" {
 			paneID, err := r.ResolvePaneID(req.PaneRef)

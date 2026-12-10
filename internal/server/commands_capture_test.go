@@ -318,8 +318,8 @@ func TestCaptureClientFlagForwardsFullSessionToAttachedClient(t *testing.T) {
 	}
 }
 
-func TestCaptureLegacyClientEnvForwardsSinglePaneToAttachedClient(t *testing.T) {
-	t.Setenv("AMUX_CAPTURE_LEGACY_CLIENT", "1")
+func TestCaptureClientJSONForwardsSinglePaneToAttachedClient(t *testing.T) {
+	t.Parallel()
 
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
@@ -330,13 +330,13 @@ func TestCaptureLegacyClientEnvForwardsSinglePaneToAttachedClient(t *testing.T) 
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
 
 	captureClient := attachCaptureClientForCommandTest(t, sess)
-	requestCh, errCh := respondToNextCaptureRequest(t, sess, captureClient, "CLIENT-PANE\n")
+	requestCh, errCh := respondToNextCaptureRequest(t, sess, captureClient, `{"name":"pane-1"}`+"\n")
 
-	res := runTestCommand(t, srv, sess, "capture", "pane-1")
+	res := runTestCommand(t, srv, sess, "capture", "--client", "--format", "json", "pane-1")
 	if res.cmdErr != "" {
 		t.Fatalf("capture cmdErr = %q, want empty", res.cmdErr)
 	}
-	if got, want := res.output, "CLIENT-PANE\n"; got != want {
+	if got, want := res.output, `{"name":"pane-1"}`+"\n"; got != want {
 		t.Fatalf("capture output = %q, want %q", got, want)
 	}
 
@@ -347,7 +347,7 @@ func TestCaptureLegacyClientEnvForwardsSinglePaneToAttachedClient(t *testing.T) 
 		if msg.Type != MsgTypeCaptureRequest {
 			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
 		}
-		if want := []string{"1"}; !slices.Equal(msg.CmdArgs, want) {
+		if want := []string{"--client", "--format", "json", "pane-1"}; !slices.Equal(msg.CmdArgs, want) {
 			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
 		}
 	case <-time.After(time.Second):
@@ -355,8 +355,8 @@ func TestCaptureLegacyClientEnvForwardsSinglePaneToAttachedClient(t *testing.T) 
 	}
 }
 
-func TestCaptureLegacyClientEnvForwardsFullSessionToAttachedClient(t *testing.T) {
-	t.Setenv("AMUX_CAPTURE_LEGACY_CLIENT", "1")
+func TestCaptureClientJSONForwardsFullSessionToAttachedClient(t *testing.T) {
+	t.Parallel()
 
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
@@ -367,13 +367,13 @@ func TestCaptureLegacyClientEnvForwardsFullSessionToAttachedClient(t *testing.T)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)
 
 	captureClient := attachCaptureClientForCommandTest(t, sess)
-	requestCh, errCh := respondToNextCaptureRequest(t, sess, captureClient, "CLIENT-FULL\n")
+	requestCh, errCh := respondToNextCaptureRequest(t, sess, captureClient, `{"panes":[]}`+"\n")
 
-	res := runTestCommand(t, srv, sess, "capture")
+	res := runTestCommand(t, srv, sess, "capture", "--client", "--format", "json")
 	if res.cmdErr != "" {
 		t.Fatalf("capture cmdErr = %q, want empty", res.cmdErr)
 	}
-	if got, want := res.output, "CLIENT-FULL\n"; got != want {
+	if got, want := res.output, `{"panes":[]}`+"\n"; got != want {
 		t.Fatalf("capture output = %q, want %q", got, want)
 	}
 
@@ -384,8 +384,8 @@ func TestCaptureLegacyClientEnvForwardsFullSessionToAttachedClient(t *testing.T)
 		if msg.Type != MsgTypeCaptureRequest {
 			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
 		}
-		if len(msg.CmdArgs) != 0 {
-			t.Fatalf("capture request args = %v, want empty", msg.CmdArgs)
+		if want := []string{"--client", "--format", "json"}; !slices.Equal(msg.CmdArgs, want) {
+			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("timeout waiting for forwarded capture request")
