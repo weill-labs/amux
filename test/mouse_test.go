@@ -104,14 +104,40 @@ func TestMouseBorderDrag(t *testing.T) {
 	}
 }
 
+// macOS scans every newly written executable on its first launch, taking
+// 1-5s under load, which outran the 3s waits that follow a script launch.
+// Mouse scripts must therefore run through the already-scanned /bin/bash
+// rather than being executed as fresh files.
+func TestWriteMouseScriptRunsThroughBashNotAsFreshExecutable(t *testing.T) {
+	t.Parallel()
+
+	cmd := writeMouseScript(t, &AmuxHarness{session: "spec"}, "spec", "#!/bin/bash\necho ok\n")
+
+	path, ok := strings.CutPrefix(cmd, "/bin/bash ")
+	if !ok {
+		t.Fatalf("command = %q, want it to run the script via /bin/bash", cmd)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat script: %v", err)
+	}
+	if info.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("script mode = %v, want it not executable", info.Mode().Perm())
+	}
+}
+
+// writeMouseScript writes a bash script for the test and returns the command
+// line that runs it. The script is passed to /bin/bash as data instead of
+// being executed: macOS scans each newly written executable on its first
+// launch, and that scan can outlast the waits that follow the launch.
 func writeMouseScript(t *testing.T, h *AmuxHarness, name, body string) string {
 	t.Helper()
 	path := filepath.Join(os.TempDir(), fmt.Sprintf("%s-%s-%s.sh", name, h.session, t.Name()))
-	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
 	t.Cleanup(func() { os.Remove(path) })
-	return path
+	return "/bin/bash " + path
 }
 
 func waitForOuterContains(h *AmuxHarness, fn func(string) bool, timeout time.Duration) bool {
