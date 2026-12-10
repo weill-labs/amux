@@ -1,6 +1,9 @@
 package server
 
-import "os"
+import (
+	"os"
+	"time"
+)
 
 // ServerEnv holds server-only environment variables that are read once at
 // startup and unset so child processes (pane shells, inner amux) don't
@@ -10,6 +13,7 @@ type ServerEnv struct {
 	ExitUnattached bool // AMUX_EXIT_UNATTACHED=1
 	NoWatch        bool // AMUX_NO_WATCH=1
 	LogDir         string
+	IdleSettle     time.Duration // AMUX_IDLE_SETTLE (test-only); zero keeps the default
 }
 
 // ReadServerEnv reads all server-only env vars and unsets them from the
@@ -20,9 +24,13 @@ func ReadServerEnv() ServerEnv {
 		NoWatch:        os.Getenv("AMUX_NO_WATCH") == "1",
 		LogDir:         os.Getenv("AMUX_LOG_DIR"),
 	}
+	if d, err := time.ParseDuration(os.Getenv("AMUX_IDLE_SETTLE")); err == nil && d > 0 {
+		env.IdleSettle = d
+	}
 	os.Unsetenv("AMUX_EXIT_UNATTACHED")
 	os.Unsetenv("AMUX_NO_WATCH")
 	os.Unsetenv("AMUX_LOG_DIR")
+	os.Unsetenv("AMUX_IDLE_SETTLE")
 	return env
 }
 
@@ -38,6 +46,9 @@ func (e ServerEnv) Export() []string {
 	}
 	if e.LogDir != "" {
 		out = append(out, "AMUX_LOG_DIR="+e.LogDir)
+	}
+	if e.IdleSettle > 0 {
+		out = append(out, "AMUX_IDLE_SETTLE="+e.IdleSettle.String())
 	}
 	return out
 }

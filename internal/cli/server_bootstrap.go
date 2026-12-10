@@ -220,6 +220,7 @@ func RunServer(sessionName string, buildVersion string) {
 
 	metaRefreshEnabled := os.Getenv("AMUX_DISABLE_META_REFRESH") != "1"
 	s.SetPaneMetaAutoRefresh(metaRefreshEnabled)
+	s.SetIdleSettle(s.Env.IdleSettle)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
