@@ -2030,6 +2030,12 @@ func TestHandleMouseEventCopyModeDragCopiesSelectionAndExits(t *testing.T) {
 	}
 }
 
+// frozenClickClock is a dragState clock for tests that simulate a multi-click.
+// Multi-click detection compares click times against mouseMultiClickWindow
+// (300ms); with the real clock, a slow, loaded test run spaces the simulated
+// clicks past that window and the second click counts as a new single click.
+func frozenClickClock() time.Time { return time.Unix(1_700_000_000, 0) }
+
 func TestHandleMouseEventCopyModeDoubleClickSelectsWordAndArmsCopy(t *testing.T) {
 	t.Parallel()
 
@@ -2043,7 +2049,7 @@ func TestHandleMouseEventCopyModeDoubleClickSelectsWordAndArmsCopy(t *testing.T)
 	})
 
 	sender := newMessageSender(clientConn)
-	var drag dragState
+	drag := dragState{now: frozenClickClock}
 
 	y := mux.StatusLineRows
 	for i := 0; i < 2; i++ {
@@ -2087,7 +2093,7 @@ func TestHandleMouseEventQueuedCopyModeDoubleClickSelectsWordAndArmsCopy(t *test
 	})
 
 	sender := newMessageSender(clientConn)
-	var drag dragState
+	drag := dragState{now: frozenClickClock}
 
 	y := mux.StatusLineRows
 	for i := 0; i < 2; i++ {
@@ -2130,7 +2136,7 @@ func TestHandleMouseEventCopyModeTripleClickCopiesLine(t *testing.T) {
 	})
 
 	sender := newMessageSender(clientConn)
-	var drag dragState
+	drag := dragState{now: frozenClickClock}
 
 	var copied string
 	stubCopyToClipboard(cr, func(text string) {
