@@ -630,10 +630,13 @@ func TestCaptureDisplayDoesNotWaitForRendererActor(t *testing.T) {
 
 	select {
 	case <-actorStarted:
-	case <-time.After(time.Second):
+	case <-time.After(renderHangTimeout):
 		t.Fatal("renderer actor did not start blocking command")
 	}
 
+	// The actor stays blocked until the test releases it, so captures that
+	// waited for it could never finish: finishing at all is the proof, and the
+	// timeout only has to catch that hang, not time the captures.
 	captureDone := make(chan string, 1)
 	go func() {
 		var out string
@@ -648,7 +651,7 @@ func TestCaptureDisplayDoesNotWaitForRendererActor(t *testing.T) {
 		if !strings.Contains(out, "ready") {
 			t.Fatalf("display capture output = %q, want pane content", out)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(renderHangTimeout):
 		close(actorRelease)
 		out := <-captureDone
 		t.Fatalf("CaptureDisplay waited for renderer actor; output after release was %q", out)

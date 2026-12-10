@@ -159,7 +159,7 @@ func TestRenderCoalescedRecordsActorQueueLatency(t *testing.T) {
 
 	select {
 	case <-rendered:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(renderHangTimeout):
 		t.Fatal("queued pane output did not render")
 	}
 

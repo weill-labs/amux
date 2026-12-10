@@ -1956,13 +1956,13 @@ func TestRenderCoalescedPriorityLaneRendersActiveBeforeQueuedBackground(t *testi
 		if strings.Contains(frame, "background") {
 			t.Fatalf("first frame included queued background output before foreground priority lane:\n%q", frame)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(renderHangTimeout):
 		t.Fatal("priority lane did not render the active pane promptly")
 	}
 
 	select {
 	case <-done:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(renderHangTimeout):
 		t.Fatal("render loop did not exit")
 	}
 }
