@@ -587,3 +587,33 @@ func TestResizeHeightPullsSoftWrapBackOntoScreen(t *testing.T) {
 		t.Fatal("LineWrapped(1) = false, want the pulled-back row to keep its soft wrap")
 	}
 }
+
+func TestEraseDisplay2MovesScreenIntoScrollback(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		setup       string
+		wantHistory []string
+	}{
+		{name: "blank rows between text are kept", setup: "p1\r\n\r\np2", wantHistory: []string{"p1", "", "p2"}},
+		{name: "blank rows after the last text are dropped", setup: "p1\r\np2\x1b[H", wantHistory: []string{"p1", "p2"}},
+		{name: "blank screen pushes nothing", setup: "", wantHistory: nil},
+		{name: "alternate screen pushes nothing", setup: "\x1b[?1049hp1\r\np2", wantHistory: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := NewEmulator(10, 4)
+			_, _ = e.WriteString(tt.setup + "\x1b[2J")
+
+			if got := scrollbackTexts(e); !slices.Equal(got, tt.wantHistory) {
+				t.Fatalf("scrollback = %q, want %q", got, tt.wantHistory)
+			}
+			if got, want := screenTexts(e), []string{"", "", "", ""}; !slices.Equal(got, want) {
+				t.Fatalf("screen = %q, want %q", got, want)
+			}
+		})
+	}
+}

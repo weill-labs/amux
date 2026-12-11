@@ -147,22 +147,24 @@ func (s *Screen) Clear() {
 	s.ClearArea(s.Bounds())
 }
 
-// ClearWithScrollback saves all non-empty lines to scrollback before clearing.
-// This is used for operations like ED 2 (erase screen) where content should
-// be preserved in history.
+// ClearWithScrollback moves the screen into scrollback before clearing it,
+// for ED 2. Like Ghostty's scrollClear (and tmux's scroll-on-clear), every
+// row up to the last one holding text goes into history, blank rows between
+// them included, so the cleared output reads in history as it did on the
+// screen; blank rows after the last text are dropped.
 func (s *Screen) ClearWithScrollback() {
 	if s.scrollback != nil {
-		count := 0
-		// Save all lines that have content before clearing
+		last := -1
 		for y := 0; y < s.buf.Height(); y++ {
-			line := s.buf.Line(y)
-			if line != nil && !s.isLineEmpty(line) {
-				s.scrollback.PushWrapped(line, s.lineWrapped(y+1))
-				count++
+			if line := s.buf.Line(y); line != nil && !s.isLineEmpty(line) {
+				last = y
 			}
 		}
-		if count > 0 && s.cb != nil && s.cb.ScrollbackPush != nil {
-			s.cb.ScrollbackPush(count, s.buf.Width())
+		for y := 0; y <= last; y++ {
+			s.scrollback.PushWrapped(s.buf.Line(y), s.lineWrapped(y+1))
+		}
+		if last >= 0 && s.cb != nil && s.cb.ScrollbackPush != nil {
+			s.cb.ScrollbackPush(last+1, s.buf.Width())
 		}
 	}
 	s.Clear()
