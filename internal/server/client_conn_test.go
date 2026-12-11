@@ -447,6 +447,14 @@ func TestClientConnLiveInputDoesNotBlockOnBlockedPaneWriter(t *testing.T) {
 	}
 }
 
+// blockedReplyLivenessBound bounds how long the detach write may take while
+// the command reply writer is blocked. readLoop hands commands to a queue
+// goroutine, so the detach is read as soon as readLoop is scheduled; a
+// regression that writes the reply on readLoop blocks it forever, because
+// the peer never reads. The bound only has to separate "eventually" from
+// "never", so it is generous enough not to fail on scheduling delay under load.
+const blockedReplyLivenessBound = 10 * time.Second
+
 func TestClientConnReadLoopCommandRepliesDoNotBlockOnBlockedWriter(t *testing.T) {
 	t.Parallel()
 
@@ -550,7 +558,7 @@ func TestClientConnReadLoopCommandRepliesDoNotBlockOnBlockedWriter(t *testing.T)
 				if err != nil {
 					t.Fatalf("WriteMsg detach = %v", err)
 				}
-			case <-time.After(200 * time.Millisecond):
+			case <-time.After(blockedReplyLivenessBound):
 				cc.Close()
 				<-detachDone
 				t.Fatal("detach blocked on a blocked command reply")
