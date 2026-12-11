@@ -2067,12 +2067,12 @@ func TestHandlePaneOutputBatchDoesNotPrioritizeBackgroundAfterActiveNoop(t *test
 func TestClientRenderLoopStateShouldRenderNowReturnsFalseWithPendingTimer(t *testing.T) {
 	t.Parallel()
 
-	timer := time.NewTimer(time.Hour)
+	timer := realRenderClock{}.NewTimer(time.Hour)
 	defer timer.Stop()
 
 	state := clientRenderLoopState{
 		renderTimer: timer,
-		renderC:     timer.C,
+		renderC:     timer.C(),
 	}
 	if state.shouldRenderNow() {
 		t.Fatal("shouldRenderNow() = true, want false when a timer is already pending")
@@ -2082,19 +2082,19 @@ func TestClientRenderLoopStateShouldRenderNowReturnsFalseWithPendingTimer(t *tes
 func TestClientRenderLoopStateScheduleRenderDoesNotReplacePendingTimer(t *testing.T) {
 	t.Parallel()
 
-	timer := time.NewTimer(time.Hour)
+	timer := realRenderClock{}.NewTimer(time.Hour)
 	defer timer.Stop()
 
 	state := clientRenderLoopState{
 		renderTimer: timer,
-		renderC:     timer.C,
+		renderC:     timer.C(),
 	}
 	state.scheduleRender()
 
 	if state.renderTimer != timer {
 		t.Fatal("scheduleRender replaced an existing timer")
 	}
-	if state.renderC != timer.C {
+	if state.renderC != timer.C() {
 		t.Fatal("scheduleRender replaced an existing timer channel")
 	}
 }

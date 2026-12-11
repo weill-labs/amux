@@ -32,6 +32,8 @@ type ClientRenderer struct {
 	// Render timing — configurable for tests. Zero values use defaults.
 	renderFrameInterval  time.Duration
 	renderPriorityWindow time.Duration
+	// renderClock drives render scheduling; nil uses the real clock.
+	renderClock renderClock
 }
 
 // NewClientRendererWithScrollback creates a client renderer whose local
@@ -458,7 +460,8 @@ type clientEffect struct {
 }
 
 type clientRenderLoopState struct {
-	renderTimer         *time.Timer
+	clock               renderClock
+	renderTimer         renderTimer
 	renderC             <-chan time.Time
 	useFull             bool
 	lastRender          time.Time
@@ -466,6 +469,17 @@ type clientRenderLoopState struct {
 	pendingOutputBytes  int
 	forceFullRedraw     bool
 }
+
+// loopClock returns the loop's clock, or the real clock for a state built
+// without one.
+func (st *clientRenderLoopState) loopClock() renderClock {
+	if st.clock != nil {
+		return st.clock
+	}
+	return realRenderClock{}
+}
+
+func (st *clientRenderLoopState) now() time.Time { return st.loopClock().Now() }
 
 func (st *clientRenderLoopState) stopScheduledRender() {
 	if st.renderTimer == nil {
@@ -483,7 +497,7 @@ func (st *clientRenderLoopState) shouldRenderNow() bool {
 	if st.lastRender.IsZero() {
 		return true
 	}
-	return time.Since(st.lastRender) >= st.renderFrameInterval
+	return st.now().Sub(st.lastRender) >= st.renderFrameInterval
 }
 
 func (st *clientRenderLoopState) recordPaneOutput(bytes, threshold int) bool {
@@ -502,13 +516,13 @@ func (st *clientRenderLoopState) scheduleRender() {
 	}
 	delay := st.renderFrameInterval
 	if !st.lastRender.IsZero() {
-		delay -= time.Since(st.lastRender)
+		delay -= st.now().Sub(st.lastRender)
 		if delay < 0 {
 			delay = 0
 		}
 	}
-	st.renderTimer = time.NewTimer(delay)
-	st.renderC = st.renderTimer.C
+	st.renderTimer = st.loopClock().NewTimer(delay)
+	st.renderC = st.renderTimer.C()
 }
 
 func appendUIEventEffect(effects []clientEffect, uiEvents []string) []clientEffect {
@@ -762,6 +776,8 @@ func (cr *ClientRenderer) executeRenderEffects(state *clientRenderLoopState, eff
 }
 
 func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(string)) {
+	// Frame duration measures CPU work, so it uses the real clock; the
+	// scheduling timestamp below uses the loop's clock.
 	start := time.Now()
 	var (
 		data  string
@@ -785,7 +801,7 @@ func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(str
 		ansiBytes:       ansiBytes,
 		panesComposited: stats.PanesComposited,
 	})
-	state.lastRender = end
+	state.lastRender = state.now()
 	state.renderTimer = nil
 	state.renderC = nil
 	state.pendingOutputBytes = 0
@@ -793,7 +809,7 @@ func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(str
 }
 
 func (cr *ClientRenderer) MarkLocalInput() {
-	cr.recentInputUnix.Store(time.Now().UnixNano())
+	cr.recentInputUnix.Store(cr.clock().Now().UnixNano())
 }
 
 func (cr *ClientRenderer) shouldPrioritizePaneOutput(paneID uint32) bool {
@@ -804,7 +820,7 @@ func (cr *ClientRenderer) shouldPrioritizePaneOutput(paneID uint32) bool {
 	if ts == 0 {
 		return false
 	}
-	return time.Since(time.Unix(0, ts)) <= cr.renderPriorityWindow
+	return cr.clock().Now().Sub(time.Unix(0, ts)) <= cr.renderPriorityWindow
 }
 
 // RenderCoalesced runs a select loop that reads messages from msgCh,
@@ -813,25 +829,12 @@ func (cr *ClientRenderer) shouldPrioritizePaneOutput(paneID uint32) bool {
 // changes that move/resize panes clear the previous grid to force a
 // full repaint through the diff engine.
 func (cr *ClientRenderer) RenderCoalesced(msgCh <-chan *RenderMsg, write func(string)) {
-	if cr.renderPriorityWindow == 0 {
-		cr.renderPriorityWindow = config.RenderPriorityWindow
-	}
-	frameInterval := cr.renderFrameInterval
-	if frameInterval == 0 {
-		frameInterval = config.RenderFrameInterval
-	}
-	state := &clientRenderLoopState{
-		useFull:             os.Getenv("AMUX_RENDER") == "full",
-		renderFrameInterval: frameInterval,
-	}
+	state := cr.newRenderLoopState()
 
 	var pendingMsg *RenderMsg
 	for {
-		var msg *RenderMsg
-		if pendingMsg != nil {
-			msg = pendingMsg
-			pendingMsg = nil
-		} else {
+		msg := pendingMsg
+		if msg == nil {
 			select {
 			case next, ok := <-msgCh:
 				if !ok {
@@ -845,40 +848,59 @@ func (cr *ClientRenderer) RenderCoalesced(msgCh <-chan *RenderMsg, write func(st
 				continue
 			}
 		}
-		cr.recordRenderMsgQueueLatency(msg, time.Now())
-
-		if msg.Typ == RenderMsgLocalAction {
-			if cr.handleLocalRenderMsg(state, msg, write) {
-				return
-			}
-			continue
-		}
-		if msg.Typ == RenderMsgPaneOutput {
-			batch, next, closed := collectPaneOutputBatch(msg, msgCh)
-			pickup := time.Now()
-			for _, queued := range batch[1:] {
-				cr.recordRenderMsgQueueLatency(queued, pickup)
-			}
-			pendingMsg = next
-			if priority, background, ok := cr.splitPriorityPaneOutputBatch(batch); ok {
-				if cr.executePaneOutputBatch(state, priority, write) {
-					return
-				}
-				if cr.executePaneOutputBatch(state, background, write) {
-					return
-				}
-			} else if cr.executePaneOutputBatch(state, batch, write) {
-				return
-			}
-			if closed {
-				return
-			}
-			continue
-		}
-		if cr.executeRenderEffects(state, cr.handleRenderMsg(msg), write) {
+		next, exit := cr.processRenderMsg(state, msg, msgCh, write)
+		if exit {
 			return
 		}
+		pendingMsg = next
 	}
+}
+
+// newRenderLoopState fills in the render loop's timing defaults.
+func (cr *ClientRenderer) newRenderLoopState() *clientRenderLoopState {
+	if cr.renderPriorityWindow == 0 {
+		cr.renderPriorityWindow = config.RenderPriorityWindow
+	}
+	frameInterval := cr.renderFrameInterval
+	if frameInterval == 0 {
+		frameInterval = config.RenderFrameInterval
+	}
+	return &clientRenderLoopState{
+		clock:               cr.clock(),
+		useFull:             os.Getenv("AMUX_RENDER") == "full",
+		renderFrameInterval: frameInterval,
+	}
+}
+
+// processRenderMsg runs one render-loop step for msg. Pane output first
+// collects the pane output already queued behind it into one batch; the
+// message that ended the batch is returned for the next step. exit reports
+// that the loop should stop.
+func (cr *ClientRenderer) processRenderMsg(state *clientRenderLoopState, msg *RenderMsg, msgCh <-chan *RenderMsg, write func(string)) (next *RenderMsg, exit bool) {
+	cr.recordRenderMsgQueueLatency(msg, time.Now())
+
+	if msg.Typ == RenderMsgLocalAction {
+		return nil, cr.handleLocalRenderMsg(state, msg, write)
+	}
+	if msg.Typ == RenderMsgPaneOutput {
+		batch, next, closed := collectPaneOutputBatch(msg, msgCh)
+		pickup := time.Now()
+		for _, queued := range batch[1:] {
+			cr.recordRenderMsgQueueLatency(queued, pickup)
+		}
+		if priority, background, ok := cr.splitPriorityPaneOutputBatch(batch); ok {
+			if cr.executePaneOutputBatch(state, priority, write) {
+				return nil, true
+			}
+			if cr.executePaneOutputBatch(state, background, write) {
+				return nil, true
+			}
+		} else if cr.executePaneOutputBatch(state, batch, write) {
+			return nil, true
+		}
+		return next, closed
+	}
+	return nil, cr.executeRenderEffects(state, cr.handleRenderMsg(msg), write)
 }
 
 func wrapSynchronizedFrame(data string) string {
