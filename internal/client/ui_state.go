@@ -326,6 +326,15 @@ func (st *clientUIState) markRendered() {
 	st.dirtyPanes = make(map[uint32]struct{})
 }
 
+// markPanesRendered clears rendered panes from the dirty set after a frame
+// that composed only them. Other dirty panes stay dirty for their own frame.
+func (st *clientUIState) markPanesRendered(rendered map[uint32]struct{}) {
+	for paneID := range rendered {
+		delete(st.dirtyPanes, paneID)
+	}
+	st.dirty = len(st.dirtyPanes) > 0
+}
+
 func (st *clientUIState) markPaneDirty(paneID uint32) {
 	st.dirty = true
 	if paneID == 0 {

@@ -247,12 +247,32 @@ func (cr *ClientRenderer) RenderDiff() string {
 }
 
 func (cr *ClientRenderer) renderDiff() (string, render.RenderStats) {
+	return cr.renderDiffPanes(nil)
+}
+
+// renderDiffPanes draws a diff frame. With only nil it composes every dirty
+// pane. Otherwise it composes just the dirty panes in only and leaves the
+// other dirty panes dirty for a later frame, so an echo frame does not
+// carry a streaming neighbour's repaint; a pending full redraw still
+// composes everything.
+func (cr *ClientRenderer) renderDiffPanes(only map[uint32]struct{}) (string, render.RenderStats) {
 	type renderState struct {
 		snapshot   *clientSnapshot
 		dirtyPanes map[uint32]struct{}
 		fullRedraw bool
 	}
 	state, _ := updateClientStateValue(cr, func(next *clientSnapshot) (renderState, clientUIResult) {
+		if only != nil && !next.ui.fullRedraw {
+			dirtyPanes := make(map[uint32]struct{}, len(only))
+			for paneID := range only {
+				if _, ok := next.ui.dirtyPanes[paneID]; ok {
+					dirtyPanes[paneID] = struct{}{}
+				}
+			}
+			next.ui.dirtyPanes = cloneDirtyPanes(next.ui.dirtyPanes)
+			next.ui.markPanesRendered(dirtyPanes)
+			return renderState{snapshot: next, dirtyPanes: dirtyPanes}, clientUIResult{}
+		}
 		dirtyPanes := cloneDirtyPanes(next.ui.dirtyPanes)
 		result := renderState{
 			snapshot:   next,
@@ -545,13 +565,10 @@ func appendStopAndRenderNow(effects []clientEffect) []clientEffect {
 	)
 }
 
-// appendStopAndRenderPriority draws prioritized active-pane output as an
-// echo frame right away.
-func appendStopAndRenderPriority(effects []clientEffect) []clientEffect {
-	return append(effects,
-		clientEffect{kind: clientEffectStopScheduledRender},
-		clientEffect{kind: clientEffectRenderPriority},
-	)
+// appendRenderPriority draws prioritized active-pane output as an echo
+// frame right away. It leaves any scheduled background frame in place.
+func appendRenderPriority(effects []clientEffect) []clientEffect {
+	return append(effects, clientEffect{kind: clientEffectRenderPriority})
 }
 
 func paneOutputCanBatch(msg *RenderMsg) bool {
@@ -612,7 +629,7 @@ func (cr *ClientRenderer) handleRenderMsg(msg *RenderMsg) []clientEffect {
 			return nil
 		}
 		if cr.shouldPrioritizePaneOutput(msg.PaneID) {
-			return appendStopAndRenderPriority(nil)
+			return appendRenderPriority(nil)
 		}
 		return []clientEffect{{kind: clientEffectScheduleRender}}
 	case RenderMsgCopyMode:
@@ -707,7 +724,7 @@ func (cr *ClientRenderer) handlePaneOutputBatch(msgs []*RenderMsg) ([]clientEffe
 	})
 	effects := appendUIEventEffect(nil, result.uiEvents)
 	if prioritize {
-		return appendStopAndRenderPriority(effects), totalBytes
+		return appendRenderPriority(effects), totalBytes
 	}
 	effects = append(effects, clientEffect{kind: clientEffectScheduleRender})
 	return effects, totalBytes
@@ -777,7 +794,7 @@ func (cr *ClientRenderer) executeRenderEffects(state *clientRenderLoopState, eff
 		case clientEffectRenderNow:
 			cr.renderNow(state, write)
 		case clientEffectRenderPriority:
-			cr.renderFrame(state, write, frameLaneEcho)
+			cr.renderEchoFrame(state, write)
 		case clientEffectBell:
 			write("\x07")
 		case clientEffectWriteText:
@@ -793,21 +810,57 @@ func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(str
 	cr.renderFrame(state, write, frameLaneOther)
 }
 
-// renderFrame draws one frame and records it in the frame stats under lane.
+// renderEchoFrame draws an echo frame that composes only the active pane.
+// Other panes that went dirty keep their own frame: the scheduled frame
+// stays in place, or one is scheduled at the frame limit, instead of their
+// repaint riding along in the echo frame. A pending full redraw (or
+// AMUX_RENDER=full) makes this a full frame, as before.
+func (cr *ClientRenderer) renderEchoFrame(state *clientRenderLoopState, write func(string)) {
+	start := time.Now()
+	full := state.useFull || cr.loadState().ui.fullRedraw
+	var only map[uint32]struct{}
+	if !full {
+		only = map[uint32]struct{}{cr.ActivePaneID(): {}}
+	}
+	data, stats := cr.composeFrame(state, only)
+	writtenAt := cr.emitFrame(state, write, frameLaneEcho, data, stats, time.Since(start))
+	if full {
+		state.stopScheduledRender()
+		state.finishFullFrame(writtenAt)
+		return
+	}
+	switch {
+	case cr.IsDirty():
+		state.scheduleRender()
+	case state.renderTimer != nil:
+		// Nothing is left for the scheduled frame to draw.
+		state.stopScheduledRender()
+	}
+}
+
+// renderFrame draws a frame of everything that is dirty and records it in
+// the frame stats under lane.
 func (cr *ClientRenderer) renderFrame(state *clientRenderLoopState, write func(string), lane frameLane) {
 	// Frame duration measures CPU work, so it uses the real clock; the
-	// scheduling timestamp below uses the loop's clock.
+	// scheduling timestamps use the loop's clock.
 	start := time.Now()
-	var (
-		data  string
-		stats render.RenderStats
-	)
+	data, stats := cr.composeFrame(state, nil)
+	writtenAt := cr.emitFrame(state, write, lane, data, stats, time.Since(start))
+	state.finishFullFrame(writtenAt)
+}
+
+// composeFrame renders the next frame: every dirty pane with only nil,
+// otherwise just the dirty panes in only.
+func (cr *ClientRenderer) composeFrame(state *clientRenderLoopState, only map[uint32]struct{}) (string, render.RenderStats) {
 	if state.useFull {
-		data, stats = cr.renderFull()
-	} else {
-		data, stats = cr.renderDiff()
+		return cr.renderFull()
 	}
-	end := time.Now()
+	return cr.renderDiffPanes(only)
+}
+
+// emitFrame writes a rendered frame and records it in the frame stats. It
+// returns when the frame was written, on the loop's clock.
+func (cr *ClientRenderer) emitFrame(state *clientRenderLoopState, write func(string), lane frameLane, data string, stats render.RenderStats, duration time.Duration) time.Time {
 	ansiBytes := 0
 	if data != "" {
 		frame := wrapSynchronizedFrame(data)
@@ -816,7 +869,7 @@ func (cr *ClientRenderer) renderFrame(state *clientRenderLoopState, write func(s
 	}
 	writtenAt := state.now()
 	sample := clientFrameSample{
-		frameDuration:   end.Sub(start),
+		frameDuration:   duration,
 		cellsDiffed:     stats.CellsDiffed,
 		ansiBytes:       ansiBytes,
 		panesComposited: stats.PanesComposited,
@@ -829,11 +882,17 @@ func (cr *ClientRenderer) renderFrame(state *clientRenderLoopState, write func(s
 		}
 	}
 	cr.frameStats.record(sample)
-	state.lastRender = writtenAt
-	state.renderTimer = nil
-	state.renderC = nil
-	state.pendingOutputBytes = 0
-	state.forceFullRedraw = false
+	return writtenAt
+}
+
+// finishFullFrame records a frame that drew everything pending: it starts
+// the next frame interval and drops the (fired or stopped) render timer.
+func (st *clientRenderLoopState) finishFullFrame(at time.Time) {
+	st.lastRender = at
+	st.renderTimer = nil
+	st.renderC = nil
+	st.pendingOutputBytes = 0
+	st.forceFullRedraw = false
 }
 
 func (cr *ClientRenderer) MarkLocalInput() {
