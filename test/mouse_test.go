@@ -338,9 +338,7 @@ func TestMouseStatusLineDragSwapsPanes(t *testing.T) {
 	endX, endY := paneCenterCoords(t, h, "pane-2")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, endX, endY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, endX, endY, false)
 
 	capture, ok := h.waitForCaptureJSON(func(capture proto.CaptureJSON) bool {
@@ -369,7 +367,6 @@ func TestMouseStatusLineDragShowsPlaceholderOverlay(t *testing.T) {
 	endX, endY := paneCenterCoords(t, h, "pane-2")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, endX, endY, true)
 
 	if !waitForOuterContains(h, func(screen string) bool {
@@ -378,7 +375,6 @@ func TestMouseStatusLineDragShowsPlaceholderOverlay(t *testing.T) {
 		t.Fatalf("expected gray placeholder overlay while hovering the pane center.\nOuter:\n%s", h.captureOuter())
 	}
 
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, endX, endY, false)
 
 	if !waitForOuterContains(h, func(screen string) bool {
@@ -410,9 +406,7 @@ func TestMouseStatusLineDragSplitsTargetPaneAtNearestEdge(t *testing.T) {
 	endX, endY := paneEdgeCoords(t, h, "pane-2", "left")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, endX, endY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, endX, endY, false)
 
 	capture, ok := h.waitForCaptureJSON(func(capture proto.CaptureJSON) bool {
@@ -445,9 +439,7 @@ func TestMouseStatusLineDragAtWindowBoundaryCreatesRootSplit(t *testing.T) {
 	endX, endY := windowEdgeCoords(t, h, "left")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, endX, endY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, endX, endY, false)
 
 	capture, ok := h.waitForCaptureJSON(func(capture proto.CaptureJSON) bool {
@@ -892,9 +884,7 @@ func TestMouseDragOntoWindowTabMovesPaneToWindow(t *testing.T) {
 	tabX, tabY := windowTabCoords(t, h.captureOuter(), "2:logs")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, tabX, tabY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, tabX, tabY, false)
 
 	h.assertScreen("source window should keep pane-1 after drag-to-tab", func(s string) bool {
@@ -920,7 +910,6 @@ func TestMouseDragWindowTabDwellSwitchesWindowAndKeepsDrag(t *testing.T) {
 	tabX, tabY := windowTabCoords(t, h.captureOuter(), "2:logs")
 
 	h.sendMouseSGR(0, startX, startY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(32, tabX, tabY, true)
 
 	if !waitForOuterContains(h, func(s string) bool {
@@ -931,7 +920,6 @@ func TestMouseDragWindowTabDwellSwitchesWindowAndKeepsDrag(t *testing.T) {
 
 	dropX, dropY := paneEdgeCoords(t, h, "pane-3", "left")
 	h.sendMouseSGR(32, dropX, dropY, true)
-	time.Sleep(50 * time.Millisecond)
 	h.sendMouseSGR(0, dropX, dropY, false)
 
 	h.assertScreen("dropping after dwell should position pane-2 in target window", func(s string) bool {
