@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestInputRouterSyncPanesReplacesQueueWhenPaneInstanceChanges(t *testing.T) {
@@ -18,7 +19,7 @@ func TestInputRouterSyncPanesReplacesQueueWhenPaneInstanceChanges(t *testing.T) 
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
-	}, 80, 23, mux.DefaultScrollbackLines, nil, nil, func(data []byte) (int, error) {
+	}, 80, 23, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), nil, nil, func(data []byte) (int, error) {
 		oldWrites = append(oldWrites, append([]byte(nil), data...))
 		return len(data), nil
 	})
@@ -28,7 +29,7 @@ func TestInputRouterSyncPanesReplacesQueueWhenPaneInstanceChanges(t *testing.T) 
 		Name:  "worker",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
-	}, 80, 23, mux.DefaultScrollbackLines, nil, nil, func(data []byte) (int, error) {
+	}, 80, 23, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), nil, nil, func(data []byte) (int, error) {
 		newWrites = append(newWrites, append([]byte(nil), data...))
 		return len(data), nil
 	})

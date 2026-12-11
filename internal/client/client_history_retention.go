@@ -1,7 +1,8 @@
 package client
 
 import (
-	"github.com/weill-labs/amux/internal/mux"
+	"math"
+
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -28,7 +29,7 @@ func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfos(infos map[uint32]p
 			}
 			continue
 		}
-		if !baseHistoryNeedsTrimForLiveScrollback(state.baseHistory[paneID], info.scrollbackLen, cr.scrollbackLines) {
+		if !baseHistoryNeedsTrimForLiveScrollback(state.baseHistory[paneID], info.scrollbackLen, cr.scrollback) {
 			continue
 		}
 		liveScrollback[paneID] = info.scrollbackLen
@@ -42,18 +43,18 @@ func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfos(infos map[uint32]p
 			delete(next.baseHistory, paneID)
 		}
 		for paneID, scrollbackLen := range liveScrollback {
-			setTrimmedBaseHistory(next.baseHistory, paneID, scrollbackLen, cr.scrollbackLines)
+			setTrimmedBaseHistory(next.baseHistory, paneID, scrollbackLen, cr.scrollback)
 		}
 		return clientUIResult{}
 	})
 }
 
-func baseHistoryNeedsTrimForLiveScrollback(history []proto.StyledLine, liveScrollbackLen, scrollbackLimit int) bool {
+func baseHistoryNeedsTrimForLiveScrollback(history []proto.StyledLine, liveScrollbackLen int, scrollbackLimit proto.ScrollbackLimit) bool {
 	keep := baseHistoryKeepForLiveScrollback(liveScrollbackLen, scrollbackLimit)
 	return len(history) > keep
 }
 
-func setTrimmedBaseHistory(histories map[uint32][]proto.StyledLine, paneID uint32, liveScrollbackLen, scrollbackLimit int) {
+func setTrimmedBaseHistory(histories map[uint32][]proto.StyledLine, paneID uint32, liveScrollbackLen int, scrollbackLimit proto.ScrollbackLimit) {
 	history := histories[paneID]
 	keep := baseHistoryKeepForLiveScrollback(liveScrollbackLen, scrollbackLimit)
 	if len(history) <= keep {
@@ -66,14 +67,21 @@ func setTrimmedBaseHistory(histories map[uint32][]proto.StyledLine, paneID uint3
 	histories[paneID] = append([]proto.StyledLine(nil), history[len(history)-keep:]...)
 }
 
-func baseHistoryKeepForLiveScrollback(liveScrollbackLen, scrollbackLimit int) int {
-	if scrollbackLimit <= 0 {
-		scrollbackLimit = mux.DefaultScrollbackLines
+// baseHistoryKeepForLiveScrollback returns how many rows of attach history
+// fit with the live scrollback under the line limit. Without a line limit
+// all of it is kept.
+func baseHistoryKeepForLiveScrollback(liveScrollbackLen int, scrollbackLimit proto.ScrollbackLimit) int {
+	if scrollbackLimit.Off {
+		return 0
+	}
+	lines := scrollbackLimit.LineLimit()
+	if lines == 0 {
+		return math.MaxInt
 	}
 	if liveScrollbackLen < 0 {
 		liveScrollbackLen = 0
 	}
-	keep := scrollbackLimit - liveScrollbackLen
+	keep := lines - liveScrollbackLen
 	if keep < 0 {
 		return 0
 	}

@@ -44,7 +44,7 @@ func TestLocalPaneBuildResultPreservesPendingPaneMetadataUpdates(t *testing.T) {
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
-	}, 80, 23, "test", mux.DefaultScrollbackLines, sess.paneOutputCallback(), sess.paneExitCallback())
+	}, 80, 23, "test", proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), sess.paneOutputCallback(), sess.paneExitCallback())
 	if err != nil {
 		t.Fatalf("NewPaneWithScrollback: %v", err)
 	}

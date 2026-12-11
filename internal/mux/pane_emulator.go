@@ -9,8 +9,8 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
-func newPaneEmulator(cols, rows, scrollbackLines int) TerminalEmulator {
-	return NewVTEmulatorWithScrollback(cols, rows, scrollbackLines)
+func newPaneEmulator(cols, rows int, scrollback proto.ScrollbackLimit) TerminalEmulator {
+	return NewVTEmulatorWithScrollbackLimit(cols, rows, scrollback)
 }
 
 // PaneRenderSnapshot is a consistent copy of a pane's renderable terminal
@@ -162,16 +162,26 @@ func (p *Pane) HistoryScreenSnapshot() (history []string, screen string, seq uin
 	return history, screen, seq
 }
 
+// attachHistoryLines caps the styled history sent to a client on attach.
+// Styled lines carry a full cell per column, so the whole byte-limited
+// history (tens of thousands of rows) would be too much to build on the
+// pane actor and to send; the client's own emulator keeps everything
+// printed after it attaches.
+const attachHistoryLines = proto.DefaultScrollbackLines
+
 func (p *Pane) styledHistorySnapshot() []proto.StyledLine {
 	baseHistory := p.loadBaseHistory()
-	liveHistory := EmulatorScrollbackStyledLines(p.emulator)
-	baseStart, liveStart := trimScrollbackStarts(len(baseHistory), len(liveHistory), effectiveScrollbackLines(p.scrollbackLines))
+	liveLen := p.emulator.ScrollbackLen()
+	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), liveLen)
+	baseSkip, liveSkip := trimScrollbackStarts(len(baseHistory)-baseStart, liveLen-liveStart, attachHistoryLines)
+	baseStart += baseSkip
+	liveStart += liveSkip
 
-	history := make([]proto.StyledLine, 0, len(baseHistory)-baseStart+len(liveHistory)-liveStart)
+	history := make([]proto.StyledLine, 0, len(baseHistory)-baseStart+liveLen-liveStart)
 	for _, line := range baseHistory[baseStart:] {
 		history = append(history, proto.StyledLine{Text: line})
 	}
-	return append(history, proto.CloneStyledLines(liveHistory[liveStart:])...)
+	return append(history, emulatorScrollbackStyledLinesFrom(p.emulator, liveStart)...)
 }
 
 // StyledHistorySnapshot returns retained history with frozen cell styles.
@@ -300,8 +310,7 @@ func (p *Pane) CaptureRenderSnapshot() PaneRenderSnapshot {
 }
 
 func (p *Pane) captureScrollback(baseHistory []string, liveHistory []CaptureHistoryLine) ([]string, []CaptureHistoryLine, []string) {
-	limit := effectiveScrollbackLines(p.scrollbackLines)
-	baseStart, liveStart := trimScrollbackStarts(len(baseHistory), len(liveHistory), limit)
+	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), len(liveHistory))
 	if baseStart > 0 || liveStart > 0 {
 		baseHistory = baseHistory[baseStart:]
 		liveHistory = liveHistory[liveStart:]
@@ -313,6 +322,12 @@ func (p *Pane) captureScrollback(baseHistory []string, liveHistory []CaptureHist
 		history = append(history, line.Text)
 	}
 	return baseHistory, liveHistory, history
+}
+
+// trimScrollbackStarts returns how many rows of restored and live history
+// to skip so that together they are within the pane's line limit.
+func (p *Pane) trimScrollbackStarts(baseLen, liveLen int) (baseStart, liveStart int) {
+	return trimScrollbackStarts(baseLen, liveLen, p.scrollback.RetainsLines(baseLen+liveLen))
 }
 
 func trimScrollbackStarts(baseLen, liveLen, limit int) (baseStart, liveStart int) {
@@ -416,10 +431,7 @@ func (p *Pane) OutputSeq() uint64 {
 // for this pane. New live scrollback from the emulator is combined on top.
 func (p *Pane) SetRetainedHistory(lines []string) {
 	p.withActor(func() {
-		limit := effectiveScrollbackLines(p.scrollbackLines)
-		if len(lines) > limit {
-			lines = lines[len(lines)-limit:]
-		}
+		lines = lines[len(lines)-p.scrollback.RetainsLines(len(lines)):]
 		p.baseHistory.Store(&paneBaseHistory{lines: append([]string(nil), lines...)})
 		p.paneHistorySeq.Add(1)
 	})
@@ -486,8 +498,7 @@ func (p *Pane) FeedOutput(data []byte) {
 
 func (p *Pane) combinedScrollback(baseHistory []string) []string {
 	live := EmulatorScrollbackLines(p.emulator)
-	limit := effectiveScrollbackLines(p.scrollbackLines)
-	baseStart, liveStart := trimScrollbackStarts(len(baseHistory), len(live), limit)
+	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), len(live))
 	if baseStart == 0 && liveStart == 0 {
 		total := len(baseHistory) + len(live)
 		out := make([]string, 0, total)
@@ -496,7 +507,7 @@ func (p *Pane) combinedScrollback(baseHistory []string) []string {
 		return out
 	}
 
-	out := make([]string, 0, limit)
+	out := make([]string, 0, len(baseHistory)-baseStart+len(live)-liveStart)
 	out = append(out, baseHistory[baseStart:]...)
 	out = append(out, live[liveStart:]...)
 	return out

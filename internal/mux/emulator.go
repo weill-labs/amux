@@ -134,13 +134,6 @@ type TerminalEmulator interface {
 	EncodeMouse(ev mouse.Event, x, y int) []byte
 }
 
-func effectiveScrollbackLines(scrollbackLines int) int {
-	if scrollbackLines <= 0 {
-		return DefaultScrollbackLines
-	}
-	return scrollbackLines
-}
-
 // vtEmulator wraps internal/vt.Emulator.
 type vtEmulator struct {
 	emu               *vt.Emulator
@@ -155,24 +148,32 @@ type vtEmulator struct {
 	scrollbackPopFn   func(count int)
 	scrollbackPushFn  func(count, width int)
 	scrollbackClearFn func()
-	scrollbackLimit   int
 }
 
 type responsePipeWriteCloser interface {
 	CloseWithError(error) error
 }
 
-// NewVTEmulatorWithScrollback creates a terminal emulator with an explicit
-// retained scrollback limit.
+// NewVTEmulatorWithScrollback creates a terminal emulator that keeps at most
+// scrollbackLines rows of history (DefaultScrollbackLines when <= 0), under
+// the default byte limit.
 func NewVTEmulatorWithScrollback(width, height, scrollbackLines int) TerminalEmulator {
-	limit := effectiveScrollbackLines(scrollbackLines)
+	return NewVTEmulatorWithScrollbackLimit(width, height, proto.ScrollbackLinesLimit(scrollbackLines))
+}
+
+// NewVTEmulatorWithScrollbackLimit creates a terminal emulator that keeps
+// the history limit allows.
+func NewVTEmulatorWithScrollbackLimit(width, height int, limit proto.ScrollbackLimit) TerminalEmulator {
 	v := &vtEmulator{
-		emu:             vt.NewEmulator(width, height),
-		scrollbackLimit: limit,
+		emu: vt.NewEmulator(width, height),
 	}
 	v.w.Store(int32(width))
 	v.h.Store(int32(height))
-	v.emu.SetScrollbackSize(limit)
+	if limit.Off {
+		v.emu.DisableScrollback()
+	} else {
+		v.emu.SetScrollbackLimits(limit.LineLimit(), limit.ByteLimit())
+	}
 	// Track cursor visibility changes so CursorHidden() reflects the
 	// application's actual cursor state (e.g. \033[?25l / \033[?25h).
 	v.emu.SetCallbacks(vt.Callbacks{
@@ -474,7 +475,13 @@ func NewVTEmulatorWithDrain(width, height int) TerminalEmulator {
 // NewVTEmulatorWithDrainAndScrollback creates a self-draining emulator with
 // an explicit retained scrollback limit.
 func NewVTEmulatorWithDrainAndScrollback(width, height, scrollbackLines int) TerminalEmulator {
-	emu := NewVTEmulatorWithScrollback(width, height, scrollbackLines)
+	return NewVTEmulatorWithDrainAndScrollbackLimit(width, height, proto.ScrollbackLinesLimit(scrollbackLines))
+}
+
+// NewVTEmulatorWithDrainAndScrollbackLimit creates a self-draining emulator
+// that keeps the history limit allows.
+func NewVTEmulatorWithDrainAndScrollbackLimit(width, height int, limit proto.ScrollbackLimit) TerminalEmulator {
+	emu := NewVTEmulatorWithScrollbackLimit(width, height, limit)
 	go func() {
 		buf := make([]byte, 1024)
 		for {
@@ -530,9 +537,17 @@ func EmulatorScrollbackHistoryLines(emu TerminalEmulator, widths []int) []Captur
 // EmulatorScrollbackStyledLines returns retained scrollback rows with frozen
 // per-cell styling suitable for copy-mode history bootstrap.
 func EmulatorScrollbackStyledLines(emu TerminalEmulator) []proto.StyledLine {
+	return emulatorScrollbackStyledLinesFrom(emu, 0)
+}
+
+// emulatorScrollbackStyledLinesFrom is EmulatorScrollbackStyledLines for the
+// rows from start on.
+func emulatorScrollbackStyledLinesFrom(emu TerminalEmulator, start int) []proto.StyledLine {
 	width, _ := emu.Size()
-	lines := make([]proto.StyledLine, emu.ScrollbackLen())
-	for y := range len(lines) {
+	start = min(max(start, 0), emu.ScrollbackLen())
+	lines := make([]proto.StyledLine, emu.ScrollbackLen()-start)
+	for i := range len(lines) {
+		y := start + i
 		line := proto.StyledLine{
 			Text:  emu.ScrollbackLineText(y),
 			Cells: make([]proto.Cell, width),
@@ -541,7 +556,7 @@ func EmulatorScrollbackStyledLines(emu TerminalEmulator) []proto.StyledLine {
 			cell, ok := emu.ScrollbackCellAt(x, y)
 			line.Cells[x] = protoCellFromUVValue(cell, ok)
 		}
-		lines[y] = line
+		lines[i] = line
 	}
 	return lines
 }

@@ -16,7 +16,8 @@ type PaneScrollbackStats struct {
 	Host           string
 	Width          int
 	Height         int
-	LimitLines     int
+	LimitLines     int    // 0 means no line limit
+	LimitBytes     uint64 // 0 means no byte limit
 	BaseLines      int
 	LiveLines      int
 	TotalLines     int
@@ -46,7 +47,7 @@ func (p *Pane) scrollbackStatsLocked() PaneScrollbackStats {
 		width, height = p.emulator.Size()
 	}
 
-	liveLines, liveBytes := estimateEmulatorScrollbackBytes(p.emulator, limit)
+	liveLines, liveBytes := estimateEmulatorScrollbackBytes(p.emulator)
 	baseBytes := estimateStringSliceBytes(baseHistory)
 	screenBytes := estimateScreenBufferBytes(width, height)
 	totalLines := len(baseHistory) + liveLines
@@ -58,10 +59,11 @@ func (p *Pane) scrollbackStatsLocked() PaneScrollbackStats {
 		Width:          width,
 		Height:         height,
 		LimitLines:     limit,
+		LimitBytes:     p.scrollbackByteLimit(),
 		BaseLines:      len(baseHistory),
 		LiveLines:      liveLines,
 		TotalLines:     totalLines,
-		EffectiveLines: min(totalLines, limit),
+		EffectiveLines: p.scrollback.RetainsLines(totalLines),
 		BaseBytes:      baseBytes,
 		LiveBytes:      liveBytes,
 		ScreenBytes:    screenBytes,
@@ -69,14 +71,22 @@ func (p *Pane) scrollbackStatsLocked() PaneScrollbackStats {
 	}
 }
 
+// scrollbackByteLimit returns the pane's byte limit: 0 when there is none
+// or the pane keeps no history.
+func (p *Pane) scrollbackByteLimit() uint64 {
+	if p.scrollback.Off {
+		return 0
+	}
+	return p.scrollback.ByteLimit()
+}
+
+// effectivePaneScrollbackLimit returns the pane's line limit: 0 when only
+// the byte limit applies.
 func effectivePaneScrollbackLimit(p *Pane) int {
 	if p == nil {
-		return DefaultScrollbackLines
+		return 0
 	}
-	if p.scrollbackLimit > 0 {
-		return p.scrollbackLimit
-	}
-	return effectiveScrollbackLines(p.scrollbackLines)
+	return p.scrollback.LineLimit()
 }
 
 func estimateStringSliceBytes(lines []string) uint64 {
@@ -90,7 +100,7 @@ func estimateStringSliceBytes(lines []string) uint64 {
 	return total
 }
 
-func estimateEmulatorScrollbackBytes(emu TerminalEmulator, limit int) (lines int, bytes uint64) {
+func estimateEmulatorScrollbackBytes(emu TerminalEmulator) (lines int, bytes uint64) {
 	if emu == nil {
 		return 0, 0
 	}
@@ -102,10 +112,7 @@ func estimateEmulatorScrollbackBytes(emu TerminalEmulator, limit int) (lines int
 	if width < 0 {
 		width = 0
 	}
-	if limit < 0 {
-		limit = 0
-	}
-	bytes = uint64(limit)*lineHeaderBytes() + uint64(lines)*uint64(width)*cellBytes()
+	bytes = uint64(lines)*lineHeaderBytes() + uint64(lines)*uint64(width)*cellBytes()
 	return lines, bytes
 }
 

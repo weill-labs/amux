@@ -58,7 +58,7 @@ func (r *Renderer) PaneBufferSnapshot(paneID uint32, baseHistory []string) (pane
 }
 
 func capturePaneBufferSnapshot(emu mux.TerminalEmulator, baseHistory []string, scrollbackLines int) paneBufferSnapshot {
-	return capturePaneBufferSnapshotStyled(emu, plainStyledHistory(baseHistory), scrollbackLines)
+	return capturePaneBufferSnapshotStyled(emu, plainStyledHistory(baseHistory), proto.ScrollbackLinesLimit(scrollbackLines))
 }
 
 func detectAttachCapabilitiesFromEnv(lookup envLookup) proto.ClientCapabilities {

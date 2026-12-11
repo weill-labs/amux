@@ -150,7 +150,7 @@ func RunServer(sessionName string, buildVersion string) {
 		)
 		cfg = &config.Config{}
 	}
-	scrollback := server.NewScrollbackConfig(cfg.EffectiveScrollbackLines())
+	scrollback := server.NewScrollbackConfig(cfg.EffectiveScrollbackLimit())
 
 	if cpPath := os.Getenv("AMUX_CHECKPOINT"); cpPath != "" {
 		os.Unsetenv("AMUX_CHECKPOINT")

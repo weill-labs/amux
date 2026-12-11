@@ -24,7 +24,7 @@ type ClientRenderer struct {
 	state           atomic.Pointer[clientSnapshot]
 	frameStats      clientFrameStats
 	recentInputUnix atomic.Int64
-	scrollbackLines int
+	scrollback      proto.ScrollbackLimit
 	OnUIEvent       func(string)
 	CopyToClipboard func(string)    // called when copy mode copies text; nil uses default
 	renderStop      <-chan struct{} // closed when attached-client teardown starts
@@ -34,12 +34,19 @@ type ClientRenderer struct {
 	renderPriorityWindow time.Duration
 }
 
-// NewClientRendererWithScrollback creates a client renderer with an explicit
-// retained scrollback limit shared by local emulators and copy mode.
+// NewClientRendererWithScrollback creates a client renderer whose local
+// emulators and copy mode keep at most scrollbackLines rows of history
+// (DefaultScrollbackLines when <= 0) under the default byte limit.
 func NewClientRendererWithScrollback(width, height, scrollbackLines int) *ClientRenderer {
+	return NewClientRendererWithScrollbackLimit(width, height, proto.ScrollbackLinesLimit(scrollbackLines))
+}
+
+// NewClientRendererWithScrollbackLimit creates a client renderer whose local
+// emulators and copy mode keep the history limit allows.
+func NewClientRendererWithScrollbackLimit(width, height int, limit proto.ScrollbackLimit) *ClientRenderer {
 	cr := &ClientRenderer{
-		renderer:        NewWithScrollback(width, height, scrollbackLines),
-		scrollbackLines: scrollbackLines,
+		renderer:   NewWithScrollbackLimit(width, height, limit),
+		scrollback: limit,
 	}
 	cr.state.Store(newClientSnapshot())
 	return cr

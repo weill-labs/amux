@@ -102,11 +102,11 @@ func copyModeCellFromScreen(cell render.ScreenCell) proto.Cell {
 	}
 }
 
-func capturePaneBufferSnapshotStyled(emu mux.TerminalEmulator, baseHistory []proto.StyledLine, scrollbackLines int) paneBufferSnapshot {
+func capturePaneBufferSnapshotStyled(emu mux.TerminalEmulator, baseHistory []proto.StyledLine, limit proto.ScrollbackLimit) paneBufferSnapshot {
 	width, height := emu.Size()
 	cursorCol, cursorRow := emu.CursorPosition()
 	scrollbackLen := emu.ScrollbackLen()
-	baseStart, liveStart := trimPaneBufferStarts(len(baseHistory), scrollbackLen, scrollbackLines)
+	baseStart, liveStart := trimPaneBufferStarts(len(baseHistory), scrollbackLen, limit)
 
 	scrollback := make([]paneBufferLine, 0, len(baseHistory)-baseStart+scrollbackLen-liveStart)
 	for _, line := range baseHistory[baseStart:] {
@@ -175,11 +175,11 @@ func screenCellsFromProto(cells []proto.Cell) []render.ScreenCell {
 	return out
 }
 
-func trimPaneBufferStarts(baseLen, liveLen, limit int) (baseStart, liveStart int) {
-	if limit <= 0 {
-		limit = mux.DefaultScrollbackLines
-	}
+// trimPaneBufferStarts returns how many rows of attach and live history to
+// skip so that together they are within the line limit.
+func trimPaneBufferStarts(baseLen, liveLen int, scrollback proto.ScrollbackLimit) (baseStart, liveStart int) {
 	total := baseLen + liveLen
+	limit := scrollback.RetainsLines(total)
 	if total <= limit {
 		return 0, 0
 	}
@@ -274,7 +274,7 @@ func (r *Renderer) PaneBufferSnapshotStyled(paneID uint32, baseHistory []proto.S
 			return
 		}
 		st.warmPaneOutput(paneID, st.emulators)
-		snap = capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), st.snapshot.scrollbackLines)
+		snap = capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), st.snapshot.scrollback)
 		ok = true
 	})
 	return snap, ok

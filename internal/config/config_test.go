@@ -20,25 +20,66 @@ func TestLoadMissing(t *testing.T) {
 	}
 }
 
-func TestLoadScrollbackLines(t *testing.T) {
+func TestLoadScrollbackLimit(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.toml")
-	if err := os.WriteFile(path, []byte("scrollback_lines = 2048\n"), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+	tests := []struct {
+		name    string
+		content string
+		want    proto.ScrollbackLimit
+	}{
+		{name: "unset is the 20 MB default with no line limit", content: "", want: proto.ScrollbackLimit{}},
+		{name: "scrollback_lines caps lines on top of the default bytes", content: "scrollback_lines = 2048\n", want: proto.ScrollbackLimit{Lines: 2048}},
+		{name: "a byte limit", content: "scrollback_limit_bytes = 50000000\n", want: proto.ScrollbackLimit{Bytes: 50_000_000}},
+		{name: "both", content: "scrollback_limit_bytes = 1000000\nscrollback_lines = 100\n", want: proto.ScrollbackLimit{Bytes: 1_000_000, Lines: 100}},
+		{name: "unlimited", content: "scrollback_limit_bytes = \"unlimited\"\n", want: proto.ScrollbackLimit{Bytes: proto.NoScrollbackByteLimit}},
+		{name: "zero keeps no history", content: "scrollback_limit_bytes = 0\n", want: proto.ScrollbackLimit{Off: true}},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
+			cfg, err := parseConfig([]byte(tt.content))
+			if err != nil {
+				t.Fatalf("parseConfig: %v", err)
+			}
+			if got := cfg.EffectiveScrollbackLimit(); got != tt.want {
+				t.Fatalf("EffectiveScrollbackLimit() = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
+}
 
-	if cfg.ScrollbackLines == nil || *cfg.ScrollbackLines != 2048 {
-		t.Fatalf("ScrollbackLines = %v, want 2048", cfg.ScrollbackLines)
+func TestLoadRejectsBadScrollbackLimitBytes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{name: "negative", content: "scrollback_limit_bytes = -1\n", wantErr: "scrollback_limit_bytes must be >= 0 or \"unlimited\", got -1"},
+		{name: "unknown word", content: "scrollback_limit_bytes = \"lots\"\n", wantErr: "scrollback_limit_bytes must be a number of bytes or \"unlimited\", got \"lots\""},
+		{name: "wrong type", content: "scrollback_limit_bytes = 1.5\n", wantErr: "scrollback_limit_bytes must be a number of bytes or \"unlimited\", got 1.5"},
 	}
-	if got := cfg.EffectiveScrollbackLines(); got != 2048 {
-		t.Fatalf("EffectiveScrollbackLines() = %d, want 2048", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := parseConfig([]byte(tt.content))
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("parseConfig() error = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestEffectiveScrollbackLimitOfNilConfigIsTheDefault(t *testing.T) {
+	t.Parallel()
+
+	var cfg *Config
+	if got := cfg.EffectiveScrollbackLimit(); got != (proto.ScrollbackLimit{}) {
+		t.Fatalf("EffectiveScrollbackLimit() = %+v, want the zero (default) limit", got)
 	}
 }
 
@@ -310,14 +351,5 @@ prof = true
 				t.Fatalf("Load() error = %q, want %q", got, want)
 			}
 		})
-	}
-}
-
-func TestEffectiveScrollbackLinesDefaultsWhenUnset(t *testing.T) {
-	t.Parallel()
-
-	cfg := &Config{}
-	if got := cfg.EffectiveScrollbackLines(); got != proto.DefaultScrollbackLines {
-		t.Fatalf("EffectiveScrollbackLines() = %d, want %d", got, proto.DefaultScrollbackLines)
 	}
 }

@@ -1,21 +1,13 @@
 package server
 
-import "github.com/weill-labs/amux/internal/mux"
+import "github.com/weill-labs/amux/internal/proto"
 
-// ScrollbackConfig holds the retained history limit for panes in a session.
+// ScrollbackConfig holds the history limit for panes in a session.
 type ScrollbackConfig struct {
-	DefaultLines int
+	Limit proto.ScrollbackLimit
 }
 
-// NewScrollbackConfig returns a normalized scrollback config. A non-positive
-// value falls back to the built-in default.
-func NewScrollbackConfig(defaultLines int) ScrollbackConfig {
-	return ScrollbackConfig{DefaultLines: defaultScrollbackLines(defaultLines)}
-}
-
-func defaultScrollbackLines(lines int) int {
-	if lines <= 0 {
-		return mux.DefaultScrollbackLines
-	}
-	return lines
+// NewScrollbackConfig returns the scrollback config for a history limit.
+func NewScrollbackConfig(limit proto.ScrollbackLimit) ScrollbackConfig {
+	return ScrollbackConfig{Limit: limit}
 }

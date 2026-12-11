@@ -3,6 +3,8 @@ package mux
 import (
 	"fmt"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestPaneScrollbackStatsCountsResidentBaseAndLiveHistory(t *testing.T) {
@@ -10,11 +12,10 @@ func TestPaneScrollbackStatsCountsResidentBaseAndLiveHistory(t *testing.T) {
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 3)
 	pane := &Pane{
-		ID:              1,
-		Meta:            PaneMeta{Name: "pane-1", Host: DefaultHost},
-		emulator:        emu,
-		scrollbackLines: 3,
-		scrollbackLimit: 3,
+		ID:         1,
+		Meta:       PaneMeta{Name: "pane-1", Host: DefaultHost},
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 3},
 	}
 	pane.baseHistory.Store(&paneBaseHistory{})
 	pane.SetRetainedHistory([]string{"base-1", "base-2", "base-3", "base-4"})

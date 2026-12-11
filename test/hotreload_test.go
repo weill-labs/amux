@@ -500,6 +500,25 @@ scrollback_lines = 5
 	}
 }
 
+func TestScrollbackLimitBytesZeroKeepsNoHistory(t *testing.T) {
+	t.Parallel()
+
+	h := newAmuxHarnessWithConfig(t, `
+scrollback_limit_bytes = 0
+`)
+
+	scriptCmd := writeTestScript(t, "amux-no-history.sh", scrollbackFillScript("NOHIST-", 200))
+	h.sendKeys(scriptCmd, "Enter")
+	if !h.waitFor("NOHIST-200", 5*time.Second) {
+		t.Fatalf("expected the script's last line on screen\nScreen:\n%s", h.captureOuter())
+	}
+
+	capture := captureHistoryPaneFromAmux(t, h, "pane-1")
+	if got := linesWithPrefix(capture.History, "NOHIST-"); len(got) != 0 {
+		t.Fatalf("history kept %d lines with scrollback_limit_bytes = 0, want none: %v", len(got), got)
+	}
+}
+
 func TestServerReloadPreservesGeneration(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)

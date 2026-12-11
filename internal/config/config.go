@@ -112,9 +112,12 @@ type ThemeConfig struct {
 
 // Config is the top-level amux configuration.
 type Config struct {
-	ScrollbackLines *int        `toml:"scrollback_lines"`
-	Debug           DebugConfig `toml:"debug"`
-	Theme           ThemeConfig `toml:"theme"`
+	ScrollbackLines *int `toml:"scrollback_lines"`
+	// ScrollbackLimitBytes is Ghostty's scrollback-limit: the memory each
+	// pane's history may hold.
+	ScrollbackLimitBytes *ScrollbackBytes `toml:"scrollback_limit_bytes"`
+	Debug                DebugConfig      `toml:"debug"`
+	Theme                ThemeConfig      `toml:"theme"`
 }
 
 // DefaultPath returns the default config file path.
@@ -192,17 +195,53 @@ func resolveScrollbackLinesField(field string, lines *int) (int, error) {
 	}
 }
 
-// EffectiveScrollbackLines returns the resolved retained scrollback limit,
-// falling back to the built-in default for nil configs or unset values.
-func (c *Config) EffectiveScrollbackLines() int {
+// ScrollbackBytes is the scrollback_limit_bytes setting: a number of bytes
+// (0 keeps no history) or "unlimited".
+type ScrollbackBytes struct {
+	Bytes     uint64
+	Unlimited bool
+}
+
+// UnmarshalTOML implements toml.Unmarshaler.
+func (b *ScrollbackBytes) UnmarshalTOML(v any) error {
+	switch v := v.(type) {
+	case int64:
+		if v < 0 {
+			return fmt.Errorf("scrollback_limit_bytes must be >= 0 or \"unlimited\", got %d", v)
+		}
+		*b = ScrollbackBytes{Bytes: uint64(v)}
+	case string:
+		if v != "unlimited" {
+			return fmt.Errorf("scrollback_limit_bytes must be a number of bytes or \"unlimited\", got %q", v)
+		}
+		*b = ScrollbackBytes{Unlimited: true}
+	default:
+		return fmt.Errorf("scrollback_limit_bytes must be a number of bytes or \"unlimited\", got %v", v)
+	}
+	return nil
+}
+
+// EffectiveScrollbackLimit returns how much history each pane keeps: the
+// byte limit (20 MB unless scrollback_limit_bytes says otherwise), and
+// scrollback_lines on top of it when set.
+func (c *Config) EffectiveScrollbackLimit() proto.ScrollbackLimit {
+	var limit proto.ScrollbackLimit
 	if c == nil {
-		return proto.DefaultScrollbackLines
+		return limit
 	}
-	lines, err := ResolveScrollbackLines(c.ScrollbackLines)
-	if err != nil {
-		return proto.DefaultScrollbackLines
+	if c.ScrollbackLines != nil && *c.ScrollbackLines >= 1 {
+		limit.Lines = *c.ScrollbackLines
 	}
-	return lines
+	switch b := c.ScrollbackLimitBytes; {
+	case b == nil:
+	case b.Unlimited:
+		limit.Bytes = proto.NoScrollbackByteLimit
+	case b.Bytes == 0:
+		limit.Off = true
+	default:
+		limit.Bytes = b.Bytes
+	}
+	return limit
 }
 
 func (c *Config) PprofEnabled() bool {

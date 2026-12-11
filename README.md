@@ -158,7 +158,7 @@ amux capture --history pane-1         # retained scrollback + visible screen
 amux capture --history --rewrap 120 pane-1   # reflow narrow rows to a wider width
 ```
 
-`--history` prepends each pane's retained scrollback; `--rewrap` best-effort reflows narrow-pane rows to a wider width (exact for rows captured live, best-effort for restored history). amux retains `scrollback_lines` per pane (default `5000`). The [CLI Reference](#agent-api-1) lists every capture variant. Capture is server-side by default; `--client` captures what an attached client is currently displaying.
+`--history` prepends each pane's retained scrollback; `--rewrap` best-effort reflows narrow-pane rows to a wider width (exact for rows captured live, best-effort for restored history). amux keeps up to `scrollback_limit_bytes` of history per pane (default 20 MB, at least 30,000 lines of 80 columns), evicting the oldest first. The [CLI Reference](#agent-api-1) lists every capture variant. Capture is server-side by default; `--client` captures what an attached client is currently displaying.
 
 Because retained history is server-owned, `capture --history` works after detach/reattach, after `reload-server`, and after crash recovery, and it does not require an attached interactive client. Copy mode remains per-client UI state over that shared history.
 
@@ -396,7 +396,8 @@ with `AMUX_CLIENT_CAPABILITIES`. Use a comma-separated list of capability names:
 ### Session
 
 ```toml
-scrollback_lines = 5000    # optional: retained history per pane (default: 5000, must be >= 1)
+scrollback_limit_bytes = 20000000  # optional: memory each pane's history may hold (default: 20 MB; 0 keeps none; "unlimited")
+scrollback_lines = 5000            # optional: also cap history at this many lines (default: no line cap, must be >= 1)
 ```
 
 ### Debugging
@@ -430,7 +431,7 @@ amux debug client-heap
 amux debug client-profile --duration 30s > client-cpu.pprof.gz
 ```
 
-`amux debug scrollback` estimates how much memory each pane's scrollback uses. For every pane it shows the size, the line limit, the retained history and live scrollback line counts, and an estimated byte total, followed by session totals and a breakdown into history strings, live scrollback cells, and screen buffers. Use it to find the pane responsible when the server's memory grows. Like the other wrappers, it needs `[debug] pprof = true`.
+`amux debug scrollback` estimates how much memory each pane's scrollback uses. For every pane it shows the size, the byte and line limits, the retained history and live scrollback line counts, and an estimated byte total, followed by session totals and a breakdown into history strings, live scrollback cells, and screen buffers. Use it to find the pane responsible when the server's memory grows. Like the other wrappers, it needs `[debug] pprof = true`.
 
 
 ## AI Agent Support

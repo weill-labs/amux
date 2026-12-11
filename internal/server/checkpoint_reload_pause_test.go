@@ -15,6 +15,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/testenv"
 	"golang.org/x/sys/unix"
 )
@@ -51,7 +52,7 @@ func startPTYBackedTestPane(t *testing.T, sess *Session) (*mux.Pane, func(string
 	}
 
 	pane, err := mux.RestorePaneWithScrollback(1, mux.PaneMeta{Name: "pane-1", Host: mux.DefaultHost, Color: "f5e0dc"},
-		masterFd, child.Process.Pid, 80, 23, mux.DefaultScrollbackLines,
+		masterFd, child.Process.Pid, 80, 23, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines),
 		sess.paneOutputCallback(), sess.paneExitCallback())
 	if err != nil {
 		_ = child.Process.Kill()

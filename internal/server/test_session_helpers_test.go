@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func newSession(name string) *Session {
-	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
+	return newSessionWithScrollbackConfigLogger(name, NewScrollbackConfig(proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines)), nil)
 }
 
 func NewServer(sessionName string) (*Server, error) {
-	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
+	return NewServerWithScrollbackConfigLogger(sessionName, NewScrollbackConfig(proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines)), nil)
 }
 
 // newFakePane returns a pane with no shell: input goes to the input function
@@ -20,7 +21,7 @@ func NewServer(sessionName string) (*Server, error) {
 func newFakePane(id uint32, meta mux.PaneMeta, cols, rows int,
 	onOutput func(uint32, []byte, uint64), onExit func(uint32, string),
 	input func([]byte) (int, error)) *mux.Pane {
-	return mux.NewPaneWithoutProcess(id, meta, cols, rows, mux.DefaultScrollbackLines, onOutput, onExit, input)
+	return mux.NewPaneWithoutProcess(id, meta, cols, rows, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), onOutput, onExit, input)
 }
 
 func stopCrashCheckpointLoop(t *testing.T, sess *Session) {

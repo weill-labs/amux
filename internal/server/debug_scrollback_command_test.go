@@ -7,6 +7,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestQueuedCommandDebugScrollbackReportsPaneAndSessionTotals(t *testing.T) {
@@ -19,7 +20,7 @@ func TestQueuedCommandDebugScrollbackReportsPaneAndSessionTotals(t *testing.T) {
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(0),
-	}, 20, 2, 3, sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
+	}, 20, 2, proto.ScrollbackLinesLimit(3), sess.paneOutputCallback(), sess.paneExitCallback(), func(data []byte) (int, error) {
 		return len(data), nil
 	}))
 	p1.SetRetainedHistory([]string{"base-1", "base-2", "base-3"})

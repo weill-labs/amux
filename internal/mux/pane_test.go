@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"slices"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func paneTestHexColor(c color.Color) string {
@@ -213,7 +215,7 @@ func TestNewPaneWithoutProcessDoesNotPinTypedGitBranch(t *testing.T) {
 	p := NewPaneWithoutProcess(1, PaneMeta{
 		Name:      "pane-1",
 		GitBranch: "restored-branch",
-	}, 80, 24, DefaultScrollbackLines, nil, nil, nil)
+	}, 80, 24, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil, nil)
 
 	p.ApplyCwdBranch("/tmp/project", "auto-branch")
 
@@ -233,7 +235,7 @@ func TestNewPaneWithoutProcessPinsExplicitBranchKV(t *testing.T) {
 		KV: map[string]string{
 			PaneMetaKeyBranch: "manual-branch",
 		},
-	}, 80, 24, DefaultScrollbackLines, nil, nil, nil)
+	}, 80, 24, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil, nil)
 
 	p.ApplyCwdBranch("/tmp/project", "auto-branch")
 
@@ -253,7 +255,7 @@ func TestNewPaneWithoutProcessPinsExplicitEmptyBranchKV(t *testing.T) {
 		KV: map[string]string{
 			PaneMetaKeyBranch: "",
 		},
-	}, 80, 24, DefaultScrollbackLines, nil, nil, nil)
+	}, 80, 24, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil, nil)
 
 	p.ApplyCwdBranch("/tmp/project", "auto-branch")
 
@@ -300,9 +302,9 @@ func TestCaptureSnapshotRespectsScrollbackLimit(t *testing.T) {
 	emu := NewVTEmulatorWithDrainAndScrollback(12, 2, 2)
 
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: 2,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 2},
 	}
 	p.SetRetainedHistory([]string{"base-1", "base-2", "base-3"})
 
@@ -348,10 +350,9 @@ func TestCaptureSnapshotTracksLiveScrollbackSourceWidthsAcrossResize(t *testing.
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 1, 4)
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: 4,
-		scrollbackLimit: 4,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 4},
 	}
 	wireScrollbackCallbacks(p)
 
@@ -376,9 +377,9 @@ func TestPaneResetStateClearsRetainedAndLiveHistory(t *testing.T) {
 
 	emu := NewVTEmulatorWithDrainAndScrollback(12, 2, 4)
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: 4,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 4},
 	}
 	p.SetRetainedHistory([]string{"base-1", "base-2"})
 
@@ -420,10 +421,9 @@ func TestCaptureSnapshotTrimsLiveScrollbackWidthMetadataWithCap(t *testing.T) {
 
 	emu := NewVTEmulatorWithDrainAndScrollback(5, 1, 2)
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: 2,
-		scrollbackLimit: 2,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 2},
 	}
 	wireScrollbackCallbacks(p)
 
@@ -450,10 +450,9 @@ func TestPaneScrollbackWidthClearsWithScrollback(t *testing.T) {
 
 	emu := NewVTEmulatorWithDrainAndScrollback(5, 1, 2)
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: 2,
-		scrollbackLimit: 2,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: 2},
 	}
 	wireScrollbackCallbacks(p)
 
@@ -473,7 +472,6 @@ func TestPaneScrollbackWidthClearsWithScrollback(t *testing.T) {
 func TestPaneRecordScrollbackPushKeepsAllocationsBounded(t *testing.T) {
 	// Not parallel: testing.AllocsPerRun panics in parallel tests.
 	p := &Pane{
-		scrollbackLimit:  1024,
 		scrollbackWidths: make([]int, 0, 1024),
 	}
 
@@ -489,7 +487,7 @@ func TestPaneED3DropsRestoredHistory(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
-	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
 	p.SetRetainedHistory([]string{"restored-1", "restored-2"})
 	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3"))
@@ -510,7 +508,7 @@ func TestPaneAltScreenScrollingLeavesHistoryBookkeepingAlone(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
-	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
 	mustWrite(t, emu, []byte("main-1\r\nmain-2\r\nmain-3"))
 	pushedBefore := emu.ScrollbackPushed()
@@ -533,7 +531,7 @@ func TestPaneHeightGrowDropsWidthsOfRowsPulledBack(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
-	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
 	mustWrite(t, emu, []byte("a1\r\na2\r\na3\r\na4\r\na5"))
 	epochBefore := emu.ScrollbackEpoch()
@@ -555,7 +553,7 @@ func TestPaneRISDropsRetainedHistory(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
-	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
 	p.SetRetainedHistory([]string{"restored"})
 	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3\x1bc"))

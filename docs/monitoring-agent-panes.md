@@ -83,4 +83,5 @@ Cross-check it against `idle` and `exited`.
 `amux capture` returns what is drawn. Detail an agent hides behind a keypress
 (for example Codex's `⚠ 1 warning · f2 to view`) is not on screen and cannot
 be captured; read the agent's own logs for it. Retained history is bounded by
-`scrollback_lines` (default `5000`).
+`scrollback_limit_bytes` (default 20 MB per pane) and, when set,
+`scrollback_lines`.

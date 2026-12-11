@@ -2,9 +2,69 @@ package proto
 
 import "image/color"
 
-// DefaultScrollbackLines is the retained history limit used by amux for pane
-// scrollback on both server and client emulators.
+// DefaultScrollbackLines was the retained history limit before the byte
+// limit. It still caps the plain-text history written to checkpoints for
+// older builds, and the line limit of emulators made with a line count.
 const DefaultScrollbackLines = 5000
+
+// DefaultScrollbackBytes is the memory each pane's scrollback may hold, on
+// the server and on each client: 20 MB (Ghostty's default is 10 MB per
+// surface).
+const DefaultScrollbackBytes = 20_000_000
+
+// NoScrollbackByteLimit as ScrollbackLimit.Bytes means history is not
+// capped by memory.
+const NoScrollbackByteLimit = ^uint64(0)
+
+// ScrollbackLimit is how much history a pane keeps. The zero value is the
+// default: DefaultScrollbackBytes and no line limit.
+type ScrollbackLimit struct {
+	// Bytes caps the memory history holds. 0 means DefaultScrollbackBytes;
+	// NoScrollbackByteLimit means no cap.
+	Bytes uint64
+	// Lines caps the number of rows on top of Bytes. 0 means no line limit.
+	Lines int
+	// Off keeps no history at all.
+	Off bool
+}
+
+// ByteLimit returns the byte cap: 0 when there is none.
+func (l ScrollbackLimit) ByteLimit() uint64 {
+	switch l.Bytes {
+	case 0:
+		return DefaultScrollbackBytes
+	case NoScrollbackByteLimit:
+		return 0
+	default:
+		return l.Bytes
+	}
+}
+
+// LineLimit returns the line cap: 0 when there is none.
+func (l ScrollbackLimit) LineLimit() int {
+	return max(l.Lines, 0)
+}
+
+// RetainsLines reports how many of n rows the line limit keeps.
+func (l ScrollbackLimit) RetainsLines(n int) int {
+	if l.Off {
+		return 0
+	}
+	if lines := l.LineLimit(); lines > 0 {
+		return min(n, lines)
+	}
+	return n
+}
+
+// ScrollbackLinesLimit is the limit of an emulator made with a line count:
+// that many lines (DefaultScrollbackLines when lines <= 0) under the default
+// byte limit.
+func ScrollbackLinesLimit(lines int) ScrollbackLimit {
+	if lines <= 0 {
+		lines = DefaultScrollbackLines
+	}
+	return ScrollbackLimit{Lines: lines}
+}
 
 // MouseTrackingMode is the pane's current application mouse-tracking mode.
 type MouseTrackingMode int

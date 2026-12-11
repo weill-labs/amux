@@ -497,7 +497,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	}, os.Exit)
 	defer stopTerminationSignalHandler()
 	kb := config.DefaultKeybindings()
-	scrollbackLines := cfg.EffectiveScrollbackLines()
+	scrollback := cfg.EffectiveScrollbackLimit()
 	stdin := deps.stdin
 	stdout := deps.stdout
 	stderr := deps.stderr
@@ -546,7 +546,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	}
 
 	// Client-side renderer with per-pane emulators
-	cr := newAttachClientRenderer(cols, rows, scrollbackLines, stdout, processEnviron{}, termenv.WithTTY(true))
+	cr := newAttachClientRenderer(cols, rows, scrollback, stdout, processEnviron{}, termenv.WithTTY(true))
 	cr.SetCapabilities(negotiatedAttachCaps)
 	cr.SetStatusStyle(cfg.EffectiveStatusStyle())
 	cr.ConfigureTheme(cfg)

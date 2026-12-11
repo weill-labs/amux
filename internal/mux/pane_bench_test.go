@@ -3,6 +3,8 @@ package mux
 import (
 	"fmt"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func BenchmarkPaneApplyOutput(b *testing.B) {
@@ -12,7 +14,7 @@ func BenchmarkPaneApplyOutput(b *testing.B) {
 			pane := NewPaneWithoutProcess(1, PaneMeta{
 				Name: "pane-1",
 				Host: DefaultHost,
-			}, 80, 24, DefaultScrollbackLines, nil, nil, func(data []byte) (int, error) {
+			}, 80, 24, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil, func(data []byte) (int, error) {
 				return len(data), nil
 			})
 

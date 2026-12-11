@@ -20,22 +20,30 @@ import (
 // and raw pane output from the server, maintains local terminal emulators
 // per pane, and uses the compositor to produce ANSI output.
 type Renderer struct {
-	state           atomic.Pointer[rendererSnapshot]
-	commands        chan rendererCommand
-	compositor      *render.Compositor
-	scrollbackLines int
-	closeOnce       sync.Once
+	state      atomic.Pointer[rendererSnapshot]
+	commands   chan rendererCommand
+	compositor *render.Compositor
+	scrollback proto.ScrollbackLimit
+	closeOnce  sync.Once
 }
 
-// NewWithScrollback creates a Renderer with an explicit retained scrollback limit.
+// NewWithScrollback creates a Renderer whose emulators keep at most
+// scrollbackLines rows of history (DefaultScrollbackLines when <= 0) under
+// the default byte limit.
 func NewWithScrollback(width, height, scrollbackLines int) *Renderer {
+	return NewWithScrollbackLimit(width, height, proto.ScrollbackLinesLimit(scrollbackLines))
+}
+
+// NewWithScrollbackLimit creates a Renderer whose emulators keep the history
+// limit allows.
+func NewWithScrollbackLimit(width, height int, limit proto.ScrollbackLimit) *Renderer {
 	compositor := render.NewCompositor(width, height, "")
 	r := &Renderer{
-		commands:        make(chan rendererCommand),
-		compositor:      compositor,
-		scrollbackLines: scrollbackLines,
+		commands:   make(chan rendererCommand),
+		compositor: compositor,
+		scrollback: limit,
 	}
-	initial := newRendererSnapshot(width, height, scrollbackLines)
+	initial := newRendererSnapshot(width, height, limit)
 	r.state.Store(initial)
 	go r.actorLoop(initial, compositor)
 	return r
@@ -65,20 +73,20 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 		oldFP := prev.layoutFingerprint()
 
 		next := &rendererSnapshot{
-			paneInfo:        make(map[uint32]proto.PaneSnapshot),
-			sessionName:     snap.SessionName,
-			capabilities:    prev.capabilities,
-			activePaneID:    snap.ActivePaneID,
-			zoomedPaneID:    snap.ZoomedPaneID,
-			leadPaneID:      snap.LeadPaneID,
-			width:           prev.width,
-			height:          prev.height,
-			activeWinID:     snap.ActiveWindowID,
-			scrollbackLines: prev.scrollbackLines,
-			colorProfile:    prev.colorProfile,
-			iconSet:         prev.iconSet,
-			statusStyle:     prev.statusStyle,
-			paneCaptures:    clonePaneRenderSnapshots(prev.paneCaptures),
+			paneInfo:     make(map[uint32]proto.PaneSnapshot),
+			sessionName:  snap.SessionName,
+			capabilities: prev.capabilities,
+			activePaneID: snap.ActivePaneID,
+			zoomedPaneID: snap.ZoomedPaneID,
+			leadPaneID:   snap.LeadPaneID,
+			width:        prev.width,
+			height:       prev.height,
+			activeWinID:  snap.ActiveWindowID,
+			scrollback:   prev.scrollback,
+			colorProfile: prev.colorProfile,
+			iconSet:      prev.iconSet,
+			statusStyle:  prev.statusStyle,
+			paneCaptures: clonePaneRenderSnapshots(prev.paneCaptures),
 		}
 
 		allPanes := snap.Panes
@@ -123,7 +131,7 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 			if !ok {
 				continue
 			}
-			nextEmulators[ps.ID] = mux.NewVTEmulatorWithDrainAndScrollback(w, h, next.scrollbackLines)
+			nextEmulators[ps.ID] = mux.NewVTEmulatorWithDrainAndScrollbackLimit(w, h, next.scrollback)
 		}
 
 		// Close emulators for panes that no longer exist in the layout.
@@ -676,7 +684,7 @@ func (r *Renderer) buildCapturePaneFromEmulator(emu mux.TerminalEmulator, snap *
 	col, row := emu.CursorPosition()
 	content := mux.EmulatorContentLines(emu)
 	if includeHistory {
-		buffer := capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), snap.scrollbackLines)
+		buffer := capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), snap.scrollback)
 		content = paneBufferText(buffer.scrollback, buffer.screen)
 	}
 	cursor := caputil.CursorFromState(col, row, emu.CursorHidden(), state)
@@ -690,7 +698,7 @@ func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, sna
 	}
 	content := paneRenderSnapshotLines(pane.screen)
 	if includeHistory {
-		scrollback, screen := paneRenderSnapshotBuffer(pane, proto.CloneStyledLines(baseHistory), snap.scrollbackLines)
+		scrollback, screen := paneRenderSnapshotBuffer(pane, proto.CloneStyledLines(baseHistory), snap.scrollback)
 		content = paneBufferText(scrollback, screen)
 	}
 	cursor := caputil.CursorFromState(pane.cursorCol, pane.cursorRow, pane.cursorHidden, pane.terminal)

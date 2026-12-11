@@ -632,6 +632,22 @@ func (e *Emulator) SetScrollbackSize(maxLines int) {
 	e.scrs[0].SetScrollbackSize(maxLines)
 }
 
+// SetScrollbackLimits caps the main screen's scrollback at maxLines rows
+// (0 means no line limit) and maxBytes of memory (0 means no byte limit).
+// Like Ghostty's scrollback-limit, the byte limit evicts whole pages.
+func (e *Emulator) SetScrollbackLimits(maxLines int, maxBytes uint64) {
+	if e.scrs[0].scrollback == nil {
+		e.scrs[0].scrollback = NewScrollback(0)
+	}
+	e.scrs[0].scrollback.SetLimits(maxLines, maxBytes)
+}
+
+// DisableScrollback drops the main screen's scrollback and keeps none from
+// now on: rows scrolled off the top are gone.
+func (e *Emulator) DisableScrollback() {
+	e.scrs[0].SetScrollback(nil)
+}
+
 // ClearScrollback clears the scrollback buffer.
 func (e *Emulator) ClearScrollback() {
 	sb := e.Scrollback()

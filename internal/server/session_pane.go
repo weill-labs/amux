@@ -18,18 +18,18 @@ type paneRemovalResult struct {
 }
 
 type localPaneBuildRequest struct {
-	sourcePane      *mux.Pane
-	id              uint32
-	meta            mux.PaneMeta
-	manualBranch    bool
-	cols            int
-	rows            int
-	sessionName     string
-	scrollbackLines int
-	colorProfile    string
-	startDir        string
-	onOutput        func(uint32, []byte, uint64)
-	onExit          func(uint32, string)
+	sourcePane   *mux.Pane
+	id           uint32
+	meta         mux.PaneMeta
+	manualBranch bool
+	cols         int
+	rows         int
+	sessionName  string
+	scrollback   proto.ScrollbackLimit
+	colorProfile string
+	startDir     string
+	onOutput     func(uint32, []byte, uint64)
+	onExit       func(uint32, string)
 }
 
 func (s *Session) ownPane(pane *mux.Pane) *mux.Pane {
@@ -74,7 +74,7 @@ func defaultLocalPaneBuilder(req localPaneBuildRequest) (*mux.Pane, error) {
 		req.cols,
 		req.rows,
 		req.sessionName,
-		req.scrollbackLines,
+		req.scrollback,
 		req.colorProfile,
 		req.onOutput,
 		req.onExit,
@@ -115,15 +115,15 @@ func (s *Session) reserveLocalPaneMeta(meta mux.PaneMeta) (uint32, mux.PaneMeta)
 
 func (s *Session) newLocalPaneBuildRequest(id uint32, meta mux.PaneMeta, cols, rows int, colorProfile string) localPaneBuildRequest {
 	return localPaneBuildRequest{
-		id:              id,
-		meta:            meta,
-		cols:            cols,
-		rows:            rows,
-		sessionName:     s.Name,
-		scrollbackLines: s.scrollbackLines(),
-		colorProfile:    colorProfile,
-		onOutput:        s.paneOutputCallback(),
-		onExit:          s.paneExitCallback(),
+		id:           id,
+		meta:         meta,
+		cols:         cols,
+		rows:         rows,
+		sessionName:  s.Name,
+		scrollback:   s.scrollbackLimit(),
+		colorProfile: colorProfile,
+		onOutput:     s.paneOutputCallback(),
+		onExit:       s.paneExitCallback(),
 	}
 }
 
@@ -141,7 +141,7 @@ func (s *Session) preparePendingLocalPane(srv *Server, meta mux.PaneMeta, cols, 
 		colorProfile = s.paneLaunchColorProfile(nil)
 	}
 
-	pane, err := mux.NewPendingPaneWithScrollback(id, meta, cols, rows, s.scrollbackLines(), s.paneOutputCallback(), s.paneExitCallback())
+	pane, err := mux.NewPendingPaneWithScrollback(id, meta, cols, rows, s.scrollbackLimit(), s.paneOutputCallback(), s.paneExitCallback())
 	if err != nil {
 		return nil, localPaneBuildRequest{}, err
 	}

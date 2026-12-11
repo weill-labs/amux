@@ -13,6 +13,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestClearCloexecReturnsErrnoOnInvalidFD(t *testing.T) {
@@ -189,7 +190,7 @@ func TestServerShutdownPreservesCrashCheckpointForCrashRestore(t *testing.T) {
 		t.Fatalf("PaneStates = %d, want 2", len(cp.PaneStates))
 	}
 
-	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(mux.DefaultScrollbackLines), nil)
+	restored, err := NewServerFromCrashCheckpointWithScrollbackConfigLogger(sess.Name, cp, crashPath, NewScrollbackConfig(proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines)), nil)
 	if err != nil {
 		t.Fatalf("NewServerFromCrashCheckpointWithScrollbackConfigLogger: %v", err)
 	}

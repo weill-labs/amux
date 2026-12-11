@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestSetTrimmedBaseHistoryKeepsStyledTail(t *testing.T) {
 	history := styledHistoryRetentionLines(1, 4)
 	histories := map[uint32][]proto.StyledLine{1: history}
 
-	setTrimmedBaseHistory(histories, 1, 2, 3)
+	setTrimmedBaseHistory(histories, 1, 2, proto.ScrollbackLinesLimit(3))
 
 	got := histories[1]
 	if len(got) != 1 {
@@ -159,5 +160,48 @@ func TestClientRendererDropsAttachHistoryOnED3(t *testing.T) {
 				t.Fatalf("attach history after ED 3 = %q, want empty", proto.StyledLineText(got))
 			}
 		})
+	}
+}
+
+func TestBaseHistoryKeepForLiveScrollbackFollowsTheLimit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		live  int
+		limit proto.ScrollbackLimit
+		want  int
+	}{
+		{name: "line limit leaves room", live: 2, limit: proto.ScrollbackLimit{Lines: 5}, want: 3},
+		{name: "live fills the line limit", live: 7, limit: proto.ScrollbackLimit{Lines: 5}, want: 0},
+		{name: "negative live counts as none", live: -1, limit: proto.ScrollbackLimit{Lines: 5}, want: 5},
+		{name: "bytes only keeps all of it", live: 1_000_000, limit: proto.ScrollbackLimit{}, want: math.MaxInt},
+		{name: "off keeps none", live: 0, limit: proto.ScrollbackLimit{Off: true}, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := baseHistoryKeepForLiveScrollback(tt.live, tt.limit); got != tt.want {
+				t.Fatalf("baseHistoryKeepForLiveScrollback(%d, %+v) = %d, want %d", tt.live, tt.limit, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClientRendererWithScrollbackOffKeepsNoHistory(t *testing.T) {
+	t.Parallel()
+
+	cr := NewClientRendererWithScrollbackLimit(80, 24, proto.ScrollbackLimit{Off: true})
+	t.Cleanup(cr.renderer.Close)
+	cr.HandleLayout(twoPane80x23())
+	cr.HandlePaneOutput(1, liveHistoryRetentionOutput(1, 60))
+
+	cr.EnterCopyMode(1)
+	cm := cr.CopyModeForPane(1)
+	if cm == nil {
+		t.Fatal("copy mode should exist for pane-1")
+	}
+	if got, screenRows := cm.TotalLines(), 23; got > screenRows {
+		t.Fatalf("copy mode holds %d lines, want only the screen's %d with scrollback off", got, screenRows)
 	}
 }

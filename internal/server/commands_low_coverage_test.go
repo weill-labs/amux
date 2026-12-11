@@ -58,7 +58,7 @@ func newStandaloneFakePane(id uint32, name string) *mux.Pane {
 		Name:  name,
 		Host:  mux.DefaultHost,
 		Color: config.AccentColor(id - 1),
-	}, 80, 23, mux.DefaultScrollbackLines, nil, nil, func(data []byte) (int, error) {
+	}, 80, 23, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
 }

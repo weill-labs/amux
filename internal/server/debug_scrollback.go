@@ -8,13 +8,14 @@ import (
 	"text/tabwriter"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 type scrollbackDebugStats struct {
-	SessionName  string
-	DefaultLimit int
-	Panes        []mux.PaneScrollbackStats
-	Totals       scrollbackDebugTotals
+	SessionName string
+	Limit       proto.ScrollbackLimit
+	Panes       []mux.PaneScrollbackStats
+	Totals      scrollbackDebugTotals
 }
 
 type scrollbackDebugTotals struct {
@@ -32,11 +33,8 @@ type scrollbackDebugTotals struct {
 func (s *Session) queryScrollbackDebugStatsContext(ctx context.Context) (scrollbackDebugStats, error) {
 	return enqueueSessionQueryOnState(ctx, s, func(s *Session) (scrollbackDebugStats, error) {
 		stats := scrollbackDebugStats{
-			SessionName:  s.Name,
-			DefaultLimit: s.scrollback.DefaultLines,
-		}
-		if stats.DefaultLimit <= 0 {
-			stats.DefaultLimit = mux.DefaultScrollbackLines
+			SessionName: s.Name,
+			Limit:       s.scrollback.Limit,
 		}
 		panes := append([]*mux.Pane(nil), s.Panes...)
 		slices.SortFunc(panes, func(a, b *mux.Pane) int {
@@ -90,17 +88,17 @@ func (t *scrollbackDebugTotals) add(stats mux.PaneScrollbackStats) {
 func formatDebugScrollback(stats scrollbackDebugStats) string {
 	var buf bytes.Buffer
 	fmt.Fprintf(&buf, "Scrollback memory estimate for session %s\n", stats.SessionName)
-	fmt.Fprintf(&buf, "Default limit: %d lines\n\n", stats.DefaultLimit)
+	fmt.Fprintf(&buf, "Limit: %s\n\n", formatScrollbackLimit(stats.Limit))
 
 	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "PANE\tHOST\tSIZE\tLIMIT\tBASE\tLIVE\tRESIDENT\tEFFECTIVE\tESTIMATED")
 	for _, pane := range stats.Panes {
-		fmt.Fprintf(tw, "%s\t%s\t%dx%d\t%d\t%d\t%d\t%d\t%d\t%s\n",
+		fmt.Fprintf(tw, "%s\t%s\t%dx%d\t%s\t%d\t%d\t%d\t%d\t%s\n",
 			pane.PaneName,
 			pane.Host,
 			pane.Width,
 			pane.Height,
-			pane.LimitLines,
+			formatPaneScrollbackLimit(pane),
 			pane.BaseLines,
 			pane.LiveLines,
 			pane.TotalLines,
@@ -126,6 +124,34 @@ func formatDebugScrollback(stats scrollbackDebugStats) string {
 	)
 	buf.WriteString("Estimate includes base history strings, VT live scrollback cells, and main/alternate screen buffers.\n")
 	return buf.String()
+}
+
+// formatScrollbackLimit describes a session's history limit.
+func formatScrollbackLimit(limit proto.ScrollbackLimit) string {
+	if limit.Off {
+		return "no scrollback"
+	}
+	bytes := "no byte limit"
+	if b := limit.ByteLimit(); b > 0 {
+		bytes = formatDebugBytes(b) + " per pane"
+	}
+	if lines := limit.LineLimit(); lines > 0 {
+		return fmt.Sprintf("%s, %d lines", bytes, lines)
+	}
+	return bytes
+}
+
+// formatPaneScrollbackLimit is the LIMIT column: the byte limit, and the
+// line limit when there is one.
+func formatPaneScrollbackLimit(pane mux.PaneScrollbackStats) string {
+	limit := "-"
+	if pane.LimitBytes > 0 {
+		limit = formatDebugBytes(pane.LimitBytes)
+	}
+	if pane.LimitLines > 0 {
+		limit += fmt.Sprintf("/%d lines", pane.LimitLines)
+	}
+	return limit
 }
 
 func formatDebugBytes(bytes uint64) string {

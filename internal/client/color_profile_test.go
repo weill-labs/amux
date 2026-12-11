@@ -7,6 +7,7 @@ import (
 
 	"github.com/muesli/termenv"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/termprofile"
 )
 
@@ -75,7 +76,7 @@ func TestNewAttachClientRendererDetectsColorProfile(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cr := newAttachClientRenderer(80, 24, mux.DefaultScrollbackLines, io.Discard, tt.env, termenv.WithTTY(true))
+			cr := newAttachClientRenderer(80, 24, proto.ScrollbackLinesLimit(mux.DefaultScrollbackLines), io.Discard, tt.env, termenv.WithTTY(true))
 			if got := cr.ColorProfile(); got != tt.want {
 				t.Fatalf("ColorProfile() = %v, want %v", got, tt.want)
 			}

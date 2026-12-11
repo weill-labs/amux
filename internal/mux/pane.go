@@ -103,8 +103,7 @@ type Pane struct {
 	paneHistoryCache proto.PaneHistoryPayloadCache
 	baseHistory      atomic.Pointer[paneBaseHistory]
 	scrollbackWidths []int
-	scrollbackLines  int
-	scrollbackLimit  int
+	scrollback       proto.ScrollbackLimit
 
 	// input, when non-nil, receives Write() calls instead of the PTY. Set only
 	// on panes made by NewPaneWithoutProcess.
@@ -159,24 +158,24 @@ type PaneTerminalSnapshot struct {
 // NewPaneWithScrollback creates a new pane running the user's shell but does
 // NOT start the read/drain/wait goroutines. Call Start() after releasing any
 // locks that the onOutput/onExit callbacks might need.
-func NewPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollbackLines int, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
-	return NewPaneWithScrollbackColorProfile(id, meta, cols, rows, sessionName, scrollbackLines, "", onOutput, onExit)
+func NewPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollback proto.ScrollbackLimit, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+	return NewPaneWithScrollbackColorProfile(id, meta, cols, rows, sessionName, scrollback, "", onOutput, onExit)
 }
 
-func NewPaneWithScrollbackColorProfile(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollbackLines int, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
-	return newPaneWithShellPath(id, meta, cols, rows, sessionName, scrollbackLines, shellPath("", 0), colorProfile, onOutput, onExit)
+func NewPaneWithScrollbackColorProfile(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollback proto.ScrollbackLimit, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+	return newPaneWithShellPath(id, meta, cols, rows, sessionName, scrollback, shellPath("", 0), colorProfile, onOutput, onExit)
 }
 
 // NewPendingPaneWithScrollback creates a local pane placeholder with emulator
 // state but no PTY or process. Callers can place it in layout immediately
 // while the real PTY is created on a background goroutine.
-func NewPendingPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, scrollbackLines int, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+func NewPendingPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, scrollback proto.ScrollbackLimit, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
 	manualBranch, err := NormalizePaneMeta(&meta)
 	if err != nil {
 		return nil, err
 	}
 
-	emu := newPaneEmulator(cols, rows, scrollbackLines)
+	emu := newPaneEmulator(cols, rows, scrollback)
 	p := &Pane{
 		ID:               id,
 		Meta:             meta,
@@ -186,8 +185,7 @@ func NewPendingPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, scro
 		onExit:           onExit,
 		createdAt:        time.Now(),
 		metaManualBranch: manualBranch,
-		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
-		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
+		scrollback:       scrollback,
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, nil)
@@ -196,7 +194,7 @@ func NewPendingPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, scro
 	return p, nil
 }
 
-func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollbackLines int, shell, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName string, scrollback proto.ScrollbackLimit, shell, colorProfile string, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
 	manualBranch, err := NormalizePaneMeta(&meta)
 	if err != nil {
 		return nil, err
@@ -207,7 +205,7 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 		return nil, err
 	}
 
-	emu := newPaneEmulator(cols, rows, scrollbackLines)
+	emu := newPaneEmulator(cols, rows, scrollback)
 
 	p := &Pane{
 		ID:               id,
@@ -219,8 +217,7 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 		onExit:           onExit,
 		createdAt:        time.Now(),
 		metaManualBranch: manualBranch,
-		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
-		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
+		scrollback:       scrollback,
 	}
 	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
@@ -321,7 +318,7 @@ func (e paneEnv) Getenv(key string) string {
 // existing PTY master FD and finds the running shell process by PID. No new
 // shell is spawned — the existing shell survives the exec. The drain goroutine
 // starts immediately to prevent deadlock during screen replay.
-func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows int, scrollbackLines int, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
+func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows int, scrollback proto.ScrollbackLimit, onOutput func(uint32, []byte, uint64), onExit func(uint32, string)) (*Pane, error) {
 	manualBranch, err := NormalizePaneMeta(&meta)
 	if err != nil {
 		return nil, err
@@ -337,7 +334,7 @@ func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows
 		return nil, fmt.Errorf("finding process %d for pane %d: %w", pid, id, err)
 	}
 
-	emu := newPaneEmulator(cols, rows, scrollbackLines)
+	emu := newPaneEmulator(cols, rows, scrollback)
 
 	p := &Pane{
 		ID:               id,
@@ -350,8 +347,7 @@ func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows
 		onExit:           onExit,
 		createdAt:        time.Now(),
 		metaManualBranch: manualBranch,
-		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
-		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
+		scrollback:       scrollback,
 	}
 	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
@@ -397,7 +393,11 @@ func (p *Pane) recordScrollbackPush(count, width int) {
 	for range count {
 		p.scrollbackWidths = append(p.scrollbackWidths, width)
 	}
-	if overflow := len(p.scrollbackWidths) - p.scrollbackLimit; overflow > 0 {
+	// The emulator has already evicted what its line and byte limits drop.
+	if p.emulator == nil {
+		return
+	}
+	if overflow := len(p.scrollbackWidths) - p.emulator.ScrollbackLen(); overflow > 0 {
 		copy(p.scrollbackWidths, p.scrollbackWidths[overflow:])
 		p.scrollbackWidths = p.scrollbackWidths[:len(p.scrollbackWidths)-overflow]
 	}
@@ -901,14 +901,14 @@ func (p *Pane) logCloseWarning(message string, fields ...any) {
 // input to the input function, and FeedOutput supplies output. Tests use it as
 // a lightweight pane that needs no shell.
 func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
-	scrollbackLines int, onOutput func(uint32, []byte, uint64), onExit func(uint32, string),
+	scrollback proto.ScrollbackLimit, onOutput func(uint32, []byte, uint64), onExit func(uint32, string),
 	input func([]byte) (int, error)) *Pane {
 	manualBranch, err := NormalizePaneMeta(&meta)
 	if err != nil {
 		panic(err)
 	}
 
-	emu := newPaneEmulator(cols, rows, scrollbackLines)
+	emu := newPaneEmulator(cols, rows, scrollback)
 	exitDone := make(chan struct{})
 	close(exitDone) // no process to wait for
 	p := &Pane{
@@ -923,8 +923,7 @@ func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
 		createdAt:        time.Now(),
 		metaManualBranch: manualBranch,
 		drainStarted:     true, // no PTY responses to drain
-		scrollbackLines:  effectiveScrollbackLines(scrollbackLines),
-		scrollbackLimit:  effectiveScrollbackLines(scrollbackLines),
+		scrollback:       scrollback,
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, nil)
@@ -1026,7 +1025,7 @@ func (p *Pane) ReplacementWithColorProfile(meta PaneMeta, manualBranch bool, ses
 	if _, shellCmd := p.runtimeProcessInfo(); shellCmd != "" {
 		shell = shellPath(shellCmd, p.ProcessPid())
 	}
-	pane, err := newPaneWithShellPath(p.ID, launchMeta, cols, rows, sessionName, p.scrollbackLines, shell, colorProfile, onOutput, onExit)
+	pane, err := newPaneWithShellPath(p.ID, launchMeta, cols, rows, sessionName, p.scrollback, shell, colorProfile, onOutput, onExit)
 	if err != nil {
 		return nil, err
 	}

@@ -11,35 +11,35 @@ import (
 )
 
 type rendererSnapshot struct {
-	paneInfo        map[uint32]proto.PaneSnapshot
-	paneOrder       []uint32
-	layout          *mux.LayoutCell
-	visiblePaneIDs  map[uint32]struct{}
-	activePaneID    uint32
-	zoomedPaneID    uint32
-	leadPaneID      uint32
-	sessionName     string
-	capabilities    proto.ClientCapabilities
-	width           int
-	height          int
-	windows         []proto.WindowSnapshot
-	activeWinID     uint32
-	scrollbackLines int
-	colorProfile    termenv.Profile
-	iconSet         render.IconSet
-	statusStyle     string
-	paneCaptures    map[uint32]paneRenderSnapshot
+	paneInfo       map[uint32]proto.PaneSnapshot
+	paneOrder      []uint32
+	layout         *mux.LayoutCell
+	visiblePaneIDs map[uint32]struct{}
+	activePaneID   uint32
+	zoomedPaneID   uint32
+	leadPaneID     uint32
+	sessionName    string
+	capabilities   proto.ClientCapabilities
+	width          int
+	height         int
+	windows        []proto.WindowSnapshot
+	activeWinID    uint32
+	scrollback     proto.ScrollbackLimit
+	colorProfile   termenv.Profile
+	iconSet        render.IconSet
+	statusStyle    string
+	paneCaptures   map[uint32]paneRenderSnapshot
 }
 
-func newRendererSnapshot(width, height, scrollbackLines int) *rendererSnapshot {
+func newRendererSnapshot(width, height int, scrollback proto.ScrollbackLimit) *rendererSnapshot {
 	return &rendererSnapshot{
-		paneInfo:        make(map[uint32]proto.PaneSnapshot),
-		width:           width,
-		height:          height,
-		scrollbackLines: scrollbackLines,
-		colorProfile:    termenv.TrueColor,
-		iconSet:         render.DefaultIconSet(),
-		paneCaptures:    make(map[uint32]paneRenderSnapshot),
+		paneInfo:     make(map[uint32]proto.PaneSnapshot),
+		width:        width,
+		height:       height,
+		scrollback:   scrollback,
+		colorProfile: termenv.TrueColor,
+		iconSet:      render.DefaultIconSet(),
+		paneCaptures: make(map[uint32]paneRenderSnapshot),
 	}
 }
 
@@ -255,7 +255,7 @@ func (st *rendererActorState) ensurePaneEmulator(paneID uint32) mux.TerminalEmul
 	if !ok {
 		return nil
 	}
-	emu := mux.NewVTEmulatorWithDrainAndScrollback(width, height, st.snapshot.scrollbackLines)
+	emu := mux.NewVTEmulatorWithDrainAndScrollbackLimit(width, height, st.snapshot.scrollback)
 	st.emulators[paneID] = emu
 	return emu
 }

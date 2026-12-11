@@ -17,6 +17,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/weill-labs/amux/internal/debugowner"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestWriteAll(t *testing.T) {
@@ -155,14 +156,13 @@ func newProcessTestPane(t *testing.T, id uint32, name string, cmd *exec.Cmd) *Pa
 	}
 
 	p := &Pane{
-		ID:              id,
-		Meta:            PaneMeta{Name: name, Host: DefaultHost},
-		cmd:             cmd,
-		emulator:        NewVTEmulatorWithScrollback(40, 10, DefaultScrollbackLines),
-		exitDone:        make(chan struct{}),
-		createdAt:       time.Now().Add(-time.Minute),
-		scrollbackLines: effectiveScrollbackLines(DefaultScrollbackLines),
-		scrollbackLimit: effectiveScrollbackLines(DefaultScrollbackLines),
+		ID:         id,
+		Meta:       PaneMeta{Name: name, Host: DefaultHost},
+		cmd:        cmd,
+		emulator:   NewVTEmulatorWithScrollback(40, 10, DefaultScrollbackLines),
+		exitDone:   make(chan struct{}),
+		createdAt:  time.Now().Add(-time.Minute),
+		scrollback: proto.ScrollbackLinesLimit(DefaultScrollbackLines),
 	}
 	p.ptmx.Store(ptmx)
 	p.baseHistory.Store(&paneBaseHistory{})
@@ -272,7 +272,7 @@ func TestPaneWithoutProcessFeedOutputSnapshotsAndClose(t *testing.T) {
 		Name:  "pane-7",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
-	}, 20, 1, 4, func(_ uint32, data []byte, seq uint64) {
+	}, 20, 1, proto.ScrollbackLinesLimit(4), func(_ uint32, data []byte, seq uint64) {
 		callbackData = append([]byte(nil), data...)
 		callbackSeq = seq
 	}, nil, func(data []byte) (int, error) {
@@ -358,9 +358,9 @@ func TestPaneActorHelpersFallBackAfterActorChannelClose(t *testing.T) {
 	t.Parallel()
 
 	p := &Pane{
-		ID:              1,
-		emulator:        NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
-		scrollbackLines: DefaultScrollbackLines,
+		ID:         1,
+		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
+		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
@@ -381,9 +381,9 @@ func TestPaneActorHelpersWaitForActorShutdownBeforeFallback(t *testing.T) {
 	t.Parallel()
 
 	p := &Pane{
-		ID:              1,
-		emulator:        NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
-		scrollbackLines: DefaultScrollbackLines,
+		ID:         1,
+		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
+		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
@@ -430,9 +430,9 @@ func TestStopActorDrainsBlockedSendersBeforeClose(t *testing.T) {
 	defer runtime.GOMAXPROCS(oldProcs)
 
 	p := &Pane{
-		ID:              1,
-		emulator:        NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
-		scrollbackLines: DefaultScrollbackLines,
+		ID:         1,
+		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
+		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
@@ -522,9 +522,9 @@ func TestPaneActorDoesNotDeadlockAfterDrainResponsesExit(t *testing.T) {
 
 	emu := NewVTEmulatorWithScrollback(20, 5, DefaultScrollbackLines)
 	p := &Pane{
-		ID:              1,
-		emulator:        emu,
-		scrollbackLines: DefaultScrollbackLines,
+		ID:         1,
+		emulator:   emu,
+		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
 	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
@@ -617,7 +617,7 @@ func TestRestorePaneWithScrollbackUsesExistingPTYAndProcess(t *testing.T) {
 		Name:  "pane-9",
 		Host:  DefaultHost,
 		Color: "f2cdcd",
-	}, int(ptmx.Fd()), cmd.Process.Pid, 10, 4, DefaultScrollbackLines, nil, nil)
+	}, int(ptmx.Fd()), cmd.Process.Pid, 10, 4, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 	if err != nil {
 		t.Fatalf("RestorePaneWithScrollback: %v", err)
 	}
@@ -671,7 +671,7 @@ func TestCloseReapsShellProcess(t *testing.T) {
 		Name:  "pane-99",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
-	}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+	}, 40, 10, "test", proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 	if err != nil {
 		t.Fatalf("NewPaneWithScrollback: %v", err)
 	}
@@ -707,7 +707,7 @@ func TestProcessPidSurvivesDetachRuntimeState(t *testing.T) {
 		Name:  "pane-99",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
-	}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+	}, 40, 10, "test", proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 	if err != nil {
 		t.Fatalf("NewPaneWithScrollback: %v", err)
 	}
@@ -970,7 +970,7 @@ func TestCloseAcceptsForbiddenOwnerInNonDebugBuilds(t *testing.T) {
 		Name:  "pane-8",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
-	}, 20, 1, 4, nil, nil, func(data []byte) (int, error) {
+	}, 20, 1, proto.ScrollbackLinesLimit(4), nil, nil, func(data []byte) (int, error) {
 		return len(data), nil
 	})
 
@@ -1378,7 +1378,7 @@ func TestPTYReadersDuringCloseDoNotRace(t *testing.T) {
 				Name:  "pane-99",
 				Host:  DefaultHost,
 				Color: "f5e0dc",
-			}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+			}, 40, 10, "test", proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 			if err != nil {
 				t.Fatalf("NewPaneWithScrollback: %v", err)
 			}
@@ -1417,7 +1417,7 @@ func TestPTYAccessAfterCloseReportsNoPTY(t *testing.T) {
 		Name:  "pane-99",
 		Host:  DefaultHost,
 		Color: "f5e0dc",
-	}, 40, 10, "test", DefaultScrollbackLines, nil, nil)
+	}, 40, 10, "test", proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 	if err != nil {
 		t.Fatalf("NewPaneWithScrollback: %v", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/muesli/termenv"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/termprofile"
 )
 
@@ -32,8 +33,8 @@ func attachColorProfile(output io.Writer, environ termenv.Environ, outputOpts ..
 	return termprofile.Format(detectTerminalColorProfile(output, environ, outputOpts...))
 }
 
-func newAttachClientRenderer(cols, rows, scrollbackLines int, output io.Writer, environ termenv.Environ, outputOpts ...termenv.OutputOption) *ClientRenderer {
-	cr := NewClientRendererWithScrollback(cols, rows, scrollbackLines)
+func newAttachClientRenderer(cols, rows int, scrollback proto.ScrollbackLimit, output io.Writer, environ termenv.Environ, outputOpts ...termenv.OutputOption) *ClientRenderer {
+	cr := NewClientRendererWithScrollbackLimit(cols, rows, scrollback)
 	cr.SetColorProfile(detectTerminalColorProfile(output, environ, outputOpts...))
 	return cr
 }

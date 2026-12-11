@@ -7,6 +7,7 @@ import (
 	caputil "github.com/weill-labs/amux/internal/capture"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestCaptureRewrapJoinsOnlySoftWrappedRows(t *testing.T) {
@@ -44,7 +45,7 @@ func TestCaptureRewrapJoinsOnlySoftWrappedRows(t *testing.T) {
 				Name:  "pane-1",
 				Host:  mux.DefaultHost,
 				Color: config.AccentColor(0),
-			}, 5, 1, 100, nil, nil, func(data []byte) (int, error) { return len(data), nil })
+			}, 5, 1, proto.ScrollbackLinesLimit(100), nil, nil, func(data []byte) (int, error) { return len(data), nil })
 			pane.FeedOutput([]byte(tt.output))
 
 			got := sess.buildServerCapturePane(capturePaneTarget{pane: pane}, caputil.Request{RewrapSpecified: true, RewrapWidth: 20}, true)

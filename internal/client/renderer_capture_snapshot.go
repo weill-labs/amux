@@ -273,8 +273,8 @@ func paneRenderSnapshotLines(lines []paneBufferLine) []string {
 	return out
 }
 
-func paneRenderSnapshotBuffer(pane paneRenderSnapshot, baseHistory []proto.StyledLine, scrollbackLines int) (scrollback, screen []paneBufferLine) {
-	baseStart, liveStart := trimPaneBufferStarts(len(baseHistory), len(pane.scrollback), scrollbackLines)
+func paneRenderSnapshotBuffer(pane paneRenderSnapshot, baseHistory []proto.StyledLine, limit proto.ScrollbackLimit) (scrollback, screen []paneBufferLine) {
+	baseStart, liveStart := trimPaneBufferStarts(len(baseHistory), len(pane.scrollback), limit)
 	scrollback = make([]paneBufferLine, 0, len(baseHistory)-baseStart+len(pane.scrollback)-liveStart)
 	for _, line := range baseHistory[baseStart:] {
 		scrollback = append(scrollback, paneBufferLine{
