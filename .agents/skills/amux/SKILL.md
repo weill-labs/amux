@@ -5,7 +5,8 @@ description: >
   the user mentions amux panes, capturing pane output, delegating tasks to agents in
   panes, monitoring agent progress, typing keys into panes, or managing terminal
   layouts. Also trigger when AMUX_SESSION is set in the environment and the user
-  wants to interact with other panes or agents. Covers: JSON capture for structured
+  wants to interact with other panes or agents, or when the agent needs to know
+  which pane or agent session it runs in. Covers: JSON capture for structured
   pane inspection, send-keys for delegating to agents (codex, claude, grok),
   wait primitives for monitoring, orchestration scripts, and event streaming.
 ---
@@ -13,6 +14,13 @@ description: >
 # amux — Agent Orchestration Skill
 
 amux is a terminal multiplexer designed for AI agents. It runs a background server that owns PTYs, while clients connect over a Unix socket. This skill covers using amux as an orchestration layer — capturing pane content, delegating tasks, and monitoring agent progress.
+
+## You Are Running Inside amux
+
+If `AMUX_SESSION` is set, you are an agent in amux session `$AMUX_SESSION`, pane `$AMUX_PANE` (the numeric pane ID; `amux list` shows its name).
+
+- `amux list` shows every pane: name, branch, cwd, and the agent in it (`agent=claude:<id>` in META). `amux list --json` adds `agent_session_id`, `agent_session_name` and `agent_state` per pane, so you can tell which Claude Code session runs where.
+- `amux send-keys <pane> --submit "message"` reaches the agent in another pane. It pastes the text into that pane's input box and presses Enter, so it mixes with any draft a person has typed there. Read the pane first (`amux capture <pane>`) and avoid sending while someone is typing.
 
 ## Critical Rules
 
