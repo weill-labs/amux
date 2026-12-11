@@ -1,7 +1,8 @@
 package vt
 
 import (
-	"slices"
+	"sort"
+	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -9,19 +10,87 @@ import (
 // DefaultScrollbackSize is the default maximum number of lines in the scrollback buffer.
 const DefaultScrollbackSize = 10000
 
-// Scrollback represents a scrollback buffer that stores lines scrolled off the screen.
+// Scrollback stores the lines scrolled off the top of the screen.
 //
-// It is a ring buffer: once full, each new line replaces the oldest one in
-// place, so adding a line costs the same however many lines are kept.
+// Like Ghostty's PageList, it keeps history compact: each cell is packed
+// into a uint64 (its grapheme, width, and indexes into shared style and
+// hyperlink tables), cells live in fixed-size pages, and nothing in a page
+// holds a pointer, so the garbage collector never scans history.
+//
+// Rows are grouped into logical lines: a soft-wrapped row (one whose text
+// continues on the next row) is stored together with the rows it continues
+// onto. A line is cut back into rows at the width it was wrapped at, which
+// gives back exactly the rows that were pushed.
+//
+// Index 0 is the oldest row.
 type Scrollback struct {
-	// lines holds the lines, oldest at head once the buffer is full. Until
-	// then head is 0 and new lines are appended.
-	lines []uv.Line
-	// wraps runs parallel to lines: wraps[i] reports that lines[i] was
-	// soft-wrapped, that is, its text continues on the next line.
-	wraps    []bool
-	head     int
+	pages []*histPage
+	// pageAbs[i] is the absolute row number of pages[i]'s first row. Row
+	// numbers only grow: evicting old rows advances firstRow, and endRow is
+	// one past the newest row.
+	pageAbs  []int
+	firstRow int
+	endRow   int
 	maxLines int
+	// spare is the last page dropped, kept to hold new rows instead of
+	// allocating a page (Ghostty reuses the pruned page the same way).
+	spare *histPage
+
+	tables histTables
+}
+
+// histLine is one logical line (or, when a line crosses a page boundary,
+// one piece of it) inside a page.
+type histLine struct {
+	start uint32 // index of the first cell in page.cells
+	n     uint32 // number of cells
+	cols  uint32 // display columns the cells take
+	rows  uint32 // rows the line takes at width
+	width uint16 // the width the line wraps at
+	wide  bool   // holds a cell more than one column wide
+	open  bool   // the last row soft-wraps onto the next row
+}
+
+type histPage struct {
+	cells []uint64
+	lines []histLine
+	// rowStart[i] is the number of rows before lines[i] in this page;
+	// rowStart[len(lines)] is the page's row count.
+	rowStart []int
+}
+
+// histPageCells is the cell capacity of a page: 64 KiB of packed cells.
+const histPageCells = 8192
+
+// Packed cell layout.
+const (
+	cellContentMask = 1<<21 - 1 // ASCII byte, or index into tables.strs
+	cellTableFlag   = 1 << 21   // content is a tables.strs index
+	cellWidthShift  = 22        // 3 bits of display width
+	cellWidthMask   = 7
+	cellStyleShift  = 25 // 20 bits of tables.styles index
+	cellStyleMask   = 1<<20 - 1
+	cellLinkShift   = 45 // 16 bits of tables.links index
+	cellLinkMask    = 1<<16 - 1
+	cellSpacerFlag  = 1 << 61 // blank padding left by a wide cell that wrapped
+)
+
+// histSpacerCell is a one-column blank that pads a soft-wrapped row.
+const histSpacerCell = cellSpacerFlag | 1<<cellWidthShift
+
+// histTables holds the styles, hyperlinks, and multi-byte graphemes that
+// packed cells refer to by index. Index 0 is the zero value.
+type histTables struct {
+	strs     []string
+	strIdx   map[string]uint32
+	styles   []uv.Style
+	styleIdx map[uv.Style]uint32
+	links    []uv.Link
+	linkIdx  map[uv.Link]uint32
+
+	lastStyle   uv.Style
+	lastStyleID uint32
+	bytes       int
 }
 
 // NewScrollback creates a new scrollback buffer with the given maximum number of lines.
@@ -29,11 +98,132 @@ func NewScrollback(maxLines int) *Scrollback {
 	if maxLines <= 0 {
 		maxLines = DefaultScrollbackSize
 	}
-	return &Scrollback{
-		lines:    make([]uv.Line, 0, min(maxLines, 1000)), // Pre-allocate reasonable capacity
-		wraps:    make([]bool, 0, min(maxLines, 1000)),
-		maxLines: maxLines,
+	return &Scrollback{maxLines: maxLines}
+}
+
+func (t *histTables) reset() {
+	*t = histTables{}
+}
+
+func (t *histTables) strID(s string) uint32 {
+	if id, ok := t.strIdx[s]; ok {
+		return id
 	}
+	if t.strIdx == nil {
+		t.strIdx = make(map[string]uint32)
+		t.strs = append(t.strs, "")
+	}
+	id := uint32(len(t.strs))
+	if id > cellContentMask {
+		return 0
+	}
+	t.strs = append(t.strs, s)
+	t.strIdx[s] = id
+	t.bytes += len(s) + int(unsafe.Sizeof(""))*2
+	return id
+}
+
+func (t *histTables) styleID(st *uv.Style) uint32 {
+	if styleWordsEqual(st, &uv.Style{}) {
+		return 0
+	}
+	if t.lastStyleID != 0 && (styleWordsEqual(st, &t.lastStyle) || *st == t.lastStyle) {
+		return t.lastStyleID
+	}
+	id, ok := t.styleIdx[*st]
+	if !ok {
+		if t.styleIdx == nil {
+			t.styleIdx = make(map[uv.Style]uint32)
+			t.styles = append(t.styles, uv.Style{})
+		}
+		id = uint32(len(t.styles))
+		if id > cellStyleMask {
+			return 0
+		}
+		t.styles = append(t.styles, *st)
+		t.styleIdx[*st] = id
+		t.bytes += int(unsafe.Sizeof(uv.Style{})) * 2
+	}
+	t.lastStyle, t.lastStyleID = *st, id
+	return id
+}
+
+// styleWordsEqual reports whether two styles are identical word for word.
+// Cells printed with the same pen share the very same color interface
+// values, so this settles most comparisons without calling the colors'
+// equality functions; a false result only means "compare properly".
+func styleWordsEqual(a, b *uv.Style) bool {
+	x := (*[6]uintptr)(unsafe.Pointer(&a.Fg))
+	y := (*[6]uintptr)(unsafe.Pointer(&b.Fg))
+	return x[0] == y[0] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3] && x[4] == y[4] && x[5] == y[5] &&
+		a.Underline == b.Underline && a.Attrs == b.Attrs
+}
+
+func (t *histTables) linkID(l *uv.Link) uint32 {
+	if l.URL == "" && l.Params == "" {
+		return 0
+	}
+	if id, ok := t.linkIdx[*l]; ok {
+		return id
+	}
+	if t.linkIdx == nil {
+		t.linkIdx = make(map[uv.Link]uint32)
+		t.links = append(t.links, uv.Link{})
+	}
+	id := uint32(len(t.links))
+	if id > cellLinkMask {
+		return 0
+	}
+	t.links = append(t.links, *l)
+	t.linkIdx[*l] = id
+	t.bytes += (len(l.URL)+len(l.Params))*2 + int(unsafe.Sizeof(uv.Link{}))*2
+	return id
+}
+
+func (t *histTables) pack(c *uv.Cell) uint64 {
+	var v uint64
+	switch {
+	case c.Content == "":
+	case len(c.Content) == 1 && c.Content[0] < 0x80:
+		v = uint64(c.Content[0])
+	default:
+		v = uint64(t.strID(c.Content)) | cellTableFlag
+	}
+	w := c.Width
+	if w < 0 {
+		w = 0
+	}
+	v |= uint64(min(w, cellWidthMask)) << cellWidthShift
+	v |= uint64(t.styleID(&c.Style)) << cellStyleShift
+	v |= uint64(t.linkID(&c.Link)) << cellLinkShift
+	return v
+}
+
+func (t *histTables) unpack(v uint64) uv.Cell {
+	if v&cellSpacerFlag != 0 {
+		return uv.EmptyCell
+	}
+	var c uv.Cell
+	content := v & cellContentMask
+	if v&cellTableFlag != 0 {
+		if content < uint64(len(t.strs)) {
+			c.Content = t.strs[content]
+		}
+	} else if content != 0 {
+		c.Content = asciiStrings[content]
+	}
+	c.Width = int(v >> cellWidthShift & cellWidthMask)
+	if id := v >> cellStyleShift & cellStyleMask; id != 0 && id < uint64(len(t.styles)) {
+		c.Style = t.styles[id]
+	}
+	if id := v >> cellLinkShift & cellLinkMask; id != 0 && id < uint64(len(t.links)) {
+		c.Link = t.links[id]
+	}
+	return c
+}
+
+func cellCols(v uint64) int {
+	return max(int(v>>cellWidthShift&cellWidthMask), 1)
 }
 
 // Push adds a line to the scrollback buffer.
@@ -50,43 +240,403 @@ func (s *Scrollback) PushWrapped(line uv.Line, wrapped bool) {
 	s.pushRow(line, len(line), wrapped)
 }
 
-// pushRow pushes a line that is known to be blank from column used on,
-// which saves looking at the blank cells to trim them. wrapped reports a
-// soft wrap into the next line.
+// pushRow pushes a row of the screen. Cells from column used on are known
+// to be blank, which saves looking at them. wrapped reports a soft wrap
+// into the next row.
+//
+// Trailing blank cells, styled or not, are trimmed from a row that ends its
+// line (LAB-1803), but not from a soft-wrapped row: its blanks are part of
+// the text that continues on the next row.
 func (s *Scrollback) pushRow(line uv.Line, used int, wrapped bool) {
 	if s == nil || s.maxLines <= 0 {
 		return
 	}
-
-	// Trim trailing blank cells, styled or not. This helps with wrapping
-	// and window resizing.
-	n := min(used, len(line))
-	for n > 0 && isTrailingScrollbackBlank(&line[n-1]) {
-		n--
+	width := len(line)
+	n := len(line)
+	if !wrapped {
+		n = min(used, n)
+		for n > 0 && isTrailingScrollbackBlank(&line[n-1]) {
+			n--
+		}
 	}
+	s.appendRow(line[:n], width, wrapped)
+	if over := s.Len() - s.maxLines; over > 0 {
+		s.evictRows(over)
+	}
+}
 
-	if len(s.lines) < s.maxLines {
-		s.lines = append(s.lines, slices.Clone(line[:n]))
-		s.wraps = append(s.wraps, wrapped)
+// appendRow stores one row, extending the newest line when the row before
+// it soft-wrapped onto this one at the same width.
+func (s *Scrollback) appendRow(cells uv.Line, width int, wrapped bool) {
+	count := len(cells)
+	if wrapped {
+		count = max(count, width)
+	}
+	page := s.tailPage(count)
+	pg := page
+	var ln *histLine
+	if k := len(pg.lines); k > 0 {
+		last := &pg.lines[k-1]
+		if last.open && int(last.width) == width && int(last.start+last.n) == len(pg.cells) {
+			ln = last
+		}
+	}
+	if ln == nil {
+		pg.lines = append(pg.lines, histLine{start: uint32(len(pg.cells)), width: uint16(min(width, 1<<16-1))})
+		pg.rowStart = append(pg.rowStart, pg.rowStart[len(pg.rowStart)-1])
+		ln = &pg.lines[len(pg.lines)-1]
+	}
+	rowCols := 0
+	for i := range cells {
+		c := &cells[i]
+		if c.Width == 0 && c.Content == "" {
+			continue // the placeholder after a wide cell
+		}
+		v := s.tables.pack(c)
+		pg.cells = append(pg.cells, v)
+		ln.n++
+		w := cellCols(v)
+		rowCols += w
+		if w > 1 {
+			ln.wide = true
+		}
+	}
+	// A soft-wrapped row must fill the width, so that cutting the line at
+	// the width gives back the same rows.
+	for wrapped && rowCols < width {
+		pg.cells = append(pg.cells, histSpacerCell)
+		ln.n++
+		rowCols++
+	}
+	ln.cols += uint32(rowCols)
+	// A row that ends its line may be shorter than the width; the row count
+	// grows by one whatever its length.
+	ln.rows++
+	ln.open = wrapped
+	pg.rowStart[len(pg.rowStart)-1]++
+	s.endRow++
+}
+
+// tailPage returns the page new cells go in, starting a new one when the
+// newest page cannot hold n more cells.
+func (s *Scrollback) tailPage(n int) *histPage {
+	if k := len(s.pages); k > 0 {
+		pg := s.pages[k-1]
+		if len(pg.cells)+n <= cap(pg.cells) {
+			return pg
+		}
+	}
+	pg := s.spare
+	if pg != nil && cap(pg.cells) >= n {
+		s.spare = nil
+	} else {
+		pg = &histPage{
+			cells:    make([]uint64, 0, max(histPageCells, n)),
+			rowStart: []int{0},
+		}
+	}
+	if len(s.pages) == 0 {
+		s.firstRow = s.endRow
+	}
+	s.pages = append(s.pages, pg)
+	s.pageAbs = append(s.pageAbs, s.endRow)
+	return pg
+}
+
+// evictRows drops the n oldest rows, and the pages left with no rows.
+func (s *Scrollback) evictRows(n int) {
+	s.firstRow = min(s.firstRow+n, s.endRow)
+	for len(s.pages) > 0 {
+		pg := s.pages[0]
+		if s.pageAbs[0]+pg.rowStart[len(pg.lines)] > s.firstRow {
+			break
+		}
+		s.dropFirstPage()
+	}
+}
+
+func (s *Scrollback) dropFirstPage() {
+	if pg := s.pages[0]; cap(pg.cells) == histPageCells {
+		pg.cells = pg.cells[:0]
+		pg.lines = pg.lines[:0]
+		pg.rowStart = pg.rowStart[:1]
+		s.spare = pg
+	}
+	s.pages[0] = nil
+	s.pages = s.pages[1:]
+	s.pageAbs = s.pageAbs[1:]
+	if len(s.pages) == 0 {
+		s.reset()
+	}
+}
+
+func (s *Scrollback) reset() {
+	s.spare = nil
+	s.pages = nil
+	s.pageAbs = nil
+	s.firstRow, s.endRow = 0, 0
+	s.tables.reset()
+}
+
+// locate finds the line holding row index (0 is the oldest), and the row
+// within that line.
+func (s *Scrollback) locate(index int) (*histPage, *histLine, int, bool) {
+	if s == nil || index < 0 || index >= s.Len() {
+		return nil, nil, 0, false
+	}
+	abs := s.firstRow + index
+	p := sort.Search(len(s.pageAbs), func(i int) bool { return s.pageAbs[i] > abs }) - 1
+	if p < 0 {
+		return nil, nil, 0, false
+	}
+	pg := s.pages[p]
+	local := abs - s.pageAbs[p]
+	li := sort.Search(len(pg.lines), func(i int) bool { return pg.rowStart[i+1] > local })
+	if li >= len(pg.lines) {
+		return nil, nil, 0, false
+	}
+	return pg, &pg.lines[li], local - pg.rowStart[li], true
+}
+
+// rowCells returns the range of cells in page.cells that make up row r of
+// the line, and whether the row is padded by a wide cell that did not fit.
+func (ln *histLine) rowCells(pg *histPage, r int) (from, to int) {
+	width := max(int(ln.width), 1)
+	start, end := int(ln.start), int(ln.start+ln.n)
+	if !ln.wide {
+		from = min(start+r*width, end)
+		return from, min(from+width, end)
+	}
+	col, row := 0, 0
+	from = start
+	for i := start; i < end; i++ {
+		w := cellCols(pg.cells[i])
+		if col > 0 && col+w > width {
+			if row == r {
+				return from, i
+			}
+			row++
+			col = 0
+			from = i
+		}
+		col += w
+	}
+	if row == r {
+		return from, end
+	}
+	return end, end
+}
+
+// Line returns the line at the given index.
+// Index 0 is the oldest line, Len()-1 is the most recent.
+// Returns nil if index is out of bounds.
+//
+// The returned line is a copy the caller owns.
+func (s *Scrollback) Line(index int) uv.Line {
+	pg, ln, r, ok := s.locate(index)
+	if !ok {
+		return nil
+	}
+	from, to := ln.rowCells(pg, r)
+	cols := 0
+	for _, v := range pg.cells[from:to] {
+		cols += cellCols(v)
+	}
+	line := make(uv.Line, 0, cols)
+	for _, v := range pg.cells[from:to] {
+		c := s.tables.unpack(v)
+		line = append(line, c)
+		for range c.Width - 1 {
+			line = append(line, uv.Cell{})
+		}
+	}
+	return line
+}
+
+// Wrapped reports whether the line at index (0 is the oldest) was
+// soft-wrapped: its text continues on the next line, or on the screen's top
+// row for the newest line.
+func (s *Scrollback) Wrapped(index int) bool {
+	_, ln, r, ok := s.locate(index)
+	if !ok {
+		return false
+	}
+	return r+1 < int(ln.rows) || ln.open
+}
+
+// Lines returns all lines in the scrollback buffer.
+// Index 0 is the oldest line.
+func (s *Scrollback) Lines() []uv.Line {
+	if s == nil || s.Len() == 0 {
+		return nil
+	}
+	lines := make([]uv.Line, s.Len())
+	for i := range lines {
+		lines[i] = s.Line(i)
+	}
+	return lines
+}
+
+// PushN adds n lines from the buffer starting at line y to the scrollback.
+func (s *Scrollback) PushN(buf *uv.RenderBuffer, y, n int) {
+	if s == nil || buf == nil || n <= 0 {
 		return
 	}
 
-	// Replace the oldest line, reusing its memory when it is large enough.
-	old := s.lines[s.head]
-	if cap(old) >= n {
-		old = old[:n]
-		copy(old, line[:n])
-		// Drop what the rest of the old line referenced.
-		clear(old[n:cap(old)])
-	} else {
-		old = slices.Clone(line[:n])
+	for i := range min(n, buf.Height()-y) {
+		if line := buf.Line(y + i); line != nil {
+			s.pushRow(line, len(line), false)
+		}
 	}
-	s.lines[s.head] = old
-	s.wraps[s.head] = wrapped
-	s.head++
-	if s.head == len(s.lines) {
-		s.head = 0
+}
+
+// PopNewest removes the newest n lines (fewer if the buffer holds fewer)
+// and returns them oldest first with their soft-wrap flags. The caller owns
+// the returned lines.
+func (s *Scrollback) PopNewest(n int) ([]uv.Line, []bool) {
+	if s == nil || n <= 0 || s.Len() == 0 {
+		return nil, nil
 	}
+	n = min(n, s.Len())
+	lines := make([]uv.Line, n)
+	wraps := make([]bool, n)
+	for i := n - 1; i >= 0; i-- {
+		last := s.Len() - 1
+		lines[i] = s.Line(last)
+		wraps[i] = s.Wrapped(last)
+		s.dropNewestRow()
+	}
+	return lines, wraps
+}
+
+// dropNewestRow removes the newest row. The line it ended now soft-wraps
+// onto the row that was removed.
+func (s *Scrollback) dropNewestRow() {
+	pg := s.pages[len(s.pages)-1]
+	k := len(pg.lines) - 1
+	ln := &pg.lines[k]
+	from, _ := ln.rowCells(pg, int(ln.rows)-1)
+	cut := from - int(ln.start)
+	cols := uint32(0)
+	for _, v := range pg.cells[ln.start : int(ln.start)+cut] {
+		cols += uint32(cellCols(v))
+	}
+	pg.cells = pg.cells[:from]
+	ln.n = uint32(cut)
+	ln.cols = cols
+	ln.rows--
+	ln.open = true
+	pg.rowStart[k+1]--
+	if ln.rows == 0 {
+		pg.lines = pg.lines[:k]
+		pg.rowStart = pg.rowStart[:k+1]
+	}
+	s.endRow--
+	if len(pg.lines) == 0 || s.endRow <= s.pageAbs[len(s.pages)-1] {
+		s.pages[len(s.pages)-1] = nil
+		s.pages = s.pages[:len(s.pages)-1]
+		s.pageAbs = s.pageAbs[:len(s.pageAbs)-1]
+		if len(s.pages) == 0 {
+			s.reset()
+		}
+	}
+	if s.endRow < s.firstRow {
+		s.firstRow = s.endRow
+	}
+}
+
+// Len returns the number of lines in the scrollback buffer.
+func (s *Scrollback) Len() int {
+	if s == nil {
+		return 0
+	}
+	return s.endRow - s.firstRow
+}
+
+// MaxLines returns the maximum number of lines the scrollback buffer can hold.
+func (s *Scrollback) MaxLines() int {
+	if s == nil {
+		return 0
+	}
+	return s.maxLines
+}
+
+// SetMaxLines sets the maximum number of lines in the scrollback buffer.
+// If the current number of lines exceeds the new maximum, oldest lines are removed.
+func (s *Scrollback) SetMaxLines(maxLines int) {
+	if s == nil || maxLines <= 0 {
+		return
+	}
+	s.maxLines = maxLines
+	if over := s.Len() - maxLines; over > 0 {
+		s.evictRows(over)
+	}
+}
+
+// Clear removes all lines from the scrollback buffer.
+func (s *Scrollback) Clear() {
+	if s == nil {
+		return
+	}
+	s.reset()
+}
+
+// CellAt returns the cell at the given position in the scrollback buffer.
+// x is the column, y is the line index (0 = oldest).
+// Returns nil if position is out of bounds.
+func (s *Scrollback) CellAt(x, y int) *uv.Cell {
+	c, ok := s.Cell(x, y)
+	if !ok {
+		return nil
+	}
+	return &c
+}
+
+// Cell returns the cell at column x of line y (0 = oldest) without copying
+// the line. The column after a wide cell holds a zero placeholder cell, as
+// on the screen. ok is false past the end of the line.
+func (s *Scrollback) Cell(x, y int) (uv.Cell, bool) {
+	pg, ln, r, ok := s.locate(y)
+	if !ok || x < 0 {
+		return uv.Cell{}, false
+	}
+	from, to := ln.rowCells(pg, r)
+	if !ln.wide {
+		if from+x >= to {
+			return uv.Cell{}, false
+		}
+		return s.tables.unpack(pg.cells[from+x]), true
+	}
+	col := 0
+	for _, v := range pg.cells[from:to] {
+		w := cellCols(v)
+		if x < col+w {
+			if x == col {
+				return s.tables.unpack(v), true
+			}
+			return uv.Cell{}, true
+		}
+		col += w
+	}
+	return uv.Cell{}, false
+}
+
+// Bytes returns the memory the scrollback buffer holds: its pages of packed
+// cells and line records, and the shared style, hyperlink, and grapheme
+// tables.
+func (s *Scrollback) Bytes() uint64 {
+	if s == nil {
+		return 0
+	}
+	total := s.tables.bytes
+	for _, pg := range s.pages {
+		total += cap(pg.cells)*8 +
+			cap(pg.lines)*int(unsafe.Sizeof(histLine{})) +
+			cap(pg.rowStart)*int(unsafe.Sizeof(0)) +
+			int(unsafe.Sizeof(histPage{}))
+	}
+	total += cap(s.pages)*int(unsafe.Sizeof((*histPage)(nil))) + cap(s.pageAbs)*int(unsafe.Sizeof(0))
+	return uint64(total)
 }
 
 // isBlank reports whether c is a zero cell or equal to [uv.EmptyCell]. It is
@@ -110,157 +660,6 @@ func isBlank(c *uv.Cell) bool {
 		len(c.Link.URL) == 0 && len(c.Link.Params) == 0
 }
 
-// PushN adds n lines from the buffer starting at line y to the scrollback.
-func (s *Scrollback) PushN(buf *uv.RenderBuffer, y, n int) {
-	if s == nil || buf == nil || n <= 0 {
-		return
-	}
-
-	for i := range min(n, buf.Height()-y) {
-		if line := buf.Line(y + i); line != nil {
-			s.pushRow(line, len(line), false)
-		}
-	}
-}
-
-// PopNewest removes the newest n lines (fewer if the buffer holds fewer)
-// and returns them oldest first with their soft-wrap flags. The caller owns
-// the returned lines.
-func (s *Scrollback) PopNewest(n int) ([]uv.Line, []bool) {
-	if s == nil || n <= 0 || len(s.lines) == 0 {
-		return nil, nil
-	}
-	n = min(n, len(s.lines))
-	s.unrotate()
-	start := len(s.lines) - n
-	popped := append([]uv.Line(nil), s.lines[start:]...)
-	wraps := append([]bool(nil), s.wraps[start:]...)
-	clear(s.lines[start:])
-	s.lines = s.lines[:start]
-	s.wraps = s.wraps[:start]
-	return popped, wraps
-}
-
-// unrotate puts the ring in order, oldest line first, so head is 0.
-func (s *Scrollback) unrotate() {
-	if s.head == 0 {
-		return
-	}
-	lines := make([]uv.Line, 0, cap(s.lines))
-	lines = append(append(lines, s.lines[s.head:]...), s.lines[:s.head]...)
-	wraps := make([]bool, 0, cap(s.wraps))
-	wraps = append(append(wraps, s.wraps[s.head:]...), s.wraps[:s.head]...)
-	s.lines, s.wraps, s.head = lines, wraps, 0
-}
-
-// Wrapped reports whether the line at index (0 is the oldest) was
-// soft-wrapped: its text continues on the next line, or on the screen's top
-// row for the newest line.
-func (s *Scrollback) Wrapped(index int) bool {
-	if s == nil || index < 0 || index >= len(s.lines) {
-		return false
-	}
-	index += s.head
-	if index >= len(s.lines) {
-		index -= len(s.lines)
-	}
-	return s.wraps[index]
-}
-
-// Len returns the number of lines in the scrollback buffer.
-func (s *Scrollback) Len() int {
-	if s == nil {
-		return 0
-	}
-	return len(s.lines)
-}
-
-// MaxLines returns the maximum number of lines the scrollback buffer can hold.
-func (s *Scrollback) MaxLines() int {
-	if s == nil {
-		return 0
-	}
-	return s.maxLines
-}
-
-// SetMaxLines sets the maximum number of lines in the scrollback buffer.
-// If the current number of lines exceeds the new maximum, oldest lines are removed.
-func (s *Scrollback) SetMaxLines(maxLines int) {
-	if s == nil || maxLines <= 0 {
-		return
-	}
-
-	s.unrotate()
-	lines, wraps := s.lines, s.wraps
-	if len(lines) > maxLines {
-		// Remove oldest lines
-		lines = lines[len(lines)-maxLines:]
-		wraps = wraps[len(wraps)-maxLines:]
-	}
-	// Copy the lines in order into a new buffer, which also lets go of the
-	// lines that were removed.
-	capacity := max(len(lines), min(maxLines, 1000))
-	s.lines = append(make([]uv.Line, 0, capacity), lines...)
-	s.wraps = append(make([]bool, 0, capacity), wraps...)
-	s.maxLines = maxLines
-}
-
-// Line returns the line at the given index.
-// Index 0 is the oldest line, Len()-1 is the most recent.
-// Returns nil if index is out of bounds.
-//
-// The line belongs to the scrollback buffer and may be overwritten once
-// another line is added.
-func (s *Scrollback) Line(index int) uv.Line {
-	if s == nil || index < 0 || index >= len(s.lines) {
-		return nil
-	}
-	index += s.head
-	if index >= len(s.lines) {
-		index -= len(s.lines)
-	}
-	return s.lines[index]
-}
-
-// Lines returns all lines in the scrollback buffer.
-// Index 0 is the oldest line.
-//
-// The lines belong to the scrollback buffer and may be overwritten once
-// another line is added.
-func (s *Scrollback) Lines() []uv.Line {
-	if s == nil {
-		return nil
-	}
-	if s.head == 0 {
-		return s.lines
-	}
-	lines := make([]uv.Line, 0, len(s.lines))
-	lines = append(lines, s.lines[s.head:]...)
-	return append(lines, s.lines[:s.head]...)
-}
-
-// Clear removes all lines from the scrollback buffer.
-func (s *Scrollback) Clear() {
-	if s == nil {
-		return
-	}
-	clear(s.lines)
-	s.lines = s.lines[:0]
-	s.wraps = s.wraps[:0]
-	s.head = 0
-}
-
-// CellAt returns the cell at the given position in the scrollback buffer.
-// x is the column, y is the line index (0 = oldest).
-// Returns nil if position is out of bounds.
-func (s *Scrollback) CellAt(x, y int) *uv.Cell {
-	line := s.Line(y)
-	if line == nil || x < 0 || x >= len(line) {
-		return nil
-	}
-	return &line[x]
-}
-
 // isTrailingScrollbackBlank reports whether c can be trimmed from the end of
 // a line pushed into scrollback: an empty cell or a space, whatever its style
 // (LAB-1803). Zero-width placeholders of wide characters are kept.
@@ -268,11 +667,8 @@ func isTrailingScrollbackBlank(cell *uv.Cell) bool {
 	if cell == nil {
 		return true
 	}
-	if cell.IsZero() || cell.Equal(&uv.EmptyCell) {
-		return true
-	}
 	if cell.Width == 0 {
-		return false
+		return cell.IsZero()
 	}
 	return cell.Content == "" || cell.Content == " "
 }

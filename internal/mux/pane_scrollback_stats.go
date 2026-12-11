@@ -113,23 +113,7 @@ func (v *vtEmulator) estimateScrollbackBytes() uint64 {
 	if v == nil || v.emu == nil {
 		return 0
 	}
-	limit := v.scrollbackLimit
-	if limit < 0 {
-		limit = 0
-	}
-	total := uint64(limit) * lineHeaderBytes()
-	sb := v.emu.Scrollback()
-	if sb == nil {
-		return total
-	}
-	for row := 0; row < sb.Len(); row++ {
-		line := sb.Line(row)
-		total += uint64(cap(line)) * cellBytes()
-		for _, cell := range line {
-			total += uint64(len(cell.Content))
-		}
-	}
-	return total
+	return v.emu.Scrollback().Bytes()
 }
 
 func estimateScreenBufferBytes(width, height int) uint64 {

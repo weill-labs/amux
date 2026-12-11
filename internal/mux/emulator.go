@@ -409,11 +409,7 @@ func (v *vtEmulator) ScrollbackCellAt(col, row int) (uv.Cell, bool) {
 	if sb == nil || row < 0 || row >= sb.Len() || col < 0 {
 		return uv.Cell{}, false
 	}
-	line := sb.Line(row)
-	if line == nil || col >= len(line) {
-		return uv.Cell{}, false
-	}
-	return line[col], true
+	return sb.Cell(col, row)
 }
 
 // screenLineTextInner extracts plain text from screen row y across w columns.
