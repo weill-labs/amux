@@ -101,6 +101,13 @@ type TerminalEmulator interface {
 	// Packed data that fails to decode is left out, and the error says why.
 	SeedScrollback(packed []byte, text []string) error
 
+	// AppendScrollback puts rows after retained scrollback, rewrapped at
+	// the emulator's width; wrapped[i] reports that row i soft-wraps.
+	AppendScrollback(rows []uv.Line, wrapped []bool)
+
+	// ClearScrollback erases retained scrollback, as ED 3 does.
+	ClearScrollback()
+
 	// ScrollbackCellAt returns the raw cell at (col, row) in retained
 	// scrollback (0=oldest row). ok is false for out-of-bounds.
 	ScrollbackCellAt(col, row int) (cell uv.Cell, ok bool)
@@ -434,6 +441,20 @@ func (v *vtEmulator) SeedScrollback(packed []byte, text []string) error {
 	return err
 }
 
+func (v *vtEmulator) AppendScrollback(rows []uv.Line, wrapped []bool) {
+	if len(rows) == 0 {
+		return
+	}
+	v.emu.AppendScrollback(rows, wrapped)
+	v.scrollbackPushed.Add(uint64(len(rows)))
+	// The rows may have rewrapped, or pushed older rows out.
+	v.scrollbackEpoch.Add(1)
+}
+
+func (v *vtEmulator) ClearScrollback() {
+	v.emu.ClearScrollback()
+}
+
 func (v *vtEmulator) ScrollbackCellAt(col, row int) (uv.Cell, bool) {
 	sb := v.emu.Scrollback()
 	if sb == nil || row < 0 || row >= sb.Len() || col < 0 {
@@ -573,8 +594,9 @@ func emulatorScrollbackStyledLinesFrom(emu TerminalEmulator, start int) []proto.
 	for i := range len(lines) {
 		y := start + i
 		line := proto.StyledLine{
-			Text:  emu.ScrollbackLineText(y),
-			Cells: make([]proto.Cell, width),
+			Text:    emu.ScrollbackLineText(y),
+			Cells:   make([]proto.Cell, width),
+			Wrapped: emu.ScrollbackLineWrapped(y),
 		}
 		for x := 0; x < width; x++ {
 			cell, ok := emu.ScrollbackCellAt(x, y)

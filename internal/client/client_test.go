@@ -915,7 +915,7 @@ func TestRendererCaptureJSONWithHistoryReturnsErrorObjectWithoutLayout(t *testin
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	out := r.CaptureJSONWithHistory(nil, nil)
+	out := r.CaptureJSONWithHistory(nil)
 	if err := json.Unmarshal([]byte(out), &capture); err != nil {
 		t.Fatalf("JSON parse: %v\nraw: %s", err, out)
 	}

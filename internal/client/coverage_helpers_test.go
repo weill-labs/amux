@@ -81,7 +81,7 @@ func TestHistoryEmulatorSizeWheelScrollAndSubtreeVisibility(t *testing.T) {
 	cr.HandlePaneHistory(1, []string{"older-1", "older-2"})
 	cr.HandlePaneOutput(1, []byte("screen"))
 
-	buffer, ok := cr.renderer.PaneBufferSnapshot(1, []string{"older-1"})
+	buffer, ok := cr.renderer.PaneBufferSnapshotStyled(1)
 	if !ok {
 		t.Fatal("PaneBufferSnapshot(1) = missing")
 	}

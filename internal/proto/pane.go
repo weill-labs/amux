@@ -144,6 +144,8 @@ type CaptureHistoryLine struct {
 type StyledLine struct {
 	Text  string
 	Cells []Cell
+	// Wrapped reports a soft wrap: the line's text continues on the next.
+	Wrapped bool
 }
 
 // CloneStyledLines deep-copies styled lines and their cell slices.

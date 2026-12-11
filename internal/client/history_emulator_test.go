@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/testutil"
 )
 
@@ -16,7 +15,11 @@ func TestPaneBufferSnapshotCellAccess(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	snap := capturePaneBufferSnapshot(emu, []string{"base"}, mux.DefaultScrollbackLines)
+	if err := emu.SeedScrollback(nil, []string{"base"}); err != nil {
+		t.Fatalf("SeedScrollback: %v", err)
+	}
+
+	snap := capturePaneBufferSnapshotStyled(emu)
 
 	screen := snap.ScreenCellAt(0, 0)
 	if screen.Char != "n" {
@@ -48,7 +51,12 @@ func TestPaneBufferSnapshotCellAccess(t *testing.T) {
 func TestPaneBufferSnapshotScrollbackCellAtOutOfRange(t *testing.T) {
 	t.Parallel()
 
-	snap := capturePaneBufferSnapshot(newTestVTEmulator(20, 1), []string{"base"}, mux.DefaultScrollbackLines)
+	emu := newTestVTEmulator(20, 1)
+	if err := emu.SeedScrollback(nil, []string{"base"}); err != nil {
+		t.Fatalf("SeedScrollback: %v", err)
+	}
+
+	snap := capturePaneBufferSnapshotStyled(emu)
 
 	if got := snap.ScrollbackCellAt(0, -1); got.Char != " " || got.Width != 1 {
 		t.Fatalf("ScrollbackCellAt(0, -1) = %+v, want space width 1", got)

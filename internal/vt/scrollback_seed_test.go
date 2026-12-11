@@ -260,3 +260,48 @@ func BenchmarkScrollbackBinary(b *testing.B) {
 		}
 	})
 }
+
+func TestScrollbackAppendRowsGoAfterTheBufferRowsAndRewrap(t *testing.T) {
+	t.Parallel()
+
+	dst := NewScrollback(5)
+	dst.Reflow(4)
+	pushText(dst, "old", 4)
+
+	// Rows of an 8-column pane: the first line soft-wraps once.
+	dst.AppendRows([]uv.Line{
+		testLine("abcdefgh", 8),
+		testLine("ij", 2),
+		testLine("end", 3),
+	}, []bool{true, false, false})
+
+	want := []string{"abcd", "efgh", "ij", "end"}
+	if rows := scrollbackText(dst); !slices.Equal(rows, append([]string{"old"}, want...)) {
+		t.Fatalf("rows = %q, want %q", rows, append([]string{"old"}, want...))
+	}
+	if got := bufferWraps(dst); !slices.Equal(got, []bool{false, true, true, false, false}) {
+		t.Fatalf("wraps = %v, want the appended line to wrap across three rows", got)
+	}
+
+	// The limit keeps the newest rows.
+	dst.AppendRows([]uv.Line{testLine("x", 1), testLine("y", 1)}, nil)
+	if rows := scrollbackText(dst); !slices.Equal(rows, []string{"efgh", "ij", "end", "x", "y"}) {
+		t.Fatalf("rows after a second append = %q", rows)
+	}
+
+	var none *Scrollback
+	none.AppendRows([]uv.Line{testLine("x", 1)}, nil)
+	dst.AppendRows(nil, nil)
+}
+
+func TestEmulatorAppendScrollback(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(5, 2)
+	e.AppendScrollback([]uv.Line{testLine("0123456789", 10)}, []bool{false})
+	if got, want := scrollbackTexts(e), []string{"01234", "56789"}; !slices.Equal(got, want) {
+		t.Fatalf("scrollback = %q, want %q", got, want)
+	}
+	e.DisableScrollback()
+	e.AppendScrollback([]uv.Line{testLine("x", 1)}, nil)
+}

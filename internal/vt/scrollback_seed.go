@@ -306,7 +306,7 @@ func (s *Scrollback) SeedBinary(data []byte) error {
 	if err != nil {
 		return err
 	}
-	s.insertFront(src)
+	s.insert(src, true)
 	return nil
 }
 
@@ -333,13 +333,31 @@ func (s *Scrollback) SeedText(lines []string) {
 		}
 		src.appendPackedLine(cells, false, &src.tables)
 	}
-	s.insertFront(src)
+	s.insert(src, true)
 }
 
-// insertFront puts src's rows before the buffer's own, repacking their
-// cells into the buffer's tables. src's newest line ends there: what comes
-// after it was printed after the history was saved.
-func (s *Scrollback) insertFront(src *Scrollback) {
+// AppendRows puts rows after the rows the buffer holds, rewrapped at its
+// width; wrapped[i] reports that row i soft-wraps onto the next. The
+// rows' width is the widest row's; the limits then apply.
+func (s *Scrollback) AppendRows(rows []uv.Line, wrapped []bool) {
+	if s == nil || len(rows) == 0 {
+		return
+	}
+	src := &Scrollback{}
+	for _, row := range rows {
+		src.width = max(src.width, len(row))
+	}
+	src.width = max(src.width, 1)
+	for i, row := range rows {
+		src.appendRow(row, src.width, i < len(wrapped) && wrapped[i])
+	}
+	s.insert(src, false)
+}
+
+// insert puts src's rows before the buffer's own (front) or after them,
+// repacking their cells into the buffer's tables. src's newest line ends
+// there: what follows it was not printed after it.
+func (s *Scrollback) insert(src *Scrollback, front bool) {
 	if src.Len() == 0 {
 		return
 	}
@@ -361,11 +379,20 @@ func (s *Scrollback) insertFront(src *Scrollback) {
 	maxLines, maxBytes, width := s.maxLines, s.maxBytes, s.width
 	s.reset()
 	s.maxLines, s.maxBytes, s.width = maxLines, maxBytes, width
-	for _, ln := range seeded {
-		s.appendPackedLine(ln.cells, ln.open, &src.tables)
+	appendLines := func(lines []keptLine, tables *histTables) {
+		for _, ln := range lines {
+			s.appendPackedLine(ln.cells, ln.open, tables)
+		}
 	}
-	for _, ln := range own {
-		s.appendPackedLine(ln.cells, ln.open, &ownTables)
+	if front {
+		appendLines(seeded, &src.tables)
+		appendLines(own, &ownTables)
+	} else {
+		if len(own) > 0 {
+			own[len(own)-1].open = false
+		}
+		appendLines(own, &ownTables)
+		appendLines(seeded, &src.tables)
 	}
 	s.enforceLimits()
 }

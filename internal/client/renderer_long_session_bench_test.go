@@ -31,8 +31,8 @@ func TestLongLivedSessionRendererBenchmarkWorkload(t *testing.T) {
 	if got := workload.HiddenPanes(); got != 3 {
 		t.Fatalf("hidden panes = %d, want 3", got)
 	}
-	if got := workload.BaseHistoryLines(); got != 7*32 {
-		t.Fatalf("base history lines = %d, want %d", got, 7*32)
+	if got := workload.HistoryLines(); got < 7*32 {
+		t.Fatalf("history lines = %d, want at least %d", got, 7*32)
 	}
 
 	dirty := workload.RenderDirtyFrame()
@@ -196,10 +196,10 @@ func (w *longLivedSessionRendererBench) HiddenPanes() int {
 	return len(w.hiddenPaneIDs)
 }
 
-func (w *longLivedSessionRendererBench) BaseHistoryLines() int {
+func (w *longLivedSessionRendererBench) HistoryLines() int {
 	total := 0
-	for _, lines := range w.cr.loadState().baseHistory {
-		total += len(lines)
+	for _, paneID := range append(append([]uint32(nil), w.visiblePaneIDs...), w.hiddenPaneIDs...) {
+		total += len(w.cr.paneHistory(paneID))
 	}
 	return total
 }
@@ -602,7 +602,7 @@ func reportLongLivedSessionRetainedHeap(b *testing.B, workload *longLivedSession
 	b.Helper()
 
 	b.ReportMetric(float64(workload.RetainedHeapAfterGC()), "retained-heap-B")
-	b.ReportMetric(float64(workload.BaseHistoryLines()), "history-lines")
+	b.ReportMetric(float64(workload.HistoryLines()), "history-lines")
 	b.ReportMetric(float64(workload.VisiblePanes()), "visible-panes")
 	b.ReportMetric(float64(workload.HiddenPanes()), "hidden-panes")
 }

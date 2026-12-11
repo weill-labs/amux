@@ -76,11 +76,6 @@ func (cr *ClientRenderer) handleLayoutResult(snap *proto.LayoutSnapshot) (bool, 
 		}
 	}
 	result := cr.updateState(func(next *clientSnapshot) clientUIResult {
-		for paneID := range next.baseHistory {
-			if !validPanes[paneID] {
-				delete(next.baseHistory, paneID)
-			}
-		}
 		return next.ui.reduce(uiActionHandleLayout{structureChanged: structureChanged})
 	})
 	return structureChanged, result
@@ -99,24 +94,16 @@ func (cr *ClientRenderer) AppendPaneHistory(paneID uint32, lines []string) {
 	cr.AppendPaneHistoryStyled(paneID, plainStyledHistory(lines))
 }
 
-// HandlePaneHistoryStyled stores retained server history with frozen cells for
-// a pane during attach bootstrap.
+// HandlePaneHistoryStyled replaces the pane emulator's scrollback with
+// retained server history during attach bootstrap.
 func (cr *ClientRenderer) HandlePaneHistoryStyled(paneID uint32, lines []proto.StyledLine) {
-	history := proto.CloneStyledLines(lines)
-	cr.updateState(func(next *clientSnapshot) clientUIResult {
-		next.baseHistory[paneID] = history
-		return clientUIResult{}
-	})
+	cr.renderer.SeedPaneHistory(paneID, lines, true)
 }
 
-// AppendPaneHistoryStyled appends retained server history with frozen cells for
-// a pane during attach bootstrap chunk replay.
+// AppendPaneHistoryStyled appends retained server history to the pane
+// emulator's scrollback during attach bootstrap chunk replay.
 func (cr *ClientRenderer) AppendPaneHistoryStyled(paneID uint32, lines []proto.StyledLine) {
-	history := proto.CloneStyledLines(lines)
-	cr.updateState(func(next *clientSnapshot) clientUIResult {
-		next.baseHistory[paneID] = append(next.baseHistory[paneID], history...)
-		return clientUIResult{}
-	})
+	cr.renderer.SeedPaneHistory(paneID, lines, false)
 }
 
 func (cr *ClientRenderer) HandlePaneHistoryMessage(paneID uint32, history []string, styledHistory []proto.StyledLine) {
@@ -190,7 +177,6 @@ func (cr *ClientRenderer) handlePaneOutputRenderInfo(paneID uint32, data []byte)
 	cursorVisible := paneOutputCursorVisible(state, activePaneID, paneID)
 
 	info := cr.renderer.HandlePaneOutputInfo(paneID, data, cursorVisible)
-	cr.trimBaseHistoryAfterPaneOutputInfo(paneID, info)
 	if !paneOutputNeedsRender(info, copyModeVisible) {
 		return info
 	}
@@ -350,7 +336,7 @@ func (cr *ClientRenderer) CaptureJSON(agentStatus map[uint32]proto.PaneAgentStat
 }
 
 func (cr *ClientRenderer) CaptureJSONWithHistory(agentStatus map[uint32]proto.PaneAgentStatus) string {
-	capture, ok := cr.renderer.captureJSONValueWithHistory(agentStatus, cr.loadState().baseHistory, true)
+	capture, ok := cr.renderer.captureJSONValueWithHistory(agentStatus, true)
 	if !ok {
 		return caputil.JSONErrorOutput(false, "state_unavailable", "capture state is unavailable because no layout is ready")
 	}
@@ -632,7 +618,6 @@ func (cr *ClientRenderer) handlePaneOutputBatch(msgs []*RenderMsg) ([]clientEffe
 	}
 
 	infos := cr.renderer.HandlePaneOutputBatchInfo(items)
-	cr.trimBaseHistoryAfterPaneOutputInfos(infos)
 	dirtyPaneIDs := make([]uint32, 0, len(paneOrder))
 	for _, paneID := range paneOrder {
 		info := infos[paneID]
@@ -924,7 +909,7 @@ func (cr *ClientRenderer) enterCopyModeResult(paneID uint32) clientUIResult {
 	if state.ui.copyModes[paneID] != nil {
 		return clientUIResult{} // already in copy mode
 	}
-	buffer, ok := cr.renderer.PaneBufferSnapshotStyled(paneID, state.baseHistory[paneID])
+	buffer, ok := cr.renderer.PaneBufferSnapshotStyled(paneID)
 	if !ok {
 		return clientUIResult{}
 	}

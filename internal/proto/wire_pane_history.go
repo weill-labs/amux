@@ -51,6 +51,9 @@ const (
 const (
 	paneHistoryLineFlagTextFromCells byte = 1 << iota
 	paneHistoryLineFlagHasCells
+	// paneHistoryLineFlagWrapped marks a soft-wrapped line. Older readers
+	// ignore it.
+	paneHistoryLineFlagWrapped
 )
 
 const (
@@ -365,6 +368,9 @@ func encodePaneHistoryPayloadFresh(msg *Message) ([]byte, error) {
 				lineFlags |= paneHistoryLineFlagTextFromCells
 			}
 		}
+		if line.Wrapped {
+			lineFlags |= paneHistoryLineFlagWrapped
+		}
 		payload.WriteByte(lineFlags)
 
 		if lineFlags&paneHistoryLineFlagTextFromCells == 0 {
@@ -438,7 +444,7 @@ func decodePaneHistoryPayloadLimited(paneID uint32, r *paneHistoryReader, payloa
 			return nil, fmt.Errorf("reading styled line %d flags: %w", i, err)
 		}
 
-		line := StyledLine{}
+		line := StyledLine{Wrapped: lineFlags&paneHistoryLineFlagWrapped != 0}
 		if lineFlags&paneHistoryLineFlagTextFromCells == 0 {
 			line.Text, err = readPaneHistoryString(r)
 			if err != nil {

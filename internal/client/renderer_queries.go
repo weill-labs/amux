@@ -102,20 +102,13 @@ func copyModeCellFromScreen(cell render.ScreenCell) proto.Cell {
 	}
 }
 
-func capturePaneBufferSnapshotStyled(emu mux.TerminalEmulator, baseHistory []proto.StyledLine, limit proto.ScrollbackLimit) paneBufferSnapshot {
+func capturePaneBufferSnapshotStyled(emu mux.TerminalEmulator) paneBufferSnapshot {
 	width, height := emu.Size()
 	cursorCol, cursorRow := emu.CursorPosition()
 	scrollbackLen := emu.ScrollbackLen()
-	baseStart, liveStart := trimPaneBufferStarts(len(baseHistory), scrollbackLen, limit)
 
-	scrollback := make([]paneBufferLine, 0, len(baseHistory)-baseStart+scrollbackLen-liveStart)
-	for _, line := range baseHistory[baseStart:] {
-		scrollback = append(scrollback, paneBufferLine{
-			text:  line.Text,
-			cells: screenCellsFromProto(line.Cells),
-		})
-	}
-	for row := liveStart; row < scrollbackLen; row++ {
+	scrollback := make([]paneBufferLine, 0, scrollbackLen)
+	for row := 0; row < scrollbackLen; row++ {
 		scrollback = append(scrollback, paneBufferLine{
 			text:  emu.ScrollbackLineText(row),
 			cells: captureScrollbackCells(emu, row, width),
@@ -150,45 +143,6 @@ func plainStyledHistory(lines []string) []proto.StyledLine {
 		styled[i] = proto.StyledLine{Text: line}
 	}
 	return styled
-}
-
-func screenCellsFromProto(cells []proto.Cell) []render.ScreenCell {
-	if len(cells) == 0 {
-		return nil
-	}
-	out := make([]render.ScreenCell, len(cells))
-	for i, cell := range cells {
-		char := cell.Char
-		if char == "" {
-			char = " "
-		}
-		width := cell.Width
-		if width < 0 {
-			width = 1
-		}
-		out[i] = render.ScreenCell{
-			Char:  char,
-			Style: cell.Style,
-			Width: width,
-		}
-	}
-	return out
-}
-
-// trimPaneBufferStarts returns how many rows of attach and live history to
-// skip so that together they are within the line limit.
-func trimPaneBufferStarts(baseLen, liveLen int, scrollback proto.ScrollbackLimit) (baseStart, liveStart int) {
-	total := baseLen + liveLen
-	limit := scrollback.RetainsLines(total)
-	if total <= limit {
-		return 0, 0
-	}
-
-	drop := total - limit
-	if drop >= baseLen {
-		return baseLen, drop - baseLen
-	}
-	return drop, 0
 }
 
 func captureScrollbackCells(emu mux.TerminalEmulator, row, width int) []render.ScreenCell {
@@ -265,7 +219,7 @@ func (r *Renderer) EncodeMouse(paneID uint32, ev mouse.Event, x, y int) []byte {
 	})
 }
 
-func (r *Renderer) PaneBufferSnapshotStyled(paneID uint32, baseHistory []proto.StyledLine) (paneBufferSnapshot, bool) {
+func (r *Renderer) PaneBufferSnapshotStyled(paneID uint32) (paneBufferSnapshot, bool) {
 	snap := paneBufferSnapshot{}
 	ok := false
 	r.withActor(func(st *rendererActorState) {
@@ -274,7 +228,7 @@ func (r *Renderer) PaneBufferSnapshotStyled(paneID uint32, baseHistory []proto.S
 			return
 		}
 		st.warmPaneOutput(paneID, st.emulators)
-		snap = capturePaneBufferSnapshotStyled(emu, proto.CloneStyledLines(baseHistory), st.snapshot.scrollback)
+		snap = capturePaneBufferSnapshotStyled(emu)
 		ok = true
 	})
 	return snap, ok

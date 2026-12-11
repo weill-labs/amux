@@ -180,7 +180,7 @@ func TestWriterWriteMsgPaneHistoryUsesBinaryFrameWhenEnabled(t *testing.T) {
 			"two",
 		},
 		StyledHistory: []StyledLine{
-			{Text: "one"},
+			{Text: "one", Wrapped: true},
 			{Text: "two"},
 		},
 	}
@@ -896,7 +896,7 @@ func equalPaneHistoryMessage(got, want *Message) bool {
 		return false
 	}
 	for i := range got.StyledHistory {
-		if got.StyledHistory[i].Text != want.StyledHistory[i].Text || !equalCells(got.StyledHistory[i].Cells, want.StyledHistory[i].Cells) {
+		if got.StyledHistory[i].Text != want.StyledHistory[i].Text || got.StyledHistory[i].Wrapped != want.StyledHistory[i].Wrapped || !equalCells(got.StyledHistory[i].Cells, want.StyledHistory[i].Cells) {
 			return false
 		}
 	}

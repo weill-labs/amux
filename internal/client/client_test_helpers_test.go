@@ -53,14 +53,6 @@ func (cr *ClientRenderer) overlayLabels() []render.PaneOverlayLabel {
 	return cr.overlayLabelsFromSnapshot(cr.loadState())
 }
 
-func (r *Renderer) PaneBufferSnapshot(paneID uint32, baseHistory []string) (paneBufferSnapshot, bool) {
-	return r.PaneBufferSnapshotStyled(paneID, plainStyledHistory(baseHistory))
-}
-
-func capturePaneBufferSnapshot(emu mux.TerminalEmulator, baseHistory []string, scrollbackLines int) paneBufferSnapshot {
-	return capturePaneBufferSnapshotStyled(emu, plainStyledHistory(baseHistory), proto.ScrollbackLinesLimit(scrollbackLines))
-}
-
 func detectAttachCapabilitiesFromEnv(lookup envLookup) proto.ClientCapabilities {
 	caps := detectedAttachCapabilities(detectTerminalFlavor(lookup))
 	if raw, ok := lookup("AMUX_CLIENT_CAPABILITIES"); ok {
@@ -79,4 +71,17 @@ func readAttachBootstrapPaneReplays(reader *proto.Reader, cr *ClientRenderer, re
 
 func (cr *ClientRenderer) copyBufferValue() string {
 	return cr.loadState().copyBuffer
+}
+
+// paneHistory returns the text of the pane emulator's scrollback rows.
+func (cr *ClientRenderer) paneHistory(paneID uint32) []string {
+	buf, ok := cr.renderer.PaneBufferSnapshotStyled(paneID)
+	if !ok {
+		return nil
+	}
+	out := make([]string, len(buf.scrollback))
+	for i, line := range buf.scrollback {
+		out[i] = line.text
+	}
+	return out
 }

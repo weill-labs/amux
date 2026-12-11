@@ -669,6 +669,17 @@ func (e *Emulator) SeedScrollback(packed []byte, text []string) error {
 	return sb.SeedBinary(packed)
 }
 
+// AppendScrollback puts rows after the main screen's scrollback, rewrapped
+// at the screen's width; wrapped[i] reports that row i soft-wraps.
+func (e *Emulator) AppendScrollback(rows []uv.Line, wrapped []bool) {
+	sb := e.scrs[0].Scrollback()
+	if sb == nil {
+		return
+	}
+	sb.Reflow(e.Width())
+	sb.AppendRows(rows, wrapped)
+}
+
 // IsAltScreen returns whether the terminal is in alternate screen mode.
 func (e *Emulator) IsAltScreen() bool {
 	e.flushExpiredSynchronizedOutput()

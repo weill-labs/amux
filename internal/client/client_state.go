@@ -2,40 +2,26 @@ package client
 
 import (
 	"github.com/weill-labs/amux/internal/copymode"
-	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 )
 
 type clientSnapshot struct {
-	baseHistory map[uint32][]proto.StyledLine
-	ui          clientUIState
-	copyBuffer  string
+	ui         clientUIState
+	copyBuffer string
 }
 
 func newClientSnapshot() *clientSnapshot {
 	return &clientSnapshot{
-		baseHistory: make(map[uint32][]proto.StyledLine),
-		ui:          newClientUIState(),
+		ui: newClientUIState(),
 	}
 }
 
 func cloneClientSnapshot(prev *clientSnapshot) clientSnapshot {
 	next := clientSnapshot{
-		baseHistory: cloneBaseHistory(prev.baseHistory),
-		ui:          cloneClientUIState(prev.ui),
-		copyBuffer:  prev.copyBuffer,
+		ui:         cloneClientUIState(prev.ui),
+		copyBuffer: prev.copyBuffer,
 	}
 	return next
-}
-
-func cloneBaseHistory(src map[uint32][]proto.StyledLine) map[uint32][]proto.StyledLine {
-	dst := make(map[uint32][]proto.StyledLine, len(src))
-	for paneID, lines := range src {
-		// Retained history is immutable once stored; snapshots can share the
-		// styled-line slices and only copy the map header on UI-only updates.
-		dst[paneID] = lines
-	}
-	return dst
 }
 
 func cloneClientUIState(src clientUIState) clientUIState {

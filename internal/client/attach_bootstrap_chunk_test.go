@@ -31,7 +31,7 @@ func TestApplyAttachBootstrapReplayMessageAppendsPaneHistoryChunks(t *testing.T)
 		},
 	})
 
-	got := proto.StyledLineText(cr.loadState().baseHistory[1])
+	got := cr.paneHistory(1)
 	want := []string{"old-1", "old-2", "old-3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("bootstrap pane history = %v, want %v", got, want)
@@ -55,7 +55,7 @@ func TestApplyAttachBootstrapMessageReplacesPaneHistoryDuringCorrection(t *testi
 		},
 	})
 
-	got := proto.StyledLineText(cr.loadState().baseHistory[1])
+	got := cr.paneHistory(1)
 	want := []string{"reset"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("correction pane history = %v, want %v", got, want)

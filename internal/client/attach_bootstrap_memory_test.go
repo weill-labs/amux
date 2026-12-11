@@ -55,11 +55,10 @@ func runReadAttachBootstrapPeakHeapTest(t *testing.T) {
 		t.Fatalf("readAttachBootstrap: %v", err)
 	}
 
-	if got := len(cr.loadState().baseHistory); got != paneCount {
-		t.Fatalf("base history pane count = %d, want %d", got, paneCount)
-	}
-	if got := len(cr.loadState().baseHistory[uint32(paneCount)]); got != historyLines {
-		t.Fatalf("pane-%d history lines = %d, want %d", paneCount, got, historyLines)
+	for paneID := uint32(1); paneID <= paneCount; paneID++ {
+		if got := len(cr.paneHistory(paneID)); got < historyLines {
+			t.Fatalf("pane-%d history lines = %d, want at least %d", paneID, got, historyLines)
+		}
 	}
 	t.Logf("attach bootstrap peak heap delta = %d MiB", peakHeap>>20)
 	if peakHeap > peakHeapLimit {

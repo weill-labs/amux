@@ -170,7 +170,7 @@ func benchStyledHistory(paneID uint32, lines int) []proto.StyledLine {
 	return history
 }
 
-func benchRendererWithScrollback(n int) (*Renderer, map[uint32]proto.PaneAgentStatus, map[uint32][]proto.StyledLine) {
+func benchRendererWithScrollback(n int) (*Renderer, map[uint32]proto.PaneAgentStatus) {
 	const (
 		width           = 240
 		layoutHeight    = 31
@@ -182,17 +182,16 @@ func benchRendererWithScrollback(n int) (*Renderer, map[uint32]proto.PaneAgentSt
 	r.HandleLayout(snap)
 
 	status := make(map[uint32]proto.PaneAgentStatus, n)
-	baseHistory := make(map[uint32][]proto.StyledLine, n)
 	for _, pane := range snap.Panes {
+		r.SeedPaneHistory(pane.ID, benchStyledHistory(pane.ID, 96), true)
 		r.HandlePaneOutput(pane.ID, benchScrollbackPayload(pane.ID, 128))
 		status[pane.ID] = proto.PaneAgentStatus{
 			Idle:           true,
 			CurrentCommand: "bash",
 		}
-		baseHistory[pane.ID] = benchStyledHistory(pane.ID, 96)
 	}
 
-	return r, status, baseHistory
+	return r, status
 }
 
 func BenchmarkRendererHandlePaneOutput(b *testing.B) {
@@ -642,13 +641,13 @@ func benchScreenRows(height int) []int {
 func BenchmarkCaptureJSON(b *testing.B) {
 	for _, panes := range []int{2, 4, 8, 16} {
 		b.Run(fmt.Sprintf("panes_%d", panes), func(b *testing.B) {
-			r, status, baseHistory := benchRendererWithScrollback(panes)
+			r, status := benchRendererWithScrollback(panes)
 			defer r.Close()
 
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, ok := r.captureJSONValueWithHistory(status, baseHistory, true); !ok {
+				if _, ok := r.captureJSONValueWithHistory(status, true); !ok {
 					b.Fatal("captureJSONValueWithHistory returned no layout")
 				}
 			}
