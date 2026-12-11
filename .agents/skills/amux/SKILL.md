@@ -20,7 +20,11 @@ amux is a terminal multiplexer designed for AI agents. It runs a background serv
 If `AMUX_SESSION` is set, you are an agent in amux session `$AMUX_SESSION`, pane `$AMUX_PANE` (the numeric pane ID; `amux list` shows its name).
 
 - `amux list` shows every pane: name, branch, cwd, and the agent in it (`agent=claude:<id>` in META). `amux list --json` adds `agent_session_id`, `agent_session_name` and `agent_state` per pane, so you can tell which Claude Code session runs where.
-- `amux send-keys <pane> --submit "message"` reaches the agent in another pane. It pastes the text into that pane's input box and presses Enter, so it mixes with any draft a person has typed there. Read the pane first (`amux capture <pane>`) and avoid sending while someone is typing.
+
+### Messaging the agent in another pane
+
+1. **The target runs Claude Code and has a session name:** read the pane's `agent_session_name` from `amux list --json`, then send to that name with the `SendMessage` tool (Claude Code's cross-session messaging). The message never touches the target's input box. A busy session reads it between tool calls, and an idle session starts a new turn with it. When several sessions share a name, `ListAgents` gives each one a short identifier to address instead. Match the right one by the pane's cwd and `agent_session_id`.
+2. **Otherwise** (no `agent_session_name`, or the target is codex or another agent): `amux send-keys <pane> --submit "message"`. It pastes the text into that pane's input box and presses Enter, so it mixes with any draft a person has typed there. Read the pane first (`amux capture <pane>`) and don't send while someone is typing.
 
 ## Critical Rules
 
