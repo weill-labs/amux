@@ -80,6 +80,15 @@ func (d *renderLoopDriver) fireRenderTimer() {
 	}
 }
 
+// nextTimerDeadline reports when the pending render timer fires.
+func (d *renderLoopDriver) nextTimerDeadline() (time.Time, bool) {
+	timer, ok := d.state.renderTimer.(*fakeRenderTimer)
+	if !ok || timer == nil || timer.stopped || timer.fired {
+		return time.Time{}, false
+	}
+	return timer.deadline, true
+}
+
 // lanes returns the lane of every recorded frame, oldest first.
 func (d *renderLoopDriver) lanes() []frameLane {
 	snap := d.cr.frameStats.snapshot()

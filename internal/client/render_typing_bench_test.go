@@ -1,0 +1,253 @@
+package client
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// typingBesideStreamScenario is one virtual second of typing into the
+// active pane (pane 1) while pane 2 streams `go test -v` style output.
+type typingBesideStreamScenario struct {
+	streamEvery     time.Duration // one stream chunk per tick
+	linesPerChunk   int
+	keyEvery        time.Duration // one keystroke per tick
+	echoDelay       time.Duration // keystroke to the pane's echo arriving
+	scenarioSeconds int
+}
+
+var defaultTypingBesideStream = typingBesideStreamScenario{
+	streamEvery:     8 * time.Millisecond, // 4 lines per 8ms = 500 lines/s
+	linesPerChunk:   4,
+	keyEvery:        50 * time.Millisecond, // 20 keys/s
+	echoDelay:       2 * time.Millisecond,
+	scenarioSeconds: 1,
+}
+
+type typingEvent struct {
+	at     time.Duration
+	key    bool // a keystroke (MarkLocalInput) rather than pane output
+	paneID uint32
+	data   string
+}
+
+// events returns the scenario's keystrokes, echoes and stream chunks in time
+// order. streamLine numbers keep successive runs distinct.
+func (sc typingBesideStreamScenario) events(streamPaneID uint32, streamLine *int, typed *int) []typingEvent {
+	span := time.Duration(sc.scenarioSeconds) * time.Second
+	var events []typingEvent
+	for at := time.Duration(0); at < span; at += sc.streamEvery {
+		var chunk strings.Builder
+		for range sc.linesPerChunk {
+			*streamLine++
+			chunk.WriteString(streamLogLine(*streamLine))
+		}
+		events = append(events, typingEvent{at: at, paneID: streamPaneID, data: chunk.String()})
+	}
+	for at := sc.keyEvery / 2; at < span; at += sc.keyEvery {
+		*typed++
+		echo := string(rune('a' + *typed%26))
+		if *typed%60 == 0 {
+			echo = "\r\n$ "
+		}
+		events = append(events,
+			typingEvent{at: at, key: true},
+			typingEvent{at: at + sc.echoDelay, paneID: 1, data: echo},
+		)
+	}
+	slices.SortStableFunc(events, func(a, b typingEvent) int {
+		switch {
+		case a.at < b.at:
+			return -1
+		case a.at > b.at:
+			return 1
+		default:
+			return 0
+		}
+	})
+	return events
+}
+
+// streamLogLine is one line of test-log style output. Lengths and words
+// vary from line to line, as real logs do, so a scroll changes most cells
+// of the pane rather than a few digits.
+func streamLogLine(n int) string {
+	words := []string{"ok", "github.com/weill-labs/amux/internal/render", "PASS", "TestCompositorDiff", "--- FAIL:", "scrollback", "emulator_test.go:812:", "want", "got", "0.042s", "(cached)", "layout"}
+	var line strings.Builder
+	fmt.Fprintf(&line, "%06d ", n)
+	seed := uint32(n)*2654435761 + 1
+	for count := 2 + int(seed%9); count > 0; count-- {
+		seed = seed*1664525 + 1013904223
+		line.WriteString(words[seed%uint32(len(words))])
+		line.WriteByte(' ')
+	}
+	line.WriteString("\r\n")
+	return line.String()
+}
+
+// run plays the events through the render loop in virtual time, firing
+// the render timer whenever it comes due between events.
+func (sc typingBesideStreamScenario) run(d *renderLoopDriver, events []typingEvent) {
+	start := d.clock.Now()
+	for _, ev := range events {
+		at := start.Add(ev.at)
+		for {
+			deadline, ok := d.nextTimerDeadline()
+			if !ok || deadline.After(at) {
+				break
+			}
+			d.advanceTo(deadline)
+		}
+		d.advanceTo(at)
+		if ev.key {
+			d.cr.MarkLocalInput()
+			continue
+		}
+		d.paneOutput(ev.paneID, ev.data)
+	}
+	end := start.Add(time.Duration(sc.scenarioSeconds) * time.Second)
+	for {
+		deadline, ok := d.nextTimerDeadline()
+		if !ok || deadline.After(end) {
+			break
+		}
+		d.advanceTo(deadline)
+	}
+	d.advanceTo(end)
+}
+
+// BenchmarkTypingBesideStream measures what typing into one pane costs while
+// a neighbour streams output, per virtual second of activity: one op is one
+// second. It reports echo-frame size and CPU time, background frames and
+// bytes per second, and echo latency on the loop's (virtual) clock.
+func BenchmarkTypingBesideStream(b *testing.B) {
+	const (
+		width        = 326
+		layoutHeight = 121
+	)
+	layouts := []struct {
+		name  string
+		panes int
+	}{
+		{name: "vsplit", panes: 2},
+		{name: "three-columns", panes: 3},
+	}
+	for _, layout := range layouts {
+		b.Run(layout.name, func(b *testing.B) {
+			sc := defaultTypingBesideStream
+			cr := NewClientRenderer(width, layoutHeight+1)
+			defer cr.renderer.Close()
+			cr.HandleLayout(benchLayoutSnapshot(layout.panes, width, layoutHeight))
+			d := newRenderLoopDriver(b, cr)
+			d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: benchLayoutSnapshot(layout.panes, width, layoutHeight)})
+
+			var (
+				streamLine, typed int
+				echoBytes         []int
+				echoNanos         []int64
+				echoLatencyNanos  []int64
+				backgroundFrames  int
+				backgroundBytes   int
+				totalBytes        int
+			)
+			// Warm the stream pane to a full screen so every scroll is a
+			// full-pane repaint, as in a long-running stream.
+			sc.run(d, sc.events(2, &streamLine, &typed))
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				b.StopTimer()
+				events := sc.events(2, &streamLine, &typed)
+				cr.frameStats = clientFrameStats{}
+				b.StartTimer()
+
+				sc.run(d, events)
+
+				b.StopTimer()
+				for _, sample := range cr.frameStats.snapshot().samples {
+					totalBytes += sample.ansiBytes
+					switch sample.lane {
+					case frameLaneEcho:
+						echoBytes = append(echoBytes, sample.ansiBytes)
+						echoNanos = append(echoNanos, sample.frameDuration.Nanoseconds())
+						echoLatencyNanos = append(echoLatencyNanos, sample.echoLatency.Nanoseconds())
+					case frameLaneBackground:
+						backgroundFrames++
+						backgroundBytes += sample.ansiBytes
+					}
+				}
+				b.StartTimer()
+			}
+			b.StopTimer()
+
+			seconds := float64(b.N * sc.scenarioSeconds)
+			b.ReportMetric(float64(totalBytes)/seconds, "B/s")
+			b.ReportMetric(float64(backgroundBytes)/seconds, "bg-B/s")
+			b.ReportMetric(float64(backgroundFrames)/seconds, "bg-frames/s")
+			b.ReportMetric(float64(len(echoBytes))/seconds, "echo-frames/s")
+			b.ReportMetric(float64(percentileInt(echoBytes, 50)), "echo-B-p50")
+			b.ReportMetric(float64(percentileInt(echoBytes, 99)), "echo-B-p99")
+			b.ReportMetric(float64(percentileInt64(echoNanos, 50)), "echo-frame-ns-p50")
+			b.ReportMetric(float64(percentileInt64(echoNanos, 99)), "echo-frame-ns-p99")
+			b.ReportMetric(float64(percentileInt64(echoLatencyNanos, 99)), "echo-latency-ns-p99")
+		})
+	}
+}
+
+func percentileInt64(values []int64, percentile int) int64 {
+	if len(values) == 0 {
+		return 0
+	}
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
+	return sorted[percentileIndex(len(sorted), percentile)]
+}
+
+// TestTypingBesideStreamScenarioRunsInVirtualTime checks the benchmark's
+// driver: one virtual second yields one echo frame per keystroke, each
+// drawn when its echo arrives, and background frames at the 16ms limit.
+func TestTypingBesideStreamScenarioRunsInVirtualTime(t *testing.T) {
+	t.Parallel()
+
+	cr := NewClientRenderer(120, 41)
+	t.Cleanup(cr.renderer.Close)
+	cr.HandleLayout(benchLayoutSnapshot(2, 120, 40))
+	d := newRenderLoopDriver(t, cr)
+	cr.renderFrameInterval = 16 * time.Millisecond
+	cr.renderPriorityWindow = 40 * time.Millisecond
+	d.state = cr.newRenderLoopState()
+	d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: benchLayoutSnapshot(2, 120, 40)})
+	cr.frameStats = clientFrameStats{}
+
+	sc := defaultTypingBesideStream
+	var streamLine, typed int
+	start := d.clock.Now()
+	sc.run(d, sc.events(2, &streamLine, &typed))
+
+	if got, want := d.clock.Now().Sub(start), time.Second; got != want {
+		t.Fatalf("virtual time advanced %v, want %v", got, want)
+	}
+	var echoFrames, backgroundFrames int
+	for _, sample := range cr.frameStats.snapshot().samples {
+		switch sample.lane {
+		case frameLaneEcho:
+			echoFrames++
+			if sample.echoLatency != sc.echoDelay {
+				t.Fatalf("echo latency = %v, want the %v echo delay", sample.echoLatency, sc.echoDelay)
+			}
+		case frameLaneBackground:
+			backgroundFrames++
+		}
+	}
+	if echoFrames != 20 {
+		t.Fatalf("echo frames = %d, want 20 (one per keystroke)", echoFrames)
+	}
+	// 125 stream chunks in 1s, rate limited to one frame per 16ms, less
+	// the frames that echo frames absorbed.
+	if backgroundFrames < 30 || backgroundFrames > 63 {
+		t.Fatalf("background frames = %d, want 30..63 (16ms limit over 1s)", backgroundFrames)
+	}
+}
