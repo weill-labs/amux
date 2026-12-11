@@ -403,6 +403,15 @@ func (p *Pane) recordScrollbackPush(count, width int) {
 	}
 }
 
+// recordScrollbackPop drops the widths of the newest count rows, which the
+// emulator took back out of scrollback onto the screen.
+func (p *Pane) recordScrollbackPop(count int) {
+	if count > 0 {
+		p.scrollbackWidths = p.scrollbackWidths[:max(len(p.scrollbackWidths)-count, 0)]
+	}
+	p.paneHistorySeq.Add(1)
+}
+
 func (p *Pane) clearScrollbackWidths() {
 	p.scrollbackWidths = p.scrollbackWidths[:0]
 }

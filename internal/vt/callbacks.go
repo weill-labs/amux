@@ -68,4 +68,9 @@ type Callbacks struct {
 	// ScrollbackClear callback. When set, this function is called when the
 	// scrollback buffer is cleared.
 	ScrollbackClear func()
+
+	// ScrollbackPop callback. When set, this function is called when the
+	// newest count rows are taken back out of scrollback, as when growing the
+	// screen pulls them back onto it.
+	ScrollbackPop func(count int)
 }

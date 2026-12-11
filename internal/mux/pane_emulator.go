@@ -48,6 +48,7 @@ func wireScrollbackCallbacks(p *Pane) {
 	if vte, ok := p.emulator.(*vtEmulator); ok {
 		vte.scrollbackPushFn = p.recordScrollbackPush
 		vte.scrollbackClearFn = p.clearRetainedScrollback
+		vte.scrollbackPopFn = p.recordScrollbackPop
 	}
 }
 

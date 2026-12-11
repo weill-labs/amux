@@ -360,14 +360,19 @@ func (e *Emulator) Cursor() Cursor {
 
 // Resize resizes the terminal.
 func (e *Emulator) Resize(width int, height int) {
-	oldWidth := e.Width()
+	oldWidth, oldHeight := e.Width(), e.Height()
 	// Only the main screen reflows. Full-screen programs on the alternate
 	// screen redraw for the new size themselves, so it is resized without
 	// rewrapping, as Ghostty does (Terminal.resize passes reflow = false).
+	e.scrs[1].resizeRows(height)
 	e.scrs[1].resizePlain(width, height)
+	// Like Ghostty's PageList.resize, a wider screen rewraps before the
+	// height changes and a narrower one after, and the height change itself
+	// moves rows between the screen and scrollback (resizeRows).
 	if width > oldWidth {
 		// cursorPhantom only applies to the active screen tracked by e.scr.
-		e.scrs[0].resizeWider(width, height, e.scr == &e.scrs[0] && e.atPhantom)
+		e.scrs[0].resizeWider(width, oldHeight, e.scr == &e.scrs[0] && e.atPhantom)
+		e.scrs[0].resizeRows(height)
 		e.tabstops = uv.DefaultTabStops(width)
 		e.atPhantom = false
 		if e.isModeSet(ansi.ModeInBandResize) {
@@ -376,6 +381,7 @@ func (e *Emulator) Resize(width int, height int) {
 		return
 	}
 
+	e.scrs[0].resizeRows(height)
 	// cursorPhantom only applies to the active screen tracked by e.scr.
 	e.scrs[0].resizeNarrow(width, height, true, e.scr == &e.scrs[0] && e.atPhantom)
 	e.tabstops = uv.DefaultTabStops(width)

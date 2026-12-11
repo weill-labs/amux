@@ -110,6 +110,25 @@ func (s *Scrollback) PushN(buf *uv.RenderBuffer, y, n int) {
 	}
 }
 
+// PopNewest removes the newest n lines (fewer if the buffer holds fewer)
+// and returns them oldest first. The caller owns the returned lines.
+func (s *Scrollback) PopNewest(n int) []uv.Line {
+	if s == nil || n <= 0 || len(s.lines) == 0 {
+		return nil
+	}
+	n = min(n, len(s.lines))
+	if s.head != 0 {
+		// Put the ring in order so the newest lines are at the end.
+		s.lines = append(make([]uv.Line, 0, cap(s.lines)), s.Lines()...)
+		s.head = 0
+	}
+	start := len(s.lines) - n
+	popped := append([]uv.Line(nil), s.lines[start:]...)
+	clear(s.lines[start:])
+	s.lines = s.lines[:start]
+	return popped
+}
+
 // Len returns the number of lines in the scrollback buffer.
 func (s *Scrollback) Len() int {
 	if s == nil {

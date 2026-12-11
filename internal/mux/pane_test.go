@@ -3,6 +3,7 @@ package mux
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 )
 
@@ -525,5 +526,27 @@ func TestPaneAltScreenScrollingLeavesHistoryBookkeepingAlone(t *testing.T) {
 	}
 	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want {
 		t.Fatalf("scrollback widths = %d entries, want %d (one per main-screen history row)", got, want)
+	}
+}
+
+func TestPaneHeightGrowDropsWidthsOfRowsPulledBack(t *testing.T) {
+	t.Parallel()
+
+	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
+	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	wireScrollbackCallbacks(p)
+	mustWrite(t, emu, []byte("a1\r\na2\r\na3\r\na4\r\na5"))
+	epochBefore := emu.ScrollbackEpoch()
+
+	emu.Resize(20, 4)
+
+	if got, want := EmulatorScrollbackLines(emu), []string{"a1"}; !slices.Equal(got, want) {
+		t.Fatalf("scrollback after growing = %q, want %q", got, want)
+	}
+	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want {
+		t.Fatalf("scrollback widths = %d entries, want %d", got, want)
+	}
+	if emu.ScrollbackEpoch() == epochBefore {
+		t.Fatal("ScrollbackEpoch() unchanged after rows were pulled back out of scrollback")
 	}
 }

@@ -319,3 +319,176 @@ func TestScrollRegionsDecideWhatEntersScrollback(t *testing.T) {
 		})
 	}
 }
+
+func scrollbackTexts(e *Emulator) []string {
+	var got []string
+	for y := range e.ScrollbackLen() {
+		var b strings.Builder
+		for _, c := range e.Scrollback().Line(y) {
+			b.WriteString(c.Content)
+		}
+		got = append(got, strings.TrimRight(b.String(), " "))
+	}
+	return got
+}
+
+func screenTexts(e *Emulator) []string {
+	got := make([]string, e.Height())
+	for y := range got {
+		got[y] = visibleRowText(e, y, e.Width())
+	}
+	return got
+}
+
+func TestResizeHeightMovesRowsBetweenScreenAndScrollback(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		height      int
+		setup       string
+		resizes     []int
+		wantScreen  []string
+		wantHistory []string
+		wantCursorY int
+	}{
+		{
+			name:        "shrink pushes top rows into scrollback",
+			height:      4,
+			setup:       "a1\r\na2\r\na3\r\na4",
+			resizes:     []int{2},
+			wantScreen:  []string{"a3", "a4"},
+			wantHistory: []string{"a1", "a2"},
+			wantCursorY: 1,
+		},
+		{
+			name:        "shrink drops blank rows below the cursor first",
+			height:      4,
+			setup:       "a1\r\na2",
+			resizes:     []int{2},
+			wantScreen:  []string{"a1", "a2"},
+			wantCursorY: 1,
+		},
+		{
+			name:        "shrink keeps text below the cursor",
+			height:      4,
+			setup:       "a1\r\na2\r\na3\r\na4\x1b[2;1H",
+			resizes:     []int{2},
+			wantScreen:  []string{"a3", "a4"},
+			wantHistory: []string{"a1", "a2"},
+			wantCursorY: 0,
+		},
+		{
+			name:        "grow with the cursor at the bottom pulls rows back",
+			height:      4,
+			setup:       "a1\r\na2\r\na3\r\na4",
+			resizes:     []int{2, 4},
+			wantScreen:  []string{"a1", "a2", "a3", "a4"},
+			wantCursorY: 3,
+		},
+		{
+			name:        "grow pulls back only what scrollback holds",
+			height:      2,
+			setup:       "a1\r\na2\r\na3",
+			resizes:     []int{4},
+			wantScreen:  []string{"a1", "a2", "a3", ""},
+			wantCursorY: 2,
+		},
+		{
+			name:        "grow with the cursor above the bottom adds blank rows",
+			height:      2,
+			setup:       "h1\r\nh2\r\na1\r\na2\x1b[H",
+			resizes:     []int{4},
+			wantScreen:  []string{"a1", "a2", "", ""},
+			wantHistory: []string{"h1", "h2"},
+			wantCursorY: 0,
+		},
+		{
+			name:        "alternate screen drops top rows on shrink",
+			height:      4,
+			setup:       "\x1b[?1049ha1\r\na2\r\na3\r\na4",
+			resizes:     []int{2},
+			wantScreen:  []string{"a3", "a4"},
+			wantCursorY: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := NewEmulator(10, tt.height)
+			_, _ = e.WriteString(tt.setup)
+			for _, h := range tt.resizes {
+				e.Resize(10, h)
+			}
+
+			if got := screenTexts(e); !slices.Equal(got, tt.wantScreen) {
+				t.Fatalf("screen = %q, want %q", got, tt.wantScreen)
+			}
+			if got := scrollbackTexts(e); !slices.Equal(got, tt.wantHistory) {
+				t.Fatalf("scrollback = %q, want %q", got, tt.wantHistory)
+			}
+			if got := e.CursorPosition().Y; got != tt.wantCursorY {
+				t.Fatalf("cursor row = %d, want %d", got, tt.wantCursorY)
+			}
+		})
+	}
+}
+
+func TestResizeHeightReportsRowsPulledBackFromScrollback(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(10, 2)
+	popped := 0
+	e.SetCallbacks(Callbacks{ScrollbackPop: func(n int) { popped += n }})
+	_, _ = e.WriteString("a1\r\na2\r\na3\r\na4")
+
+	e.Resize(10, 5)
+
+	if popped != 2 {
+		t.Fatalf("ScrollbackPop rows = %d, want 2", popped)
+	}
+}
+
+func TestScrollbackPopNewestReturnsNewestLinesOldestFirst(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		maxLines  int
+		push      []string
+		pop       int
+		wantPop   []string
+		wantAfter []string
+	}{
+		{name: "partly filled", maxLines: 5, push: []string{"1", "2", "3"}, pop: 2, wantPop: []string{"2", "3"}, wantAfter: []string{"1"}},
+		{name: "wrapped ring", maxLines: 3, push: []string{"1", "2", "3", "4", "5"}, pop: 2, wantPop: []string{"4", "5"}, wantAfter: []string{"3"}},
+		{name: "more than held", maxLines: 3, push: []string{"1"}, pop: 4, wantPop: []string{"1"}, wantAfter: nil},
+		{name: "nothing", maxLines: 3, pop: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sb := NewScrollback(tt.maxLines)
+			for _, text := range tt.push {
+				sb.Push(uv.Line{{Content: text, Width: 1}})
+			}
+			var gotPop []string
+			for _, line := range sb.PopNewest(tt.pop) {
+				gotPop = append(gotPop, line[0].Content)
+			}
+			var gotAfter []string
+			for _, line := range sb.Lines() {
+				gotAfter = append(gotAfter, line[0].Content)
+			}
+			if !slices.Equal(gotPop, tt.wantPop) || !slices.Equal(gotAfter, tt.wantAfter) {
+				t.Fatalf("PopNewest(%d) = %q leaving %q, want %q leaving %q", tt.pop, gotPop, gotAfter, tt.wantPop, tt.wantAfter)
+			}
+			sb.Push(uv.Line{{Content: "next", Width: 1}})
+			if got := sb.Line(sb.Len() - 1)[0].Content; got != "next" {
+				t.Fatalf("newest line after a push = %q, want %q", got, "next")
+			}
+		})
+	}
+}

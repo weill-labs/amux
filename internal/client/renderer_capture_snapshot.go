@@ -28,6 +28,7 @@ type paneRenderSnapshot struct {
 type paneRenderSnapshotState struct {
 	scrollbackLen    int
 	scrollbackPushed uint64
+	scrollbackEpoch  uint64
 	scrollback       []paneBufferLine
 	screenWidth      int
 	screenHeight     int
@@ -69,13 +70,18 @@ func capturePaneRenderSnapshot(emu mux.TerminalEmulator, prev paneRenderSnapshot
 func captureScrollbackSnapshot(emu mux.TerminalEmulator, prev paneRenderSnapshotState) paneRenderSnapshotState {
 	curLen := emu.ScrollbackLen()
 	curPushed := emu.ScrollbackPushed()
-	scrollback, ok := extendScrollbackSnapshot(emu, prev, curLen, curPushed)
+	curEpoch := emu.ScrollbackEpoch()
+	scrollback, ok := []paneBufferLine(nil), false
+	if curEpoch == prev.scrollbackEpoch {
+		scrollback, ok = extendScrollbackSnapshot(emu, prev, curLen, curPushed)
+	}
 	if !ok {
 		scrollback = rebuildScrollbackSnapshot(emu, curLen)
 	}
 	return paneRenderSnapshotState{
 		scrollbackLen:    curLen,
 		scrollbackPushed: curPushed,
+		scrollbackEpoch:  curEpoch,
 		scrollback:       scrollback,
 	}
 }
@@ -168,6 +174,7 @@ func mergePaneSnapshotState(scrollbackState, screenState paneRenderSnapshotState
 	return paneRenderSnapshotState{
 		scrollbackLen:    scrollbackState.scrollbackLen,
 		scrollbackPushed: scrollbackState.scrollbackPushed,
+		scrollbackEpoch:  scrollbackState.scrollbackEpoch,
 		scrollback:       scrollbackState.scrollback,
 		screenWidth:      screenState.screenWidth,
 		screenHeight:     screenState.screenHeight,

@@ -20,6 +20,7 @@ type captureSnapshotFakeEmulator struct {
 	scrollback          []string
 	screen              []string
 	pushed              uint64
+	epoch               uint64
 	screenChanged       bool
 	lineReads           []int
 	screenReads         []int
@@ -112,6 +113,7 @@ func (e *captureSnapshotFakeEmulator) ScrollbackPushed() uint64 {
 	return e.pushed
 }
 func (e *captureSnapshotFakeEmulator) ScrollbackClears() uint64 { return 0 }
+func (e *captureSnapshotFakeEmulator) ScrollbackEpoch() uint64  { return e.epoch }
 func (e *captureSnapshotFakeEmulator) ScrollbackLineText(y int) string {
 	e.lineReads = append(e.lineReads, y)
 	if y < 0 || y >= len(e.scrollback) {
@@ -777,5 +779,29 @@ func TestPaneBufferTextJoinsScrollbackThenScreen(t *testing.T) {
 				t.Fatalf("paneBufferText() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCaptureScrollbackSnapshotRebuildsAfterRowsArePulledBack(t *testing.T) {
+	t.Parallel()
+
+	emu := mux.NewVTEmulatorWithDrainAndScrollback(10, 2, 100)
+	if _, err := emu.Write([]byte("a1\r\na2\r\na3\r\na4")); err != nil {
+		t.Fatal(err)
+	}
+	state := captureScrollbackSnapshot(emu, paneRenderSnapshotState{})
+
+	emu.Resize(10, 3)                                      // pulls a2 back onto the screen
+	if _, err := emu.Write([]byte("\r\na5")); err != nil { // pushes a2 again
+		t.Fatal(err)
+	}
+	state = captureScrollbackSnapshot(emu, state)
+
+	got := make([]string, len(state.scrollback))
+	for i, line := range state.scrollback {
+		got[i] = line.text
+	}
+	if want := mux.EmulatorScrollbackLines(emu); !slices.Equal(got, want) {
+		t.Fatalf("snapshot scrollback = %q, want %q", got, want)
 	}
 }

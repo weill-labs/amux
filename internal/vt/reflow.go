@@ -47,6 +47,110 @@ func (s *Screen) resizeWider(width, height int, cursorPhantom bool) {
 	s.buf.Touched = nil
 }
 
+// resizeRows changes the screen's height without rewrapping, as Ghostty
+// does (PageList.resizeWithoutReflow):
+//
+//   - Shrinking first drops rows below the cursor that hold no text, then
+//     moves rows off the top into scrollback, so the cursor line and the
+//     output above it stay visible.
+//   - Growing pulls rows back out of scrollback when the cursor is on the
+//     bottom row, and otherwise adds blank rows at the bottom.
+//
+// A screen without scrollback (the alternate screen) drops the rows it
+// would have moved into history and has none to pull back.
+func (s *Screen) resizeRows(height int) {
+	if s.buf == nil || height <= 0 {
+		return
+	}
+	oldHeight := s.buf.Height()
+	if height == oldHeight {
+		return
+	}
+	width := s.buf.Width()
+	s.ensureLineWraps(oldHeight)
+	lines := s.buf.Lines
+	wrapped := s.wrapped[:oldHeight]
+
+	if height < oldHeight {
+		excess := oldHeight - height
+		bottom := oldHeight
+		for excess > 0 && bottom-1 > s.cur.Y && bottom-1 > s.saved.Y && lineHasNoText(lines[bottom-1]) {
+			bottom--
+			excess--
+		}
+		if excess > 0 && s.scrollback != nil {
+			for y := range excess {
+				s.scrollback.Push(lines[y])
+			}
+			if s.cb != nil && s.cb.ScrollbackPush != nil {
+				s.cb.ScrollbackPush(excess, width)
+			}
+		}
+		s.buf.Lines = append([]uv.Line(nil), lines[excess:bottom]...)
+		s.wrapped = append([]bool(nil), wrapped[excess:bottom]...)
+		s.cur.Y = max(s.cur.Y-excess, 0)
+		s.saved.Y = max(s.saved.Y-excess, 0)
+	} else {
+		add := height - oldHeight
+		var pulled []uv.Line
+		if s.scrollback != nil && s.cur.Y >= oldHeight-1 {
+			pulled = s.scrollback.PopNewest(add)
+		}
+		next := make([]uv.Line, 0, height)
+		for _, line := range pulled {
+			next = append(next, padReflowLine(line, width))
+		}
+		next = append(next, lines...)
+		for len(next) < height {
+			next = append(next, blankReflowLine(width))
+		}
+		nextWrapped := make([]bool, len(pulled), height)
+		nextWrapped = append(nextWrapped, wrapped...)
+		nextWrapped = append(nextWrapped, make([]bool, height-len(nextWrapped))...)
+		s.buf.Lines = next
+		s.wrapped = nextWrapped
+		s.cur.Y += len(pulled)
+		s.saved.Y += len(pulled)
+		if len(pulled) > 0 && s.cb != nil && s.cb.ScrollbackPop != nil {
+			s.cb.ScrollbackPop(len(pulled))
+		}
+	}
+	if len(s.wrapped) > 0 {
+		s.wrapped[0] = false
+	}
+	s.clampCursors(width, height)
+	s.buf.Touched = nil
+	s.resetUsed()
+	s.scroll = s.buf.Bounds()
+}
+
+// lineHasNoText reports whether a row holds no characters, whatever the
+// style of its blank cells.
+func lineHasNoText(line uv.Line) bool {
+	for i := range line {
+		if c := line[i].Content; c != "" && c != " " {
+			return false
+		}
+	}
+	return true
+}
+
+// padReflowLine returns a copy of line exactly width cells wide, filling
+// with empty cells. Scrollback rows are stored without trailing blanks.
+func padReflowLine(line uv.Line, width int) uv.Line {
+	out := blankReflowLine(width)
+	copy(out, line)
+	return out
+}
+
+func blankReflowLine(width int) uv.Line {
+	line := make(uv.Line, width)
+	for i := range line {
+		line[i] = uv.EmptyCell
+	}
+	return line
+}
+
 func (s *Screen) resizePlain(width, height int) {
 	s.buf.Resize(width, height)
 	s.resizeLineWraps(height)

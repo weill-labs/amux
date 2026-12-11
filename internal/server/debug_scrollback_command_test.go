@@ -23,12 +23,15 @@ func TestQueuedCommandDebugScrollbackReportsPaneAndSessionTotals(t *testing.T) {
 		return len(data), nil
 	}))
 	p1.SetRetainedHistory([]string{"base-1", "base-2", "base-3"})
-	for line := 1; line <= 4; line++ {
-		p1.FeedOutput([]byte(fmt.Sprintf("live-%d\r\n", line)))
-	}
 	p2 := newTestPane(sess, 2, "pane-2")
 	window := newTestWindowWithPanes(t, sess, 1, "main", p1, p2)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, p1, p2)
+	// Write after the layout sizes the pane: growing a pane pulls rows back
+	// out of scrollback onto the screen.
+	_, rows := p1.EmulatorSize()
+	for line := 1; line <= rows+4; line++ {
+		p1.FeedOutput([]byte(fmt.Sprintf("live-%d\r\n", line)))
+	}
 
 	res := runTestCommand(t, srv, sess, "debug-scrollback")
 	if res.cmdErr != "" {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -156,7 +157,11 @@ func TestHandleAttachSendsPaneHistoryBeforePaneOutput(t *testing.T) {
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
 	}, 80, 2, nil, nil, func(data []byte) (int, error) { return len(data), nil })
-	pane.FeedOutput([]byte("line-1\r\nline-2\r\nline-3\r\nline-4\r\n"))
+	// Attaching grows the pane to the client's size, which pulls rows back
+	// out of scrollback, so write more lines than the grown pane shows.
+	for line := 1; line <= 40; line++ {
+		pane.FeedOutput([]byte(fmt.Sprintf("line-%d\r\n", line)))
+	}
 
 	w := mux.NewWindow(pane, 80, 3)
 	w.ID = 1
@@ -199,7 +204,7 @@ func TestHandleAttachSendsPaneHistoryBeforePaneOutput(t *testing.T) {
 	if msg.Type != MsgTypePaneOutput {
 		t.Fatalf("third message type = %v, want pane output", msg.Type)
 	}
-	if !bytes.Contains(msg.PaneData, []byte("line-4")) {
+	if !bytes.Contains(msg.PaneData, []byte("line-40")) {
 		t.Fatalf("pane output = %q, want latest screen content", msg.PaneData)
 	}
 

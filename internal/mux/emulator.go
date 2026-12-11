@@ -78,6 +78,12 @@ type TerminalEmulator interface {
 	// hold outside the emulator must be dropped too.
 	ScrollbackClears() uint64
 
+	// ScrollbackEpoch changes whenever retained scrollback changes other than
+	// by appending rows at the end (erased, or rows taken back onto the
+	// screen). Incremental readers that track ScrollbackPushed must rebuild
+	// when it changes.
+	ScrollbackEpoch() uint64
+
 	// ScrollbackLineText returns the plain text of scrollback line y (0=oldest).
 	ScrollbackLineText(y int) string
 
@@ -140,6 +146,8 @@ type vtEmulator struct {
 	mouseFlags        atomic.Uint32
 	scrollbackPushed  atomic.Uint64
 	scrollbackClears  atomic.Uint64
+	scrollbackEpoch   atomic.Uint64
+	scrollbackPopFn   func(count int)
 	scrollbackPushFn  func(count, width int)
 	scrollbackClearFn func()
 	scrollbackLimit   int
@@ -183,8 +191,15 @@ func NewVTEmulatorWithScrollback(width, height, scrollbackLines int) TerminalEmu
 				v.scrollbackPushFn(count, width)
 			}
 		},
+		ScrollbackPop: func(count int) {
+			v.scrollbackEpoch.Add(1)
+			if v.scrollbackPopFn != nil {
+				v.scrollbackPopFn(count)
+			}
+		},
 		ScrollbackClear: func() {
 			v.scrollbackClears.Add(1)
+			v.scrollbackEpoch.Add(1)
 			if v.scrollbackClearFn != nil {
 				v.scrollbackClearFn()
 			}
@@ -355,6 +370,10 @@ func (v *vtEmulator) ScrollbackPushed() uint64 {
 
 func (v *vtEmulator) ScrollbackClears() uint64 {
 	return v.scrollbackClears.Load()
+}
+
+func (v *vtEmulator) ScrollbackEpoch() uint64 {
+	return v.scrollbackEpoch.Load()
 }
 
 func (v *vtEmulator) ScrollbackLineText(y int) string {
