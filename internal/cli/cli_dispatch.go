@@ -68,7 +68,11 @@ func runCLI(runtime Runtime, rawArgs []string) int {
 	}
 	invocation := invocation{runtime: runtime, sessionName: sessionName}
 
-	if os.Getenv("AMUX_CHECKPOINT") != "" {
+	// A server exec'd by a hot reload or watchdog recovery has AMUX_CHECKPOINT
+	// set. Its argv is normally "_server <name>", which must dispatch below
+	// so the server runs as <name>: RunServer takes its log file from that
+	// name, and this shortcut would hand it the default session instead.
+	if os.Getenv("AMUX_CHECKPOINT") != "" && (len(args) == 0 || args[0] != "_server") {
 		runtime.RunServer(sessionName)
 		return 0
 	}

@@ -664,6 +664,15 @@ func TestRunMainDispatchesCommands(t *testing.T) {
 			},
 		},
 		{
+			name:     "checkpoint env keeps the _server session name",
+			args:     []string{"_server", "work"},
+			env:      map[string]string{"AMUX_CHECKPOINT": "/tmp/checkpoint"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "run-server", session: "work"},
+			},
+		},
+		{
 			name:     "send-keys forwards -h and -s inside the key payload",
 			args:     []string{"send-keys", "pane-1", "ls", "Space", "-h", "-s", "Enter"},
 			wantExit: 0,
