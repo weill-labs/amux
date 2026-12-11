@@ -46,10 +46,9 @@ func (s PaneRenderSnapshot) CellPtrAt(col, row int) (*uv.Cell, bool) {
 // callbacks to the pane's atomic width tracking.
 func wireScrollbackCallbacks(p *Pane) {
 	if vte, ok := p.emulator.(*vtEmulator); ok {
-		vte.scrollbackPushFn = p.recordScrollbackPush
 		vte.scrollbackClearFn = p.clearRetainedScrollback
-		vte.scrollbackPopFn = p.recordScrollbackPop
-		vte.scrollbackReflowFn = p.recordScrollbackReflow
+		vte.scrollbackPopFn = p.recordScrollbackChange
+		vte.scrollbackReflowFn = p.recordScrollbackChange
 	}
 }
 
@@ -244,7 +243,7 @@ func (p *Pane) TerminalSnapshot() PaneTerminalSnapshot {
 
 func (p *Pane) captureSnapshotLocked() CaptureSnapshot {
 	baseHistory := p.loadBaseHistory()
-	liveHistory := EmulatorScrollbackHistoryLines(p.emulator, p.loadScrollbackWidths())
+	liveHistory := EmulatorScrollbackHistoryLines(p.emulator)
 	baseHistory, liveHistory, history := p.captureScrollback(baseHistory, liveHistory)
 	contentRows := EmulatorContentHistoryLines(p.emulator)
 	terminal := p.terminalSnapshot()
@@ -443,7 +442,6 @@ func (p *Pane) SetRetainedHistory(lines []string) {
 func (p *Pane) ResetState() {
 	p.withActor(func() {
 		p.baseHistory.Store(&paneBaseHistory{})
-		p.clearScrollbackWidths()
 		if p.emulator != nil {
 			p.emulator.Reset()
 		}

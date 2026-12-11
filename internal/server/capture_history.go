@@ -51,19 +51,11 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 	if req.RewrapSpecified {
 		liveHistory := make([]caputil.HistoryLine, len(textSnap.LiveHistory))
 		for i, line := range textSnap.LiveHistory {
-			liveHistory[i] = caputil.HistoryLine{
-				Text:        line.Text,
-				SourceWidth: line.SourceWidth,
-				Wrapped:     line.Wrapped,
-			}
+			liveHistory[i] = caputil.NewHistoryLine(line.Text, line.Wrapped, textSnap.Width)
 		}
 		contentRows := make([]caputil.HistoryLine, len(textSnap.ContentRows))
 		for i, line := range textSnap.ContentRows {
-			contentRows[i] = caputil.HistoryLine{
-				Text:        line.Text,
-				SourceWidth: textSnap.Width,
-				Wrapped:     line.Wrapped,
-			}
+			contentRows[i] = caputil.NewHistoryLine(line.Text, line.Wrapped, textSnap.Width)
 		}
 		rewrapped := caputil.RewrapHistoryBuffer(textSnap.BaseHistory, liveHistory, contentRows, cursor, req.RewrapWidth)
 		history = rewrapped.History

@@ -49,13 +49,11 @@ func TestCaptureSnapshotCarriesTerminalMetadata(t *testing.T) {
 
 	snap := CaptureSnapshot{
 		LiveHistory: []CaptureHistoryLine{{
-			Text:        "wrapped history",
-			SourceWidth: 72,
-			Wrapped:     true,
+			Text:    "wrapped history",
+			Wrapped: true,
 		}},
 		ContentRows: []CaptureHistoryLine{{
-			Text:        "visible row",
-			SourceWidth: 80,
+			Text: "visible row",
 		}},
 		Terminal: TerminalState{
 			AltScreen: true,

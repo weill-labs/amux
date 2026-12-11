@@ -15,6 +15,7 @@ func TestCaptureRewrapJoinsOnlySoftWrappedRows(t *testing.T) {
 
 	tests := []struct {
 		name        string
+		rows        int
 		output      string
 		wantHistory []string
 		wantContent []string
@@ -34,6 +35,15 @@ func TestCaptureRewrapJoinsOnlySoftWrappedRows(t *testing.T) {
 			wantHistory: []string{"abcdefg"},
 			wantContent: []string{"last"},
 		},
+		{
+			// The blanks a soft-wrapped row ends with belong to the line,
+			// in history and on the screen.
+			name:        "soft wrap right after blanks",
+			rows:        2,
+			output:      "ab   cd\r\nef   gh",
+			wantHistory: []string{"ab   cd"},
+			wantContent: []string{"ef   gh"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -45,7 +55,7 @@ func TestCaptureRewrapJoinsOnlySoftWrappedRows(t *testing.T) {
 				Name:  "pane-1",
 				Host:  mux.DefaultHost,
 				Color: config.AccentColor(0),
-			}, 5, 1, proto.ScrollbackLinesLimit(100), nil, nil, func(data []byte) (int, error) { return len(data), nil })
+			}, 5, max(tt.rows, 1), proto.ScrollbackLinesLimit(100), nil, nil, func(data []byte) (int, error) { return len(data), nil })
 			pane.FeedOutput([]byte(tt.output))
 
 			got := sess.buildServerCapturePane(capturePaneTarget{pane: pane}, caputil.Request{RewrapSpecified: true, RewrapWidth: 20}, true)

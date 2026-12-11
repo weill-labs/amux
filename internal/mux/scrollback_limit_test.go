@@ -57,22 +57,19 @@ func TestVTEmulatorKeepsTheHistoryItsLimitAllows(t *testing.T) {
 	}
 }
 
-func TestPaneScrollbackWidthsFollowByteEviction(t *testing.T) {
+func TestPaneScrollbackStatsReportTheByteLimit(t *testing.T) {
 	t.Parallel()
 
 	limit := proto.ScrollbackLimit{Bytes: 200_000}
 	emu := NewVTEmulatorWithDrainAndScrollbackLimit(80, 2, limit)
 	t.Cleanup(func() { _ = emu.Close() })
 	p := &Pane{ID: 1, emulator: emu, scrollback: limit}
-	wireScrollbackCallbacks(p)
 
 	writeNumberedRows(t, emu, 5000, 80)
 
-	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want || want >= 5000 {
-		t.Fatalf("scrollback widths = %d entries for %d rows, want one per row after eviction", got, want)
-	}
-	if got := p.ScrollbackStats().LimitBytes; got != 200_000 {
-		t.Fatalf("ScrollbackStats().LimitBytes = %d, want 200000", got)
+	stats := p.ScrollbackStats()
+	if stats.LimitBytes != 200_000 || stats.LiveLines >= 5000 {
+		t.Fatalf("ScrollbackStats() = limit %d bytes, %d live lines; want 200000 and fewer than the 5000 written", stats.LimitBytes, stats.LiveLines)
 	}
 }
 

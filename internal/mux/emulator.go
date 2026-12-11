@@ -136,18 +136,20 @@ type TerminalEmulator interface {
 
 // vtEmulator wraps internal/vt.Emulator.
 type vtEmulator struct {
-	emu                *vt.Emulator
-	w                  atomic.Int32
-	h                  atomic.Int32
-	cursorHidden       atomic.Bool
-	altScreen          atomic.Bool
-	mouseFlags         atomic.Uint32
-	scrollbackPushed   atomic.Uint64
-	scrollbackClears   atomic.Uint64
-	scrollbackEpoch    atomic.Uint64
-	scrollbackPopFn    func(count int)
-	scrollbackReflowFn func(width int)
-	scrollbackPushFn   func(count, width int)
+	emu              *vt.Emulator
+	w                atomic.Int32
+	h                atomic.Int32
+	cursorHidden     atomic.Bool
+	altScreen        atomic.Bool
+	mouseFlags       atomic.Uint32
+	scrollbackPushed atomic.Uint64
+	scrollbackClears atomic.Uint64
+	scrollbackEpoch  atomic.Uint64
+	// scrollbackPopFn and scrollbackReflowFn run when rows already in
+	// scrollback change: some came back onto the screen, or all were
+	// rewrapped.
+	scrollbackPopFn    func()
+	scrollbackReflowFn func()
 	scrollbackClearFn  func()
 }
 
@@ -194,20 +196,17 @@ func NewVTEmulatorWithScrollbackLimit(width, height int, limit proto.ScrollbackL
 			if count > 0 {
 				v.scrollbackPushed.Add(uint64(count))
 			}
-			if v.scrollbackPushFn != nil {
-				v.scrollbackPushFn(count, width)
-			}
 		},
 		ScrollbackPop: func(count int) {
 			v.scrollbackEpoch.Add(1)
 			if v.scrollbackPopFn != nil {
-				v.scrollbackPopFn(count)
+				v.scrollbackPopFn()
 			}
 		},
 		ScrollbackReflow: func() {
 			v.scrollbackEpoch.Add(1)
 			if v.scrollbackReflowFn != nil {
-				v.scrollbackReflowFn(v.emu.Scrollback().Width())
+				v.scrollbackReflowFn()
 			}
 		},
 		ScrollbackClear: func() {
@@ -525,17 +524,12 @@ func EmulatorScrollbackLines(emu TerminalEmulator) []string {
 // EmulatorScrollbackHistoryLines returns retained scrollback rows with their
 // tracked source widths. The widths slice is indexed by scrollback row; entries
 // beyond its length report zero width (unknown).
-func EmulatorScrollbackHistoryLines(emu TerminalEmulator, widths []int) []CaptureHistoryLine {
+func EmulatorScrollbackHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
 	lines := make([]CaptureHistoryLine, emu.ScrollbackLen())
 	for y := range len(lines) {
-		sourceWidth := 0
-		if y < len(widths) {
-			sourceWidth = widths[y]
-		}
 		lines[y] = CaptureHistoryLine{
-			Text:        emu.ScrollbackLineText(y),
-			SourceWidth: sourceWidth,
-			Wrapped:     emu.ScrollbackLineWrapped(y),
+			Text:    emu.ScrollbackLineText(y),
+			Wrapped: emu.ScrollbackLineWrapped(y),
 		}
 	}
 	return lines
@@ -571,13 +565,12 @@ func emulatorScrollbackStyledLinesFrom(emu TerminalEmulator, start int) []proto.
 // EmulatorContentHistoryLines returns visible screen rows with the width they
 // were wrapped at and whether each soft-wraps onto the next row.
 func EmulatorContentHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
-	width, rows := emu.Size()
+	_, rows := emu.Size()
 	lines := make([]CaptureHistoryLine, rows)
 	for y := 0; y < rows; y++ {
 		lines[y] = CaptureHistoryLine{
-			Text:        emu.ScreenLineText(y),
-			SourceWidth: width,
-			Wrapped:     y+1 < rows && emu.LineWrapped(y+1),
+			Text:    emu.ScreenLineText(y),
+			Wrapped: y+1 < rows && emu.LineWrapped(y+1),
 		}
 	}
 	return lines

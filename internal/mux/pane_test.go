@@ -362,9 +362,9 @@ func TestCaptureSnapshotRewrapsLiveScrollbackOnResize(t *testing.T) {
 
 	snap := p.CaptureSnapshot()
 	want := []CaptureHistoryLine{
-		{Text: "0123456789", SourceWidth: 10, Wrapped: true},
-		{Text: "0123456789", SourceWidth: 10},
-		{Text: "ABCDEFGHIJ", SourceWidth: 10},
+		{Text: "0123456789", Wrapped: true},
+		{Text: "0123456789"},
+		{Text: "ABCDEFGHIJ"},
 	}
 	if !slices.Equal(snap.LiveHistory, want) {
 		t.Fatalf("LiveHistory = %#v, want the 20-column row rewrapped at 10: %#v", snap.LiveHistory, want)
@@ -437,49 +437,11 @@ func TestCaptureSnapshotTrimsLiveScrollbackWidthMetadataWithCap(t *testing.T) {
 		t.Fatalf("LiveHistory len = %d, want 2", len(snap.LiveHistory))
 	}
 	// Each resize rewrapped the history at the new width.
-	if got := snap.LiveHistory[0]; got.Text != "222222" || got.SourceWidth != 7 {
-		t.Fatalf("LiveHistory[0] = %#v, want text=%q width=7", got, "222222")
+	if got := snap.LiveHistory[0]; got.Text != "222222" {
+		t.Fatalf("LiveHistory[0] = %#v, want text=%q", got, "222222")
 	}
-	if got := snap.LiveHistory[1]; got.Text != "3333333" || got.SourceWidth != 7 {
-		t.Fatalf("LiveHistory[1] = %#v, want text=%q width=7", got, "3333333")
-	}
-}
-
-func TestPaneScrollbackWidthClearsWithScrollback(t *testing.T) {
-	t.Parallel()
-
-	emu := NewVTEmulatorWithDrainAndScrollback(5, 1, 2)
-	p := &Pane{
-		ID:         1,
-		emulator:   emu,
-		scrollback: proto.ScrollbackLimit{Lines: 2},
-	}
-	wireScrollbackCallbacks(p)
-
-	mustWrite(t, emu, []byte("11111\r\n"))
-
-	if got := p.ScrollbackSourceWidth(0); got != 5 {
-		t.Fatalf("ScrollbackSourceWidth(0) = %d, want 5", got)
-	}
-
-	emu.(*vtEmulator).emu.ClearScrollback()
-
-	if got := p.ScrollbackSourceWidth(0); got != 0 {
-		t.Fatalf("ScrollbackSourceWidth(0) after clear = %d, want 0", got)
-	}
-}
-
-func TestPaneRecordScrollbackPushKeepsAllocationsBounded(t *testing.T) {
-	// Not parallel: testing.AllocsPerRun panics in parallel tests.
-	p := &Pane{
-		scrollbackWidths: make([]int, 0, 1024),
-	}
-
-	if got := testing.AllocsPerRun(1000, func() {
-		p.recordScrollbackPush(1, 80)
-		p.clearScrollbackWidths()
-	}); got != 0 {
-		t.Fatalf("recordScrollbackPush allocated %.2f allocs/op, want 0", got)
+	if got := snap.LiveHistory[1]; got.Text != "3333333" {
+		t.Fatalf("LiveHistory[1] = %#v, want text=%q", got, "3333333")
 	}
 }
 
@@ -498,9 +460,6 @@ func TestPaneED3DropsRestoredHistory(t *testing.T) {
 	snap := p.CaptureSnapshot()
 	if len(snap.History) != 0 {
 		t.Fatalf("History after ED 3 = %q, want empty (restored and live history erased)", snap.History)
-	}
-	if got := p.loadScrollbackWidths(); len(got) != 0 {
-		t.Fatalf("scrollback widths after ED 3 = %v, want empty", got)
 	}
 }
 
@@ -522,12 +481,9 @@ func TestPaneAltScreenScrollingLeavesHistoryBookkeepingAlone(t *testing.T) {
 	if got := emu.ScrollbackPushed() - pushedBefore; got != 0 {
 		t.Fatalf("ScrollbackPushed() delta from alternate-screen scrolling = %d, want 0", got)
 	}
-	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want {
-		t.Fatalf("scrollback widths = %d entries, want %d (one per main-screen history row)", got, want)
-	}
 }
 
-func TestPaneHeightGrowDropsWidthsOfRowsPulledBack(t *testing.T) {
+func TestPaneHeightGrowBumpsHistoryVersions(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
@@ -535,14 +491,15 @@ func TestPaneHeightGrowDropsWidthsOfRowsPulledBack(t *testing.T) {
 	wireScrollbackCallbacks(p)
 	mustWrite(t, emu, []byte("a1\r\na2\r\na3\r\na4\r\na5"))
 	epochBefore := emu.ScrollbackEpoch()
+	seqBefore := p.paneHistorySeq.Load()
 
 	emu.Resize(20, 4)
 
 	if got, want := EmulatorScrollbackLines(emu), []string{"a1"}; !slices.Equal(got, want) {
 		t.Fatalf("scrollback after growing = %q, want %q", got, want)
 	}
-	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want {
-		t.Fatalf("scrollback widths = %d entries, want %d", got, want)
+	if p.paneHistorySeq.Load() == seqBefore {
+		t.Fatal("pane history version unchanged after rows were pulled back out of scrollback")
 	}
 	if emu.ScrollbackEpoch() == epochBefore {
 		t.Fatal("ScrollbackEpoch() unchanged after rows were pulled back out of scrollback")
@@ -560,8 +517,5 @@ func TestPaneRISDropsRetainedHistory(t *testing.T) {
 
 	if got := p.CaptureSnapshot().History; len(got) != 0 {
 		t.Fatalf("History after RIS = %q, want empty", got)
-	}
-	if got := p.loadScrollbackWidths(); len(got) != 0 {
-		t.Fatalf("scrollback widths after RIS = %v, want empty", got)
 	}
 }

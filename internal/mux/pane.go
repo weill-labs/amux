@@ -102,7 +102,6 @@ type Pane struct {
 	paneHistorySeq   atomic.Uint64
 	paneHistoryCache proto.PaneHistoryPayloadCache
 	baseHistory      atomic.Pointer[paneBaseHistory]
-	scrollbackWidths []int
 	scrollback       proto.ScrollbackLimit
 
 	// input, when non-nil, receives Write() calls instead of the PTY. Set only
@@ -380,54 +379,10 @@ func (p *Pane) loadBaseHistory() []string {
 	return base.lines
 }
 
-// Scrollback width callbacks fire synchronously during actor-owned emulator
-// writes, so the width slice can be reused in place without atomic snapshots.
-func (p *Pane) loadScrollbackWidths() []int {
-	return p.scrollbackWidths
-}
-
-func (p *Pane) recordScrollbackPush(count, width int) {
-	if count <= 0 || width <= 0 {
-		return
-	}
-	for range count {
-		p.scrollbackWidths = append(p.scrollbackWidths, width)
-	}
-	// The emulator has already evicted what its line and byte limits drop.
-	if p.emulator == nil {
-		return
-	}
-	if overflow := len(p.scrollbackWidths) - p.emulator.ScrollbackLen(); overflow > 0 {
-		copy(p.scrollbackWidths, p.scrollbackWidths[overflow:])
-		p.scrollbackWidths = p.scrollbackWidths[:len(p.scrollbackWidths)-overflow]
-	}
-}
-
-// recordScrollbackPop drops the widths of the newest count rows, which the
-// emulator took back out of scrollback onto the screen.
-func (p *Pane) recordScrollbackPop(count int) {
-	if count > 0 {
-		p.scrollbackWidths = p.scrollbackWidths[:max(len(p.scrollbackWidths)-count, 0)]
-	}
+// recordScrollbackChange runs when the emulator takes rows back out of
+// scrollback or rewraps it: rows already sent as history changed.
+func (p *Pane) recordScrollbackChange() {
 	p.paneHistorySeq.Add(1)
-}
-
-// recordScrollbackReflow runs after a width change rewrapped the emulator's
-// scrollback: every row is now wrapped at width.
-func (p *Pane) recordScrollbackReflow(width int) {
-	n := 0
-	if p.emulator != nil {
-		n = p.emulator.ScrollbackLen()
-	}
-	p.scrollbackWidths = p.scrollbackWidths[:0]
-	for range n {
-		p.scrollbackWidths = append(p.scrollbackWidths, width)
-	}
-	p.paneHistorySeq.Add(1)
-}
-
-func (p *Pane) clearScrollbackWidths() {
-	p.scrollbackWidths = p.scrollbackWidths[:0]
 }
 
 // clearRetainedScrollback runs when the emulator erases its scrollback (ED 3,
@@ -437,23 +392,10 @@ func (p *Pane) clearScrollbackWidths() {
 // above the new one. Like the push callback, it fires synchronously during
 // actor-owned emulator writes.
 func (p *Pane) clearRetainedScrollback() {
-	p.clearScrollbackWidths()
 	if len(p.loadBaseHistory()) > 0 {
 		p.baseHistory.Store(&paneBaseHistory{})
 	}
 	p.paneHistorySeq.Add(1)
-}
-
-// ScrollbackSourceWidth returns the pane width at which the scrollback row
-// was originally wrapped. Returns zero when unknown.
-func (p *Pane) ScrollbackSourceWidth(row int) int {
-	return paneActorValue(p, func() int {
-		widths := p.loadScrollbackWidths()
-		if row < 0 || row >= len(widths) {
-			return 0
-		}
-		return widths[row]
-	})
 }
 
 // loadPTY returns the PTY master, or nil once the pane has been detached or

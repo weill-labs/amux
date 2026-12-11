@@ -130,13 +130,13 @@ type PaneMeta struct {
 	TrackedIssues []TrackedIssue    `json:"tracked_issues,omitempty"`
 }
 
-// CaptureHistoryLine is one retained scrollback row plus the width it was
-// wrapped at when it entered live scrollback. Wrapped reports a soft wrap:
-// the row's text continues on the next row.
+// CaptureHistoryLine is one retained scrollback or screen row, its trailing
+// blanks trimmed. Wrapped reports a soft wrap: the row's text continues on
+// the next row. Scrollback rewraps with the screen, so every row is wrapped
+// at the pane's current width.
 type CaptureHistoryLine struct {
-	Text        string
-	SourceWidth int
-	Wrapped     bool
+	Text    string
+	Wrapped bool
 }
 
 // StyledLine is one frozen line of text plus optional per-cell styling.

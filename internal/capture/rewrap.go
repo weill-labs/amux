@@ -7,12 +7,23 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
-// HistoryLine is one raw history/content row plus the width it was wrapped at.
-// SourceWidth is zero when the original wrap width is unknown.
+// HistoryLine is one history or content row. Wrapped reports a soft wrap:
+// the row's text, trailing blanks included, continues on the next row.
 type HistoryLine struct {
-	Text        string
-	SourceWidth int
-	Wrapped     bool
+	Text    string
+	Wrapped bool
+}
+
+// NewHistoryLine makes the row of a pane width wide whose trimmed text is
+// text. A soft-wrapped row gets back its trailing blanks: they are part of
+// the line that continues on the next row.
+func NewHistoryLine(text string, wrapped bool, width int) HistoryLine {
+	if wrapped {
+		if pad := width - ansi.StringWidth(text); pad > 0 {
+			text += strings.Repeat(" ", pad)
+		}
+	}
+	return HistoryLine{Text: text, Wrapped: wrapped}
 }
 
 // HistoryBuffer is the transformed history/content payload for capture output.
@@ -22,8 +33,9 @@ type HistoryBuffer struct {
 	Cursor  proto.CaptureCursor
 }
 
-// RewrapHistoryBuffer reconstructs logical lines from tracked live rows and
-// rewraps them to the requested width. Base history rows are preserved as-is.
+// RewrapHistoryBuffer joins soft-wrapped live rows back into the lines that
+// were printed and rewraps them to the requested width. Base history rows
+// are preserved as-is.
 func RewrapHistoryBuffer(baseHistory []string, liveHistory, content []HistoryLine, cursor proto.CaptureCursor, targetWidth int) HistoryBuffer {
 	out := HistoryBuffer{
 		History: append([]string(nil), baseHistory...),
@@ -81,7 +93,7 @@ func buildLogicalBuffer(liveHistory, content []HistoryLine, cursor proto.Capture
 				logical[len(logical)-1].HasContent = true
 			}
 			logicalIndexes[i] = logicalIndexes[i-1]
-			baseOffsets[i] = baseOffsets[i-1] + rows[i-1].SourceWidth
+			baseOffsets[i] = baseOffsets[i-1] + ansi.StringWidth(rows[i-1].Text)
 			continue
 		}
 		logical = append(logical, logicalLine{
@@ -114,10 +126,8 @@ func buildLogicalBuffer(liveHistory, content []HistoryLine, cursor proto.Capture
 	return logical, logicalIndex, logicalOffset
 }
 
-func shouldJoinRows(prev, next HistoryLine) bool {
-	return prev.SourceWidth > 0 &&
-		prev.Wrapped &&
-		prev.SourceWidth == next.SourceWidth
+func shouldJoinRows(prev, _ HistoryLine) bool {
+	return prev.Wrapped
 }
 
 func rewrapLogicalLine(line string, targetWidth int) []string {

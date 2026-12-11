@@ -17,14 +17,14 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 
 		base := []string{"persisted-narrow-fragment"}
 		live := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
-			{Text: "abcdefghij", SourceWidth: 20},
-			{Text: "short hard break", SourceWidth: 20},
+			{Text: "01234567890123456789", Wrapped: true},
+			{Text: "abcdefghij"},
+			{Text: "short hard break"},
 		}
 		content := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
-			{Text: "abcdefghij", SourceWidth: 20},
-			{Text: "", SourceWidth: 20},
+			{Text: "01234567890123456789", Wrapped: true},
+			{Text: "abcdefghij"},
+			{Text: ""},
 		}
 
 		got := RewrapHistoryBuffer(base, live, content, proto.CaptureCursor{Row: 1, Col: 6}, 80)
@@ -44,23 +44,40 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		}
 	})
 
-	t.Run("respects mixed source widths across live history segments", func(t *testing.T) {
+	t.Run("joins only rows that soft-wrap", func(t *testing.T) {
 		t.Parallel()
 
+		// A row that fills the width but ends with a hard line break stays
+		// its own line.
 		live := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
-			{Text: "abcdefghij", SourceWidth: 20},
-			{Text: "ABCDEFGHIJ", SourceWidth: 10, Wrapped: true},
-			{Text: "KLMNOPQRST", SourceWidth: 10, Wrapped: true},
-			{Text: "tail", SourceWidth: 10},
+			{Text: "0123456789", Wrapped: true},
+			{Text: "abcdefghij"},
+			{Text: "ABCDEFGHIJ"},
+			{Text: "KLMNOPQRST", Wrapped: true},
+			{Text: "tail"},
 		}
 
 		got := RewrapHistoryBuffer(nil, live, nil, proto.CaptureCursor{}, 80)
 		want := []string{
-			"01234567890123456789abcdefghij",
-			"ABCDEFGHIJKLMNOPQRSTtail",
+			"0123456789abcdefghij",
+			"ABCDEFGHIJ",
+			"KLMNOPQRSTtail",
 		}
 		if !reflect.DeepEqual(got.History, want) {
+			t.Fatalf("History = %#v, want %#v", got.History, want)
+		}
+	})
+
+	t.Run("keeps the blanks at the end of a soft-wrapped row", func(t *testing.T) {
+		t.Parallel()
+
+		live := []HistoryLine{
+			NewHistoryLine("words at", true, 10),
+			NewHistoryLine("the edge", false, 10),
+		}
+
+		got := RewrapHistoryBuffer(nil, live, nil, proto.CaptureCursor{}, 80)
+		if want := []string{"words at  the edge"}; !reflect.DeepEqual(got.History, want) {
 			t.Fatalf("History = %#v, want %#v", got.History, want)
 		}
 	})
@@ -69,8 +86,8 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		content := []HistoryLine{
-			{Text: "界界界界界", SourceWidth: 10, Wrapped: true},
-			{Text: "界界界界界", SourceWidth: 10},
+			{Text: "界界界界界", Wrapped: true},
+			{Text: "界界界界界"},
 		}
 
 		got := RewrapHistoryBuffer(nil, nil, content, proto.CaptureCursor{Row: 1, Col: 10}, 12)
@@ -120,8 +137,8 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		content := []HistoryLine{
-			{Text: "alpha", SourceWidth: 5},
-			{Text: "beta", SourceWidth: 4},
+			{Text: "alpha"},
+			{Text: "beta"},
 		}
 
 		got := RewrapHistoryBuffer(nil, nil, content, proto.CaptureCursor{Row: 1, Col: 2}, 0)
@@ -137,8 +154,8 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		content := []HistoryLine{
-			{Text: "abcdef", SourceWidth: 6},
-			{Text: "gh", SourceWidth: 2},
+			{Text: "abcdef"},
+			{Text: "gh"},
 		}
 
 		got := RewrapHistoryBuffer(nil, nil, content, proto.CaptureCursor{Row: 1, Col: 1}, 3)
@@ -154,8 +171,8 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		content := []HistoryLine{
-			{Text: "", SourceWidth: 4},
-			{Text: "next", SourceWidth: 4},
+			{Text: ""},
+			{Text: "next"},
 		}
 
 		got := RewrapHistoryBuffer(nil, nil, content, proto.CaptureCursor{Row: 1, Col: 0}, 3)
@@ -173,9 +190,8 @@ func wrappedHistoryRows(text string, width int) []HistoryLine {
 	lines := make([]HistoryLine, len(rows))
 	for i, row := range rows {
 		lines[i] = HistoryLine{
-			Text:        row,
-			SourceWidth: width,
-			Wrapped:     i < len(rows)-1,
+			Text:    row,
+			Wrapped: i < len(rows)-1,
 		}
 	}
 	return lines
