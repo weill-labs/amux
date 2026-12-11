@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"fmt"
 	"image/color"
 	"testing"
 
@@ -217,5 +218,62 @@ func TestEraseDisplay3KeepsScreenAndFiresScrollbackClear(t *testing.T) {
 		if got := visibleRowText(e, y, 10); got != want {
 			t.Fatalf("row %d after ED 3 = %q, want %q (ED 3 must not erase the screen)", y, got, want)
 		}
+	}
+}
+
+func TestAltScreenKeepsNoScrollback(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(10, 3)
+	pushes := 0
+	e.SetCallbacks(Callbacks{ScrollbackPush: func(n, _ int) { pushes += n }})
+	_, _ = e.WriteString("\x1b[?1049h")
+	for i := range 20 {
+		_, _ = e.WriteString(fmt.Sprintf("alt-%02d\r\n", i))
+	}
+
+	if sb := e.scrs[1].Scrollback(); sb != nil {
+		t.Fatalf("alternate screen scrollback = %d lines, want none", sb.Len())
+	}
+	if pushes != 0 {
+		t.Fatalf("ScrollbackPush callbacks on the alternate screen = %d lines, want 0", pushes)
+	}
+	_, _ = e.WriteString("\x1b[?1049l")
+	if got := e.ScrollbackLen(); got != 0 {
+		t.Fatalf("main ScrollbackLen() after leaving the alternate screen = %d, want 0", got)
+	}
+}
+
+func TestAltScreenResizeDoesNotReflow(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		width         int
+		wantRow0      string
+		wantRow1      string
+		wantRow1Wraps bool
+	}{
+		{name: "narrower truncates", width: 5, wantRow0: "01234", wantRow1: "abcde", wantRow1Wraps: true},
+		{name: "wider keeps rows apart", width: 20, wantRow0: "0123456789", wantRow1: "abcdefghij", wantRow1Wraps: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := NewEmulator(10, 3)
+			_, _ = e.WriteString("\x1b[?1049h0123456789abcdefghij")
+			e.Resize(tt.width, 3)
+
+			if got := visibleRowText(e, 0, tt.width); got != tt.wantRow0 {
+				t.Fatalf("row 0 = %q, want %q", got, tt.wantRow0)
+			}
+			if got := visibleRowText(e, 1, tt.width); got != tt.wantRow1 {
+				t.Fatalf("row 1 = %q, want %q", got, tt.wantRow1)
+			}
+			if got := e.LineWrapped(1); got != tt.wantRow1Wraps {
+				t.Fatalf("LineWrapped(1) = %v, want %v", got, tt.wantRow1Wraps)
+			}
+		})
 	}
 }

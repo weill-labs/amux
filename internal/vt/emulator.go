@@ -106,6 +106,11 @@ func NewEmulator(w, h int) *Emulator {
 	t := new(Emulator)
 	t.scrs[0] = *NewScreen(w, h)
 	t.scrs[1] = *NewScreen(w, h)
+	// The alternate screen keeps no history, as in xterm and Ghostty
+	// (switchScreen creates it with max_scrollback_bytes = 0). Without this
+	// it kept a hidden ring of its own and fired ScrollbackPush for lines
+	// that never reached the main screen's scrollback.
+	t.scrs[1].SetScrollback(nil)
 	t.scr = &t.scrs[0]
 	t.scrs[0].cb = &t.cb
 	t.scrs[1].cb = &t.cb
@@ -356,11 +361,13 @@ func (e *Emulator) Cursor() Cursor {
 // Resize resizes the terminal.
 func (e *Emulator) Resize(width int, height int) {
 	oldWidth := e.Width()
+	// Only the main screen reflows. Full-screen programs on the alternate
+	// screen redraw for the new size themselves, so it is resized without
+	// rewrapping, as Ghostty does (Terminal.resize passes reflow = false).
+	e.scrs[1].resizePlain(width, height)
 	if width > oldWidth {
-		for i := range e.scrs {
-			// cursorPhantom only applies to the active screen tracked by e.scr.
-			e.scrs[i].resizeWider(width, height, e.scr == &e.scrs[i] && e.atPhantom)
-		}
+		// cursorPhantom only applies to the active screen tracked by e.scr.
+		e.scrs[0].resizeWider(width, height, e.scr == &e.scrs[0] && e.atPhantom)
 		e.tabstops = uv.DefaultTabStops(width)
 		e.atPhantom = false
 		if e.isModeSet(ansi.ModeInBandResize) {
@@ -369,10 +376,8 @@ func (e *Emulator) Resize(width int, height int) {
 		return
 	}
 
-	for i := range e.scrs {
-		// cursorPhantom only applies to the active screen tracked by e.scr.
-		e.scrs[i].resizeNarrow(width, height, i == 0, e.scr == &e.scrs[i] && e.atPhantom)
-	}
+	// cursorPhantom only applies to the active screen tracked by e.scr.
+	e.scrs[0].resizeNarrow(width, height, true, e.scr == &e.scrs[0] && e.atPhantom)
 	e.tabstops = uv.DefaultTabStops(width)
 	e.atPhantom = false
 

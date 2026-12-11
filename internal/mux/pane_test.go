@@ -504,3 +504,26 @@ func TestPaneED3DropsRestoredHistory(t *testing.T) {
 		t.Fatalf("scrollback widths after ED 3 = %v, want empty", got)
 	}
 }
+
+func TestPaneAltScreenScrollingLeavesHistoryBookkeepingAlone(t *testing.T) {
+	t.Parallel()
+
+	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
+	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	wireScrollbackCallbacks(p)
+	mustWrite(t, emu, []byte("main-1\r\nmain-2\r\nmain-3"))
+	pushedBefore := emu.ScrollbackPushed()
+
+	mustWrite(t, emu, []byte("\x1b[?1049h"))
+	for i := range 10 {
+		mustWrite(t, emu, []byte(fmt.Sprintf("\r\nalt-%d", i)))
+	}
+	mustWrite(t, emu, []byte("\x1b[?1049l"))
+
+	if got := emu.ScrollbackPushed() - pushedBefore; got != 0 {
+		t.Fatalf("ScrollbackPushed() delta from alternate-screen scrolling = %d, want 0", got)
+	}
+	if got, want := len(p.loadScrollbackWidths()), emu.ScrollbackLen(); got != want {
+		t.Fatalf("scrollback widths = %d entries, want %d (one per main-screen history row)", got, want)
+	}
+}
