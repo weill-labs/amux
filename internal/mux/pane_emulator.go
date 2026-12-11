@@ -49,6 +49,7 @@ func wireScrollbackCallbacks(p *Pane) {
 		vte.scrollbackPushFn = p.recordScrollbackPush
 		vte.scrollbackClearFn = p.clearRetainedScrollback
 		vte.scrollbackPopFn = p.recordScrollbackPop
+		vte.scrollbackReflowFn = p.recordScrollbackReflow
 	}
 }
 

@@ -806,3 +806,28 @@ func TestCaptureScrollbackSnapshotRebuildsAfterRowsArePulledBack(t *testing.T) {
 		t.Fatalf("snapshot scrollback = %q, want %q", got, want)
 	}
 }
+
+func TestCaptureScrollbackSnapshotRebuildsAfterAWidthChangeRewrapsHistory(t *testing.T) {
+	t.Parallel()
+
+	emu := mux.NewVTEmulatorWithDrainAndScrollback(10, 2, 100)
+	if _, err := emu.Write([]byte("abcdefghijklmnopqrst\r\nb1\r\nb2\r\nb3")); err != nil {
+		t.Fatal(err)
+	}
+	state := captureScrollbackSnapshot(emu, paneRenderSnapshotState{})
+
+	emu.Resize(20, 2) // joins abcdefghij + klmnopqrst into one history row
+	if _, err := emu.Write([]byte("\r\nb4")); err != nil {
+		t.Fatal(err)
+	}
+	state = captureScrollbackSnapshot(emu, state)
+
+	got := make([]string, len(state.scrollback))
+	for i, line := range state.scrollback {
+		got[i] = line.text
+	}
+	want := mux.EmulatorScrollbackLines(emu)
+	if !slices.Equal(got, want) || want[0] != "abcdefghijklmnopqrst" {
+		t.Fatalf("snapshot scrollback = %q, want the rewrapped %q", got, want)
+	}
+}

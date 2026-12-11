@@ -345,7 +345,7 @@ func TestCaptureSnapshotIncludesCursorBlock(t *testing.T) {
 	}
 }
 
-func TestCaptureSnapshotTracksLiveScrollbackSourceWidthsAcrossResize(t *testing.T) {
+func TestCaptureSnapshotRewrapsLiveScrollbackOnResize(t *testing.T) {
 	t.Parallel()
 
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 1, 4)
@@ -361,14 +361,13 @@ func TestCaptureSnapshotTracksLiveScrollbackSourceWidthsAcrossResize(t *testing.
 	mustWrite(t, emu, []byte("ABCDEFGHIJ\r\n"))
 
 	snap := p.CaptureSnapshot()
-	if len(snap.LiveHistory) != 2 {
-		t.Fatalf("LiveHistory len = %d, want 2", len(snap.LiveHistory))
+	want := []CaptureHistoryLine{
+		{Text: "0123456789", SourceWidth: 10, Wrapped: true},
+		{Text: "0123456789", SourceWidth: 10},
+		{Text: "ABCDEFGHIJ", SourceWidth: 10},
 	}
-	if got := snap.LiveHistory[0]; got.Text != "01234567890123456789" || got.SourceWidth != 20 {
-		t.Fatalf("LiveHistory[0] = %#v, want text=%q width=20", got, "01234567890123456789")
-	}
-	if got := snap.LiveHistory[1]; got.Text != "ABCDEFGHIJ" || got.SourceWidth != 10 {
-		t.Fatalf("LiveHistory[1] = %#v, want text=%q width=10", got, "ABCDEFGHIJ")
+	if !slices.Equal(snap.LiveHistory, want) {
+		t.Fatalf("LiveHistory = %#v, want the 20-column row rewrapped at 10: %#v", snap.LiveHistory, want)
 	}
 }
 
@@ -437,8 +436,9 @@ func TestCaptureSnapshotTrimsLiveScrollbackWidthMetadataWithCap(t *testing.T) {
 	if len(snap.LiveHistory) != 2 {
 		t.Fatalf("LiveHistory len = %d, want 2", len(snap.LiveHistory))
 	}
-	if got := snap.LiveHistory[0]; got.Text != "222222" || got.SourceWidth != 6 {
-		t.Fatalf("LiveHistory[0] = %#v, want text=%q width=6", got, "222222")
+	// Each resize rewrapped the history at the new width.
+	if got := snap.LiveHistory[0]; got.Text != "222222" || got.SourceWidth != 7 {
+		t.Fatalf("LiveHistory[0] = %#v, want text=%q width=7", got, "222222")
 	}
 	if got := snap.LiveHistory[1]; got.Text != "3333333" || got.SourceWidth != 7 {
 		t.Fatalf("LiveHistory[1] = %#v, want text=%q width=7", got, "3333333")

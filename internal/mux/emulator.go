@@ -136,18 +136,19 @@ type TerminalEmulator interface {
 
 // vtEmulator wraps internal/vt.Emulator.
 type vtEmulator struct {
-	emu               *vt.Emulator
-	w                 atomic.Int32
-	h                 atomic.Int32
-	cursorHidden      atomic.Bool
-	altScreen         atomic.Bool
-	mouseFlags        atomic.Uint32
-	scrollbackPushed  atomic.Uint64
-	scrollbackClears  atomic.Uint64
-	scrollbackEpoch   atomic.Uint64
-	scrollbackPopFn   func(count int)
-	scrollbackPushFn  func(count, width int)
-	scrollbackClearFn func()
+	emu                *vt.Emulator
+	w                  atomic.Int32
+	h                  atomic.Int32
+	cursorHidden       atomic.Bool
+	altScreen          atomic.Bool
+	mouseFlags         atomic.Uint32
+	scrollbackPushed   atomic.Uint64
+	scrollbackClears   atomic.Uint64
+	scrollbackEpoch    atomic.Uint64
+	scrollbackPopFn    func(count int)
+	scrollbackReflowFn func(width int)
+	scrollbackPushFn   func(count, width int)
+	scrollbackClearFn  func()
 }
 
 type responsePipeWriteCloser interface {
@@ -201,6 +202,12 @@ func NewVTEmulatorWithScrollbackLimit(width, height int, limit proto.ScrollbackL
 			v.scrollbackEpoch.Add(1)
 			if v.scrollbackPopFn != nil {
 				v.scrollbackPopFn(count)
+			}
+		},
+		ScrollbackReflow: func() {
+			v.scrollbackEpoch.Add(1)
+			if v.scrollbackReflowFn != nil {
+				v.scrollbackReflowFn(v.emu.Scrollback().Width())
 			}
 		},
 		ScrollbackClear: func() {

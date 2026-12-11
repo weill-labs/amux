@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // realisticTerminalPayload generates n bytes of colored text with ANSI SGR
@@ -179,4 +181,46 @@ func BenchmarkScreenContains(b *testing.B) {
 			emu.ScreenContains(target)
 		}
 	})
+}
+
+// BenchmarkResizeWidthWithFullHistory measures a width change of one pane
+// whose history is full at the default 20 MB limit, as the client renderer
+// actor does for every pane on a layout change. The history mixes short
+// lines and long soft-wrapped ones, like an agent transcript. Lines holding
+// wide characters cost a walk of their cells to rewrap.
+func BenchmarkResizeWidthWithFullHistory(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		word string
+	}{
+		{name: "ascii", word: "transcript words wrap across rows "},
+		{name: "wide", word: "transcript 漢字 wrap across rows "},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			emu := NewVTEmulatorWithScrollbackLimit(80, 24, proto.ScrollbackLimit{})
+			defer emu.Close()
+
+			var payload strings.Builder
+			long := strings.Repeat(tc.word, 8)
+			for line := 0; payload.Len() < 32<<20; line++ {
+				if line%4 == 0 {
+					fmt.Fprintf(&payload, "\033[3%dm%06d %s\033[0m\r\n", line%8, line, long)
+				} else {
+					fmt.Fprintf(&payload, "%06d short line\r\n", line)
+				}
+			}
+			mustWrite(b, emu, []byte(payload.String()))
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; b.Loop(); i++ {
+				if i%2 == 0 {
+					emu.Resize(120, 24)
+				} else {
+					emu.Resize(80, 24)
+				}
+			}
+			b.ReportMetric(float64(emu.ScrollbackLen()), "history-rows")
+		})
+	}
 }

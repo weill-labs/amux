@@ -11,40 +11,115 @@ type reflowPosition struct {
 	offset  int
 }
 
-func (s *Screen) resizeWider(width, height int, cursorPhantom bool) {
-	if s.buf == nil {
-		s.buf = uv.NewRenderBuffer(width, height)
-		s.resetUsed()
-		s.scroll = s.buf.Bounds()
+// reflowWidth changes the main screen's width and rewraps it together with
+// its scrollback, as Ghostty's PageList.resizeCols does:
+//
+//   - A history line that soft-wraps onto the top row is taken back out of
+//     scrollback and rewrapped with the screen.
+//   - Scrollback is rewrapped at the new width (Scrollback.Reflow).
+//   - The screen's lines are rewrapped. When they take more rows than the
+//     screen has, the rows above the cursor's window go into scrollback;
+//     when they take fewer, rows come back out of scrollback to fill the
+//     top, so the screen stays the newest rows of the whole history.
+//
+// Styles and hyperlinks move with their cells, and a wide cell that does
+// not fit at the end of a row moves whole to the next row.
+func (s *Screen) reflowWidth(width int, cursorPhantom bool) {
+	oldWidth, height := s.buf.Width(), s.buf.Height()
+	if width == oldWidth {
 		return
 	}
-
-	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
-	if width <= oldWidth {
+	if oldWidth <= 0 || height <= 0 || width <= 0 {
 		s.resizePlain(width, height)
 		return
 	}
+	s.ensureLineWraps(height)
+	lines := s.buf.Lines[:height]
+	continues := s.wrapped[:height]
+	cur, saved := s.cur.Position, s.saved.Position
+	sb := s.scrollback
 
-	if oldWidth <= 0 || oldHeight <= 0 {
-		s.resizePlain(width, height)
-		return
+	if sb != nil && sb.Len() > 0 && sb.Wrapped(sb.Len()-1) {
+		k := sb.NewestLineRows()
+		popped, _ := sb.PopNewest(k)
+		joined := make([]uv.Line, 0, len(popped)+height)
+		joinedContinues := make([]bool, 0, len(popped)+height)
+		for i, row := range popped {
+			joined = append(joined, padReflowLine(row, oldWidth))
+			joinedContinues = append(joinedContinues, i > 0)
+		}
+		joined = append(joined, lines...)
+		joinedContinues = append(joinedContinues, true)
+		joinedContinues = append(joinedContinues, continues[1:]...)
+		lines, continues = joined, joinedContinues
+		cur.Y += len(popped)
+		saved.Y += len(popped)
+		s.scrollbackPopped(len(popped))
 	}
 
-	logical, cursorPos, savedPos := captureReflowState(s, oldWidth, oldHeight, cursorPhantom)
-	wrapped, lineWraps, cursor, saved := wrapReflowState(logical, width, cursorPos, savedPos)
+	logical, cursorPos, savedPos := captureReflowRows(lines, continues, oldWidth, cur, saved, cursorPhantom)
+	rows, lineWraps, cursor, savedCursor := wrapReflowState(logical, width, cursorPos, savedPos)
+	if sb != nil {
+		reflowed := sb.Len() > 0
+		sb.Reflow(width)
+		if reflowed && s.cb != nil && s.cb.ScrollbackReflow != nil {
+			s.cb.ScrollbackReflow()
+		}
+	}
 
+	start := 0
+	var pulled []uv.Line
+	var pulledWraps []bool
+	switch {
+	case len(rows) > height:
+		start = reflowVisibleStart(len(rows), height, cursor.Y)
+		s.pushReflowScrollback(rows[:start], lineWraps, width)
+	case len(rows) < height && sb != nil:
+		pulled, pulledWraps = sb.PopNewest(height - len(rows))
+		s.scrollbackPopped(len(pulled))
+	}
+
+	// nextContinues[y] marks row y as the continuation of row y-1, while
+	// scrollback flags a row that continues onto the next one.
 	next := uv.NewRenderBuffer(width, height)
-	for y := 0; y < len(wrapped) && y < height; y++ {
-		copy(next.Lines[y], wrapped[y])
+	nextContinues := make([]bool, height)
+	y := 0
+	for i, row := range pulled {
+		copy(next.Lines[y], row)
+		if i > 0 {
+			nextContinues[y] = pulledWraps[i-1]
+		}
+		y++
 	}
+	for j := start; j < len(rows) && y < height; j++ {
+		copy(next.Lines[y], rows[j])
+		switch {
+		case j > start:
+			nextContinues[y] = lineWraps[j]
+		case len(pulled) > 0:
+			nextContinues[y] = pulledWraps[len(pulled)-1]
+		}
+		y++
+	}
+	nextContinues[0] = false
 
 	s.buf = next
+	s.wrapped = nextContinues
 	s.resetUsed()
-	s.replaceLineWraps(lineWraps, 0, height)
 	s.scroll = s.buf.Bounds()
+	shift := len(pulled) - start
+	cursor.Y += shift
+	savedCursor.Y += shift
 	s.cur.X, s.cur.Y = clampReflowCursor(cursor, width, height)
-	s.saved.X, s.saved.Y = clampReflowCursor(saved, width, height)
+	s.saved.X, s.saved.Y = clampReflowCursor(savedCursor, width, height)
 	s.buf.Touched = nil
+}
+
+// scrollbackPopped reports rows taken back out of scrollback.
+func (s *Screen) scrollbackPopped(n int) {
+	if n > 0 && s.cb != nil && s.cb.ScrollbackPop != nil {
+		s.cb.ScrollbackPop(n)
+	}
 }
 
 // resizeRows changes the screen's height without rewrapping, as Ghostty
@@ -168,70 +243,36 @@ func (s *Screen) resizePlain(width, height int) {
 	s.scroll = s.buf.Bounds()
 }
 
-func (s *Screen) resizeNarrow(width, height int, saveTruncated bool, cursorPhantom bool) {
-	if s.buf == nil {
-		s.buf = uv.NewRenderBuffer(width, height)
-		s.resetUsed()
-		s.ensureLineWraps(height)
-		s.scroll = s.buf.Bounds()
-		return
-	}
-
-	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
-	if width >= oldWidth || oldWidth <= 0 || oldHeight <= 0 {
-		s.resizePlain(width, height)
-		return
-	}
-
-	logical, cursorPos, savedPos := captureReflowState(s, oldWidth, oldHeight, cursorPhantom)
-	wrapped, lineWraps, cursor, saved := wrapReflowState(logical, width, cursorPos, savedPos)
-	start := reflowVisibleStart(len(wrapped), height, cursor.Y)
-	if saveTruncated {
-		s.pushReflowScrollback(wrapped[:start], lineWraps, width)
-	}
-
-	next := uv.NewRenderBuffer(width, height)
-	for y := 0; y < height && start+y < len(wrapped); y++ {
-		copy(next.Lines[y], wrapped[start+y])
-	}
-
-	s.buf = next
-	s.resetUsed()
-	s.replaceLineWraps(lineWraps, start, height)
-	s.scroll = s.buf.Bounds()
-	cursor.Y -= start
-	saved.Y -= start
-	s.cur.X, s.cur.Y = clampReflowCursor(cursor, width, height)
-	s.saved.X, s.saved.Y = clampReflowCursor(saved, width, height)
-	s.buf.Touched = nil
-}
-
-func captureReflowState(s *Screen, width, height int, cursorPhantom bool) ([]reflowLine, reflowPosition, reflowPosition) {
+// captureReflowRows joins rows into logical lines. continues[y] marks row y
+// as the continuation of row y-1. Blank cells at the end of a line are
+// dropped, except up to the cursors and to the end of a soft-wrapped row.
+func captureReflowRows(lines []uv.Line, continues []bool, width int, cur, saved uv.Position, cursorPhantom bool) ([]reflowLine, reflowPosition, reflowPosition) {
+	height := len(lines)
 	logical := make([]reflowLine, 0, height)
 	rowLogical := make([]int, height)
 	rowBase := make([]int, height)
-	curRow := clampRow(s.cur.Y, height)
-	savedRow := clampRow(s.saved.Y, height)
+	curRow := clampRow(cur.Y, height)
+	savedRow := clampRow(saved.Y, height)
+	continued := func(y int) bool { return y > 0 && y < len(continues) && continues[y] }
 
 	for y := 0; y < height; y++ {
 		preserveCols := make([]int, 0, 2)
 		if y == curRow {
-			col := s.cur.X
+			col := cur.X
 			if cursorPhantom {
 				col = width
 			}
 			preserveCols = append(preserveCols, col)
 		}
 		if y == savedRow {
-			preserveCols = append(preserveCols, s.saved.X)
+			preserveCols = append(preserveCols, saved.X)
 		}
-		if y+1 < height && s.lineWrapped(y+1) {
+		if y+1 < height && continued(y+1) {
 			preserveCols = append(preserveCols, width-1)
 		}
 
-		line := s.buf.Line(y)
-		cells := captureReflowCells(line, width, preserveCols...)
-		if y == 0 || !s.lineWrapped(y) {
+		cells := captureReflowCells(lines[y], width, preserveCols...)
+		if y == 0 || !continued(y) {
 			logical = append(logical, reflowLine{cells: cells})
 			rowLogical[y] = len(logical) - 1
 			rowBase[y] = 0
@@ -243,13 +284,13 @@ func captureReflowState(s *Screen, width, height int, cursorPhantom bool) ([]ref
 		logical[rowLogical[y]].cells = append(logical[rowLogical[y]].cells, cells...)
 	}
 
-	cursorCol := s.cur.X
+	cursorCol := cur.X
 	if cursorPhantom {
 		cursorCol = width
 	}
 	return logical,
 		reflowPosition{logical: rowLogical[curRow], offset: rowBase[curRow] + max(cursorCol, 0)},
-		reflowPosition{logical: rowLogical[savedRow], offset: rowBase[savedRow] + max(s.saved.X, 0)}
+		reflowPosition{logical: rowLogical[savedRow], offset: rowBase[savedRow] + max(saved.X, 0)}
 }
 
 func wrapReflowState(logical []reflowLine, width int, cursorPos, savedPos reflowPosition) ([]uv.Line, []bool, uv.Position, uv.Position) {

@@ -412,6 +412,20 @@ func (p *Pane) recordScrollbackPop(count int) {
 	p.paneHistorySeq.Add(1)
 }
 
+// recordScrollbackReflow runs after a width change rewrapped the emulator's
+// scrollback: every row is now wrapped at width.
+func (p *Pane) recordScrollbackReflow(width int) {
+	n := 0
+	if p.emulator != nil {
+		n = p.emulator.ScrollbackLen()
+	}
+	p.scrollbackWidths = p.scrollbackWidths[:0]
+	for range n {
+		p.scrollbackWidths = append(p.scrollbackWidths, width)
+	}
+	p.paneHistorySeq.Add(1)
+}
+
 func (p *Pane) clearScrollbackWidths() {
 	p.scrollbackWidths = p.scrollbackWidths[:0]
 }

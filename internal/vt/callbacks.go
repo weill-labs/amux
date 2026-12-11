@@ -73,4 +73,8 @@ type Callbacks struct {
 	// newest count rows are taken back out of scrollback, as when growing the
 	// screen pulls them back onto it.
 	ScrollbackPop func(count int)
+
+	// ScrollbackReflow is called after a width change rewrapped the
+	// scrollback: every row may have changed, and so may the row count.
+	ScrollbackReflow func()
 }

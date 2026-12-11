@@ -19,8 +19,10 @@ const DefaultScrollbackSize = 10000
 //
 // Rows are grouped into logical lines: a soft-wrapped row (one whose text
 // continues on the next row) is stored together with the rows it continues
-// onto. A line is cut back into rows at the width it was wrapped at, which
-// gives back exactly the rows that were pushed.
+// onto, and a line never spans two pages. Lines are cut into rows at the
+// buffer's width. Rows pushed at that width come back exactly as they were
+// pushed. Changing the width (Reflow) rewraps every line, as Ghostty
+// rewraps scrollback on resize, at the cost of counting each line's rows.
 //
 // Index 0 is the oldest row.
 type Scrollback struct {
@@ -32,6 +34,8 @@ type Scrollback struct {
 	firstRow int
 	endRow   int
 	maxLines int
+	// width is the width lines are cut into rows at.
+	width int
 	// maxBytes caps Bytes(); 0 means no cap. Like Ghostty's
 	// scrollback-limit, it is enforced by dropping whole pages, oldest
 	// first, and always keeps the newest page.
@@ -54,8 +58,7 @@ type histLine struct {
 	start uint32 // index of the first cell in page.cells
 	n     uint32 // number of cells
 	cols  uint32 // display columns the cells take
-	rows  uint32 // rows the line takes at width
-	width uint16 // the width the line wraps at
+	rows  uint32 // rows the line takes at the buffer's width
 	wide  bool   // holds a cell more than one column wide
 	open  bool   // the last row soft-wraps onto the next row
 }
@@ -314,21 +317,18 @@ func (s *Scrollback) compactTables() {
 // appendRow stores one row, extending the newest line when the row before
 // it soft-wrapped onto this one at the same width.
 func (s *Scrollback) appendRow(cells uv.Line, width int, wrapped bool) {
+	if width != s.width {
+		// Rows are pushed at the screen's width, which the emulator
+		// reflows the buffer to when it changes.
+		s.Reflow(width)
+	}
 	count := len(cells)
 	if wrapped {
 		count = max(count, width)
 	}
-	page := s.tailPage(count)
-	pg := page
-	var ln *histLine
-	if k := len(pg.lines); k > 0 {
-		last := &pg.lines[k-1]
-		if last.open && int(last.width) == width && int(last.start+last.n) == len(pg.cells) {
-			ln = last
-		}
-	}
+	pg, ln := s.pageForRow(count)
 	if ln == nil {
-		pg.lines = append(pg.lines, histLine{start: uint32(len(pg.cells)), width: uint16(min(width, 1<<16-1))})
+		pg.lines = append(pg.lines, histLine{start: uint32(len(pg.cells))})
 		pg.rowStart = append(pg.rowStart, pg.rowStart[len(pg.rowStart)-1])
 		s.bytes += histLineBytes
 		ln = &pg.lines[len(pg.lines)-1]
@@ -364,15 +364,59 @@ func (s *Scrollback) appendRow(cells uv.Line, width int, wrapped bool) {
 	s.endRow++
 }
 
-// tailPage returns the page new cells go in, starting a new one when the
-// newest page cannot hold n more cells.
-func (s *Scrollback) tailPage(n int) *histPage {
-	if k := len(s.pages); k > 0 {
-		pg := s.pages[k-1]
-		if len(pg.cells)+n <= cap(pg.cells) {
-			return pg
-		}
+// pageForRow returns the page a row of n cells goes in, and the open line
+// it continues, if any. When the newest page cannot hold the row, a new
+// page is started, and an open line moves to it with the row, so that a
+// line never spans two pages.
+func (s *Scrollback) pageForRow(n int) (*histPage, *histLine) {
+	k := len(s.pages)
+	if k == 0 {
+		return s.newPage(n), nil
 	}
+	pg := s.pages[k-1]
+	var open *histLine
+	if j := len(pg.lines); j > 0 && pg.lines[j-1].open {
+		open = &pg.lines[j-1]
+	}
+	if len(pg.cells)+n <= cap(pg.cells) {
+		return pg, open
+	}
+	if open == nil {
+		return s.newPage(n), nil
+	}
+
+	// Move the open line to a new page with room for it to keep growing.
+	j := len(pg.lines) - 1
+	moved := *open
+	lineCells := pg.cells[moved.start : moved.start+moved.n]
+	lineAbs := s.pageAbs[k-1] + pg.rowStart[j]
+	next := s.newPageAt(int(moved.n)+n+int(moved.n)/4, lineAbs)
+	next.cells = append(next.cells, lineCells...)
+	moved.start = 0
+	next.lines = append(next.lines, moved)
+	next.rowStart = append(next.rowStart, int(moved.rows))
+	pg.cells = pg.cells[:open.start]
+	pg.lines = pg.lines[:j]
+	pg.rowStart = pg.rowStart[:j+1]
+	if j == 0 {
+		// The line was all the page held.
+		s.bytes -= pageBaseBytes(pg)
+		s.pages = append(s.pages[:k-1], s.pages[k:]...)
+		s.pageAbs = append(s.pageAbs[:k-1], s.pageAbs[k:]...)
+	}
+	return next, &next.lines[0]
+}
+
+// newPage starts a page for at least n cells after the newest row.
+func (s *Scrollback) newPage(n int) *histPage {
+	if len(s.pages) == 0 {
+		s.firstRow = s.endRow
+	}
+	return s.newPageAt(n, s.endRow)
+}
+
+// newPageAt appends a page for at least n cells whose first row is abs.
+func (s *Scrollback) newPageAt(n, abs int) *histPage {
 	pg := s.spare
 	if pg != nil && cap(pg.cells) >= n {
 		s.spare = nil
@@ -382,12 +426,9 @@ func (s *Scrollback) tailPage(n int) *histPage {
 			rowStart: []int{0},
 		}
 	}
-	if len(s.pages) == 0 {
-		s.firstRow = s.endRow
-	}
 	s.bytes += pageBaseBytes(pg)
 	s.pages = append(s.pages, pg)
-	s.pageAbs = append(s.pageAbs, s.endRow)
+	s.pageAbs = append(s.pageAbs, abs)
 	return pg
 }
 
@@ -432,27 +473,37 @@ func (s *Scrollback) reset() {
 // locate finds the line holding row index (0 is the oldest), and the row
 // within that line.
 func (s *Scrollback) locate(index int) (*histPage, *histLine, int, bool) {
-	if s == nil || index < 0 || index >= s.Len() {
+	pg, li, r, ok := s.locateIndex(index)
+	if !ok {
 		return nil, nil, 0, false
+	}
+	return pg, &pg.lines[li], r, true
+}
+
+// locateIndex is locate returning the line's index in its page.
+func (s *Scrollback) locateIndex(index int) (*histPage, int, int, bool) {
+	if s == nil || index < 0 || index >= s.Len() {
+		return nil, 0, 0, false
 	}
 	abs := s.firstRow + index
 	p := sort.Search(len(s.pageAbs), func(i int) bool { return s.pageAbs[i] > abs }) - 1
 	if p < 0 {
-		return nil, nil, 0, false
+		return nil, 0, 0, false
 	}
 	pg := s.pages[p]
 	local := abs - s.pageAbs[p]
 	li := sort.Search(len(pg.lines), func(i int) bool { return pg.rowStart[i+1] > local })
 	if li >= len(pg.lines) {
-		return nil, nil, 0, false
+		return nil, 0, 0, false
 	}
-	return pg, &pg.lines[li], local - pg.rowStart[li], true
+	return pg, li, local - pg.rowStart[li], true
 }
 
 // rowCells returns the range of cells in page.cells that make up row r of
-// the line, and whether the row is padded by a wide cell that did not fit.
-func (ln *histLine) rowCells(pg *histPage, r int) (from, to int) {
-	width := max(int(ln.width), 1)
+// the line cut at width. A wide cell that does not fit at the end of a row
+// starts the next one.
+func (ln *histLine) rowCells(pg *histPage, r, width int) (from, to int) {
+	width = max(width, 1)
 	start, end := int(ln.start), int(ln.start+ln.n)
 	if !ln.wide {
 		from = min(start+r*width, end)
@@ -478,6 +529,103 @@ func (ln *histLine) rowCells(pg *histPage, r int) (from, to int) {
 	return end, end
 }
 
+// lineRows returns the rows the line takes cut at width.
+func (ln *histLine) lineRows(pg *histPage, width int) int {
+	width = max(width, 1)
+	if !ln.wide {
+		return max((int(ln.cols)+width-1)/width, 1)
+	}
+	rows, col := 1, 0
+	for _, v := range pg.cells[ln.start : ln.start+ln.n] {
+		w := cellCols(v)
+		if col > 0 && col+w > width {
+			rows++
+			col = 0
+		}
+		col += w
+	}
+	return rows
+}
+
+// rowOfCell returns the row of the line, cut at width, that holds the
+// line's i-th cell.
+func (ln *histLine) rowOfCell(pg *histPage, i, width int) int {
+	width = max(width, 1)
+	if !ln.wide {
+		return i / width
+	}
+	row, col := 0, 0
+	for _, v := range pg.cells[ln.start : ln.start+uint32(i)+1] {
+		w := cellCols(v)
+		if col > 0 && col+w > width {
+			row++
+			col = 0
+		}
+		col += w
+	}
+	return row
+}
+
+// Width returns the width lines are cut into rows at.
+func (s *Scrollback) Width() int {
+	if s == nil {
+		return 0
+	}
+	return s.width
+}
+
+// Reflow rewraps the buffer to a new width: every logical line is cut into
+// rows at width, so soft-wrapped text joins up or wraps again and Len
+// changes. The oldest row kept starts at the same cell as before. It costs
+// a count per line, and a walk of the cells of lines holding wide cells;
+// no cells move.
+func (s *Scrollback) Reflow(width int) {
+	if s == nil || width <= 0 || width == s.width {
+		return
+	}
+	if s.Len() == 0 {
+		s.width = width
+		return
+	}
+	// Remember the cell the oldest row starts at; rows before it in the
+	// first page were evicted.
+	pg0, li0, r0, _ := s.locateIndex(0)
+	ln0 := &pg0.lines[li0]
+	from, _ := ln0.rowCells(pg0, r0, s.width)
+	anchor := from - int(ln0.start)
+
+	s.width = width
+	abs := s.pageAbs[0]
+	for p, pg := range s.pages {
+		s.pageAbs[p] = abs
+		row := 0
+		for i := range pg.lines {
+			ln := &pg.lines[i]
+			pg.rowStart[i] = row
+			ln.rows = uint32(ln.lineRows(pg, width))
+			row += int(ln.rows)
+		}
+		pg.rowStart[len(pg.lines)] = row
+		abs += row
+	}
+	s.endRow = abs
+	s.firstRow = s.pageAbs[0] + pg0.rowStart[li0] + min(ln0.rowOfCell(pg0, anchor, width), int(ln0.rows)-1)
+	if anchor >= int(ln0.n) {
+		s.firstRow = s.pageAbs[0] + pg0.rowStart[li0]
+	}
+	s.enforceLimits()
+}
+
+// NewestLineRows returns how many of the newest rows belong to the newest
+// logical line.
+func (s *Scrollback) NewestLineRows() int {
+	if s == nil || s.Len() == 0 {
+		return 0
+	}
+	pg := s.pages[len(s.pages)-1]
+	return min(int(pg.lines[len(pg.lines)-1].rows), s.Len())
+}
+
 // Line returns the line at the given index.
 // Index 0 is the oldest line, Len()-1 is the most recent.
 // Returns nil if index is out of bounds.
@@ -488,7 +636,7 @@ func (s *Scrollback) Line(index int) uv.Line {
 	if !ok {
 		return nil
 	}
-	from, to := ln.rowCells(pg, r)
+	from, to := ln.rowCells(pg, r, s.width)
 	cols := 0
 	for _, v := range pg.cells[from:to] {
 		cols += cellCols(v)
@@ -566,7 +714,7 @@ func (s *Scrollback) dropNewestRow() {
 	pg := s.pages[len(s.pages)-1]
 	k := len(pg.lines) - 1
 	ln := &pg.lines[k]
-	from, _ := ln.rowCells(pg, int(ln.rows)-1)
+	from, _ := ln.rowCells(pg, int(ln.rows)-1, s.width)
 	cut := from - int(ln.start)
 	cols := uint32(0)
 	for _, v := range pg.cells[ln.start : int(ln.start)+cut] {
@@ -672,7 +820,7 @@ func (s *Scrollback) Cell(x, y int) (uv.Cell, bool) {
 	if !ok || x < 0 {
 		return uv.Cell{}, false
 	}
-	from, to := ln.rowCells(pg, r)
+	from, to := ln.rowCells(pg, r, s.width)
 	if !ln.wide {
 		if from+x >= to {
 			return uv.Cell{}, false

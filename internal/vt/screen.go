@@ -670,22 +670,6 @@ func (s *Screen) lineWrapped(y int) bool {
 	return y > 0 && y < len(s.wrapped) && s.wrapped[y]
 }
 
-func (s *Screen) replaceLineWraps(wrapped []bool, start, height int) {
-	if height < 0 {
-		height = 0
-	}
-	s.wrapped = make([]bool, height)
-	for y := 0; y < height; y++ {
-		src := start + y
-		if src >= 0 && src < len(wrapped) {
-			s.wrapped[y] = wrapped[src]
-		}
-	}
-	if len(s.wrapped) > 0 {
-		s.wrapped[0] = false
-	}
-}
-
 func (s *Screen) insertLineWraps(y, n int, area uv.Rectangle) {
 	s.ensureLineWraps(s.buf.Height())
 	top := max(y, area.Min.Y)
