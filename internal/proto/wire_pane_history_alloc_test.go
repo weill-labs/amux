@@ -97,28 +97,35 @@ func wideRunPaneHistoryFrame(lines int) []byte {
 	return append(frame, payload...)
 }
 
-func TestReadMsgPaneHistoryRejectsTotalCellAmplification(t *testing.T) {
+func TestDecodePaneHistoryRejectsTotalCellAmplification(t *testing.T) {
 	// Not parallel: the assertion reads process-wide
 	// runtime.MemStats, so it must run in the serial phase before parallel
 	// tests start allocating.
-	// ~9 KB of payload that would decode to 8x the cap (~5 GiB of Cells).
-	lines := 8 * MaxPaneHistoryCells / maxPaneHistoryLineCells
-	frame := wideRunPaneHistoryFrame(lines)
+	//
+	// The property is independent of the cap's size, so use a small cap
+	// (4 wide lines, ~20 MiB of Cells) instead of MaxPaneHistoryCells, which
+	// would make the decoder materialize ~640 MiB before rejecting. ReadMsg
+	// passes MaxPaneHistoryCells through decodePaneHistoryPayload.
+	const maxCells = 4 * maxPaneHistoryLineCells
+	// ~300 bytes of payload that would decode to 8x the cap.
+	lines := 8 * maxCells / maxPaneHistoryLineCells
+	// Strip the 9-byte frame header (format byte, pane ID, length).
+	payload := wideRunPaneHistoryFrame(lines)[9:]
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := ReadMsg(bytes.NewReader(frame))
+	_, err := decodePaneHistoryPayloadLimited(1, newPaneHistoryReader(bytes.NewReader(payload), int64(len(payload))), len(payload), maxCells)
 	runtime.ReadMemStats(&after)
 
 	if err == nil || !strings.Contains(err.Error(), "pane history exceeds") {
-		t.Fatalf("ReadMsg(%d-byte frame of %d wide lines) error = %v, want total cell cap error", len(frame), lines, err)
+		t.Fatalf("decoding %d-byte payload of %d wide lines: error = %v, want total cell cap error", len(payload), lines, err)
 	}
 	// The decoder may materialize cells up to the cap (80 bytes per Cell)
-	// before rejecting the frame, but it must not expand past it. The 3x
+	// before rejecting the payload, but it must not expand past it. The 3x
 	// headroom covers -race builds, which roughly double slice-growth
 	// allocations.
-	const maxAllocBytes = 3 * MaxPaneHistoryCells * 80
+	const maxAllocBytes = 3 * maxCells * 80
 	if got := after.TotalAlloc - before.TotalAlloc; got > maxAllocBytes {
-		t.Fatalf("decoding a %d-byte frame allocated %d bytes, want <= %d", len(frame), got, maxAllocBytes)
+		t.Fatalf("decoding a %d-byte payload allocated %d bytes, want <= %d", len(payload), got, maxAllocBytes)
 	}
 }
