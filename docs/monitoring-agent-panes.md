@@ -19,6 +19,26 @@ printed something within the settle window; `42s ago` means it has been quiet
 since then. `amux capture --format json` exposes the same thing as `idle`,
 `idle_since`, and `last_output`.
 
+## Which agent session is in a pane
+
+`amux list --json` reports the agent session running as each pane's foreground
+process:
+
+| Field | Meaning |
+|-------|---------|
+| `agent` | `claude` or `codex`; omitted when no agent is detected. |
+| `agent_session_id` | Claude Code session ID (pass it to `claude --resume`). |
+| `agent_session_name` | Claude Code session name. |
+| `agent_state` | Claude Code's own status, verbatim (`idle`, `busy`, `shell`). |
+
+`amux list` shows the same as `agent=claude:<first 8 chars of the ID>` in the
+`META` column. Claude Code panes are identified from the per-process file
+Claude Code writes under `~/.claude/sessions/` (or `$CLAUDE_CONFIG_DIR`).
+Codex keeps no per-process session record, so Codex panes report only
+`agent: codex`. amux refreshes these fields with cwd and branch, each time the
+pane's output settles, so they can lag a `/clear` or `/resume` until the
+pane's next output.
+
 Watch these as a stream rather than polling:
 
 ```bash

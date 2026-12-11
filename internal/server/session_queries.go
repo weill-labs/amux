@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -46,6 +47,7 @@ type paneListEntry struct {
 	issues       []proto.TrackedIssue
 	active       bool
 	lead         bool
+	agent        agentsession.Info
 }
 
 type sessionStatusSnapshot struct {
@@ -327,6 +329,7 @@ func (s *Session) queryPaneListContext(ctx context.Context) ([]paneListEntry, er
 				kv:        mux.CloneMetaKV(mux.NormalizedMetaKV(p.Meta)),
 				prs:       proto.CloneTrackedPRs(p.Meta.TrackedPRs),
 				issues:    proto.CloneTrackedIssues(p.Meta.TrackedIssues),
+				agent:     p.AgentSession(),
 			}
 			if w != nil && w.ActivePane != nil && w.ActivePane.ID == p.ID {
 				entry.active = true

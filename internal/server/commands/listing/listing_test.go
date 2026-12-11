@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/weill-labs/amux/internal/agentsession"
 )
 
 func TestFormatPaneListMeta(t *testing.T) {
@@ -45,6 +47,24 @@ func TestFormatPaneListMeta(t *testing.T) {
 				KV:   map[string]string{"issue": "LAB-499"},
 			},
 			want: "lead issue=LAB-499",
+		},
+		{
+			name: "claude agent session",
+			entry: PaneEntry{
+				Name:  "pane-1",
+				Agent: agentsession.Info{Kind: agentsession.KindClaude, SessionID: "e30397f9-656d-4f79-b56d-69e92f6672b7"},
+			},
+			want: "agent=claude:e30397f9",
+		},
+		{
+			name: "lead with codex agent and kv",
+			entry: PaneEntry{
+				Name:  "pane-1",
+				Lead:  true,
+				KV:    map[string]string{"issue": "LAB-499"},
+				Agent: agentsession.Info{Kind: agentsession.KindCodex},
+			},
+			want: "lead agent=codex issue=LAB-499",
 		},
 	}
 
@@ -162,6 +182,59 @@ func TestListJSONIncludesCleanWindowAndZoomedFlag(t *testing.T) {
 	}
 	if got := rows[0]["window_zoomed"]; got != true {
 		t.Fatalf("json window_zoomed = %#v, want true\n%s", got, res.Output)
+	}
+}
+
+func TestListJSONAgentSessionFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		agent agentsession.Info
+		want  string
+	}{
+		{
+			name: "claude session",
+			agent: agentsession.Info{
+				Kind:        agentsession.KindClaude,
+				SessionID:   "e30397f9-656d-4f79-b56d-69e92f6672b7",
+				SessionName: "amux-dev/pane-2",
+				State:       "busy",
+			},
+			want: `{"agent":"claude","agent_session_id":"e30397f9-656d-4f79-b56d-69e92f6672b7","agent_session_name":"amux-dev/pane-2","agent_state":"busy"}`,
+		},
+		{
+			name:  "codex without a session id",
+			agent: agentsession.Info{Kind: agentsession.KindCodex},
+			want:  `{"agent":"codex"}`,
+		},
+		{
+			name: "no agent",
+			want: `{}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res := List(fakeListContext{entries: []PaneEntry{{PaneID: 2, Name: "pane-2", Agent: tt.agent}}}, []string{"--json"})
+			if res.Err != nil {
+				t.Fatalf("List(--json) error = %v", res.Err)
+			}
+			var rows []map[string]any
+			if err := json.Unmarshal([]byte(res.Output), &rows); err != nil || len(rows) != 1 {
+				t.Fatalf("List --json rows = %v, err = %v\n%s", rows, err, res.Output)
+			}
+			agentFields := map[string]any{}
+			for _, key := range []string{"agent", "agent_session_id", "agent_session_name", "agent_state"} {
+				if value, ok := rows[0][key]; ok {
+					agentFields[key] = value
+				}
+			}
+			got, _ := json.Marshal(agentFields)
+			if string(got) != tt.want {
+				t.Fatalf("agent fields = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 

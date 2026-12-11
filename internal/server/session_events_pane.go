@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/mux"
 )
 
@@ -97,7 +98,8 @@ func (e idleTimeoutEvent) handle(_ context.Context, s *Session) {
 		pane := p
 		go func() {
 			cwd, branch := s.detectPaneCwdBranch(pane)
-			s.enqueueEvent(s.context(), cwdBranchResultEvent{paneID: e.paneID, cwd: cwd, branch: branch})
+			agent := s.detectPaneAgent(pane)
+			s.enqueueEvent(s.context(), cwdBranchResultEvent{paneID: e.paneID, cwd: cwd, branch: branch, agent: agent})
 		}()
 	}
 
@@ -128,11 +130,13 @@ type cwdBranchResultEvent struct {
 	paneID uint32
 	cwd    string
 	branch string
+	agent  agentsession.Info
 }
 
 func (e cwdBranchResultEvent) handle(_ context.Context, s *Session) {
 	if p := s.findPaneByID(e.paneID); p != nil {
 		p.ApplyCwdBranch(e.cwd, e.branch)
+		p.ApplyAgentSession(e.agent)
 		s.broadcastLayoutNow()
 	}
 }

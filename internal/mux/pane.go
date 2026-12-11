@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/debugowner"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/termprofile"
@@ -136,8 +137,9 @@ type Pane struct {
 	idleSinceUnix    atomic.Int64 // UnixNano; when the current idle period began
 
 	// CWD/branch detection
-	liveCwd          string // last-detected CWD, not checkpointed
-	metaManualBranch bool   // true when metadata owns branch state, including explicit empty clears
+	liveCwd          string            // last-detected CWD, not checkpointed
+	liveAgent        agentsession.Info // last-detected agent session, not checkpointed
+	metaManualBranch bool              // true when metadata owns branch state, including explicit empty clears
 }
 
 type paneBaseHistory struct {

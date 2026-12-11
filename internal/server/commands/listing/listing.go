@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/usage"
 
 	"github.com/weill-labs/amux/internal/proto"
@@ -85,6 +86,9 @@ type PaneEntry struct {
 	TrackedIssues []proto.TrackedIssue
 	Active        bool
 	Lead          bool
+	// Agent is the agent session (Claude Code, Codex) detected in the
+	// pane's foreground process; zero when none.
+	Agent agentsession.Info
 }
 
 func FormatPaneList(entries []PaneEntry, home string, showCwd bool) string {
@@ -120,6 +124,11 @@ type paneListJSONEntry struct {
 	TrackedIssues []proto.TrackedIssue `json:"tracked_issues,omitempty"`
 	Active        bool                 `json:"active"`
 	Lead          bool                 `json:"lead"`
+	// Agent fields are omitted when no agent session is detected.
+	Agent            string `json:"agent,omitempty"`
+	AgentSessionID   string `json:"agent_session_id,omitempty"`
+	AgentSessionName string `json:"agent_session_name,omitempty"`
+	AgentState       string `json:"agent_state,omitempty"`
 }
 
 func FormatPaneListJSON(entries []PaneEntry) (string, error) {
@@ -145,6 +154,11 @@ func FormatPaneListJSON(entries []PaneEntry) (string, error) {
 			TrackedIssues: entry.TrackedIssues,
 			Active:        entry.Active,
 			Lead:          entry.Lead,
+
+			Agent:            entry.Agent.Kind,
+			AgentSessionID:   entry.Agent.SessionID,
+			AgentSessionName: entry.Agent.SessionName,
+			AgentState:       entry.Agent.State,
 		})
 	}
 	data, err := json.MarshalIndent(rows, "", "  ")
@@ -195,6 +209,9 @@ func formatPaneListMeta(entry PaneEntry) string {
 	parts := make([]string, 0, len(entry.KV)+1)
 	if entry.Lead {
 		parts = append(parts, "lead")
+	}
+	if !entry.Agent.IsZero() {
+		parts = append(parts, "agent="+entry.Agent.Short())
 	}
 
 	if len(entry.KV) == 0 {

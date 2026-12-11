@@ -13,6 +13,7 @@ import (
 
 	charmlog "github.com/charmbracelet/log"
 	"github.com/muesli/termenv"
+	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/auditlog"
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/debugowner"
@@ -78,6 +79,9 @@ type Session struct {
 	// PaneMetaResolver refreshes live cwd/git metadata for a pane. Nil uses
 	// the pane's DetectCwdBranch implementation.
 	PaneMetaResolver func(*mux.Pane) (cwd, branch string)
+	// PaneAgentResolver identifies the agent session (Claude Code, Codex)
+	// in a pane's foreground process. Nil uses detectForegroundAgent.
+	PaneAgentResolver func(*mux.Pane) agentsession.Info
 	// DisablePaneMetaAutoRefresh skips background cwd/git refresh on idle
 	// transitions.
 	DisablePaneMetaAutoRefresh bool
@@ -221,6 +225,26 @@ func (s *Session) detectPaneCwdBranch(pane *mux.Pane) (cwd, branch string) {
 		return s.PaneMetaResolver(pane)
 	}
 	return pane.DetectCwdBranch()
+}
+
+func (s *Session) detectPaneAgent(pane *mux.Pane) agentsession.Info {
+	if pane == nil {
+		return agentsession.Info{}
+	}
+	if s.PaneAgentResolver != nil {
+		return s.PaneAgentResolver(pane)
+	}
+	home, _ := os.UserHomeDir()
+	return detectForegroundAgent(pane.ForegroundJobState(), agentsession.NewDetector(os.Getenv, home))
+}
+
+// detectForegroundAgent identifies the agent session leading the pane's
+// foreground job. An idle pane has only its shell in the foreground.
+func detectForegroundAgent(state mux.ForegroundJobState, detector agentsession.Detector) agentsession.Info {
+	if state.Idle {
+		return agentsession.Info{}
+	}
+	return detector.DetectPID(state.ForegroundProcessGroup)
 }
 
 type captureTimingConfig struct {

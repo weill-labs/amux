@@ -23,6 +23,7 @@ func toListingPaneEntry(entry paneListEntry) listingcmd.PaneEntry {
 		TrackedIssues: entry.issues,
 		Active:        entry.active,
 		Lead:          entry.lead,
+		Agent:         entry.agent,
 	}
 }
 

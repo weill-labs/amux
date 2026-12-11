@@ -269,7 +269,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 
 | Command | Description |
 |---------|-------------|
-| `amux list [--no-cwd] [--json]` | List panes with metadata (including cwd by default) |
+| `amux list [--no-cwd] [--json]` | List panes with metadata (including cwd by default, and the Claude Code or Codex session in each pane) |
 | `amux spawn [--auto] [--at <pane>] [--window <name\|id>] [--vertical\|--horizontal] [--root] [--focus] [--name NAME] [--task TASK] [--color COLOR]` | Create a new pane using default spawn, column-fill auto spawn, or targeted split placement |
 | `amux focus <pane\|direction>` | Focus by name, ID, or direction (left/right/up/down/next) |
 | `amux zoom [pane]` | Toggle zoom on a pane |
