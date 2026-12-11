@@ -1,6 +1,7 @@
 package client
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,4 +226,123 @@ func TestRenderCoalescedPendingMsgQueueLatencyIncludesPriorityRenderTime(t *test
 	msgCh <- &RenderMsg{Typ: RenderMsgExit}
 	close(msgCh)
 	<-done
+}
+
+func TestClientFrameStatsFormatReportsLanesEchoLatencyAndRates(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.December, 11, 12, 0, 0, 0, time.UTC)
+	var stats clientFrameStats
+	// One second of frames: echo frames on even 100ms ticks, background
+	// frames on odd ones, and one other frame at the end.
+	for i := 0; i <= 9; i++ {
+		sample := clientFrameSample{
+			frameDuration:   time.Duration(i+1) * time.Millisecond,
+			ansiBytes:       100,
+			panesComposited: 1,
+			lane:            frameLaneEcho,
+			at:              base.Add(time.Duration(i) * 100 * time.Millisecond),
+			echoLatency:     time.Duration(i+1) * time.Millisecond,
+		}
+		if i%2 == 1 {
+			sample.lane = frameLaneBackground
+			sample.ansiBytes = 1000
+			sample.panesComposited = 2
+			sample.echoLatency = 0
+		}
+		stats.record(sample)
+	}
+	stats.record(clientFrameSample{lane: frameLaneOther, ansiBytes: 500, at: base.Add(time.Second)})
+
+	got := stats.format()
+	for _, want := range []string{
+		"frames by lane:  echo 5  background 5  other 1\n",
+		"echo frames: duration p50 5ms  p95 9ms  p99 9ms; ansi bytes p50 100  p95 100  p99 100; panes composited p50 1  p95 1  p99 1\n",
+		"background frames: duration p50 6ms  p95 10ms  p99 10ms; ansi bytes p50 1000  p95 1000  p99 1000; panes composited p50 2  p95 2  p99 2\n",
+		"echo latency (input to frame written): p50 5ms  p95 9ms  p99 9ms\n",
+		// The first frame opens the window: 10 frames and 4*100 + 5*1000 +
+		// 500 bytes over 1s.
+		"rates over 1s: 10.0 frames/s  5900 bytes/s;  echo 400 bytes/s  background 5000 bytes/s  other 500 bytes/s\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("format missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestClientFrameStatsFormatLaneEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.December, 11, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		samples []clientFrameSample
+		want    []string
+	}{
+		{
+			name:    "one frame has no rate window",
+			samples: []clientFrameSample{{lane: frameLaneOther, at: at}},
+			want: []string{
+				"frames by lane:  echo 0  background 0  other 1\n",
+				"echo frames: no samples\n",
+				"background frames: no samples\n",
+				"echo latency (input to frame written): no samples\n",
+				"rates: need 2 or more frames\n",
+			},
+		},
+		{
+			name:    "frames at one instant have no time span",
+			samples: []clientFrameSample{{at: at}, {at: at}},
+			want:    []string{"rates: frames have no time span\n"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stats clientFrameStats
+			for _, sample := range tt.samples {
+				stats.record(sample)
+			}
+			got := stats.format()
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Fatalf("format missing %q:\n%s", want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderLoopRecordsFrameLanesAndEchoLatency(t *testing.T) {
+	t.Parallel()
+
+	cr := buildTestRenderer(t)
+	cr.renderFrameInterval = 16 * time.Millisecond
+	cr.renderPriorityWindow = 40 * time.Millisecond
+	d := newRenderLoopDriver(t, cr)
+	d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: twoPane80x23()})
+
+	// Background output 1ms after the layout frame waits for the timer.
+	d.advance(time.Millisecond)
+	d.paneOutput(2, "background tick")
+	d.advance(15 * time.Millisecond)
+
+	// A keystroke echoed 3ms later is drawn at once as an echo frame.
+	d.cr.MarkLocalInput()
+	d.advance(3 * time.Millisecond)
+	d.paneOutput(d.cr.ActivePaneID(), "x")
+
+	want := []frameLane{frameLaneOther, frameLaneBackground, frameLaneEcho}
+	if got := d.lanes(); !slices.Equal(got, want) {
+		t.Fatalf("frame lanes = %v, want %v", got, want)
+	}
+	snap := cr.frameStats.snapshot()
+	echo := snap.samples[2]
+	if echo.echoLatency != 3*time.Millisecond {
+		t.Fatalf("echo latency = %v, want 3ms (input to frame on the loop clock)", echo.echoLatency)
+	}
+	if got, want := echo.at.Sub(snap.samples[0].at), 19*time.Millisecond; got != want {
+		t.Fatalf("echo frame written %v after the layout frame, want %v", got, want)
+	}
 }

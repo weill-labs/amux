@@ -448,6 +448,9 @@ const (
 	clientEffectStopScheduledRender
 	clientEffectScheduleRender
 	clientEffectRenderNow
+	// clientEffectRenderPriority draws an echo frame for prioritized
+	// active-pane output.
+	clientEffectRenderPriority
 	clientEffectBell
 	clientEffectWriteText
 	clientEffectExit
@@ -542,6 +545,15 @@ func appendStopAndRenderNow(effects []clientEffect) []clientEffect {
 	)
 }
 
+// appendStopAndRenderPriority draws prioritized active-pane output as an
+// echo frame right away.
+func appendStopAndRenderPriority(effects []clientEffect) []clientEffect {
+	return append(effects,
+		clientEffect{kind: clientEffectStopScheduledRender},
+		clientEffect{kind: clientEffectRenderPriority},
+	)
+}
+
 func paneOutputCanBatch(msg *RenderMsg) bool {
 	return msg != nil && msg.Typ == RenderMsgPaneOutput
 }
@@ -600,7 +612,7 @@ func (cr *ClientRenderer) handleRenderMsg(msg *RenderMsg) []clientEffect {
 			return nil
 		}
 		if cr.shouldPrioritizePaneOutput(msg.PaneID) {
-			return appendStopAndRenderNow(nil)
+			return appendStopAndRenderPriority(nil)
 		}
 		return []clientEffect{{kind: clientEffectScheduleRender}}
 	case RenderMsgCopyMode:
@@ -695,7 +707,7 @@ func (cr *ClientRenderer) handlePaneOutputBatch(msgs []*RenderMsg) ([]clientEffe
 	})
 	effects := appendUIEventEffect(nil, result.uiEvents)
 	if prioritize {
-		return appendStopAndRenderNow(effects), totalBytes
+		return appendStopAndRenderPriority(effects), totalBytes
 	}
 	effects = append(effects, clientEffect{kind: clientEffectScheduleRender})
 	return effects, totalBytes
@@ -758,12 +770,14 @@ func (cr *ClientRenderer) executeRenderEffects(state *clientRenderLoopState, eff
 			state.stopScheduledRender()
 		case clientEffectScheduleRender:
 			if state.shouldRenderNow() {
-				cr.renderNow(state, write)
+				cr.renderFrame(state, write, frameLaneBackground)
 			} else {
 				state.scheduleRender()
 			}
 		case clientEffectRenderNow:
 			cr.renderNow(state, write)
+		case clientEffectRenderPriority:
+			cr.renderFrame(state, write, frameLaneEcho)
 		case clientEffectBell:
 			write("\x07")
 		case clientEffectWriteText:
@@ -776,6 +790,11 @@ func (cr *ClientRenderer) executeRenderEffects(state *clientRenderLoopState, eff
 }
 
 func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(string)) {
+	cr.renderFrame(state, write, frameLaneOther)
+}
+
+// renderFrame draws one frame and records it in the frame stats under lane.
+func (cr *ClientRenderer) renderFrame(state *clientRenderLoopState, write func(string), lane frameLane) {
 	// Frame duration measures CPU work, so it uses the real clock; the
 	// scheduling timestamp below uses the loop's clock.
 	start := time.Now()
@@ -795,13 +814,22 @@ func (cr *ClientRenderer) renderNow(state *clientRenderLoopState, write func(str
 		ansiBytes = len(frame)
 		write(frame)
 	}
-	cr.frameStats.record(clientFrameSample{
+	writtenAt := state.now()
+	sample := clientFrameSample{
 		frameDuration:   end.Sub(start),
 		cellsDiffed:     stats.CellsDiffed,
 		ansiBytes:       ansiBytes,
 		panesComposited: stats.PanesComposited,
-	})
-	state.lastRender = state.now()
+		lane:            lane,
+		at:              writtenAt,
+	}
+	if lane == frameLaneEcho {
+		if input := cr.recentInputUnix.Load(); input != 0 {
+			sample.echoLatency = writtenAt.Sub(time.Unix(0, input))
+		}
+	}
+	cr.frameStats.record(sample)
+	state.lastRender = writtenAt
 	state.renderTimer = nil
 	state.renderC = nil
 	state.pendingOutputBytes = 0
@@ -844,7 +872,7 @@ func (cr *ClientRenderer) RenderCoalesced(msgCh <-chan *RenderMsg, write func(st
 			case <-cr.renderStop:
 				return
 			case <-state.renderC:
-				cr.renderNow(state, write)
+				cr.renderFrame(state, write, frameLaneBackground)
 				continue
 			}
 		}

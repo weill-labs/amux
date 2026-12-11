@@ -15,11 +15,44 @@ const (
 	clientFrameStatsRecentSize = 100
 )
 
+// frameLane says what made the render loop draw a frame.
+type frameLane int
+
+const (
+	// frameLaneOther covers layout, copy-mode, command-error and exit frames.
+	frameLaneOther frameLane = iota
+	// frameLaneEcho is a priority frame: the active pane's output right after
+	// local input, drawn at once so typed characters echo without waiting.
+	frameLaneEcho
+	// frameLaneBackground is a scheduled frame for pane output, drawn at the
+	// frame-rate limit.
+	frameLaneBackground
+)
+
+var frameLanes = []frameLane{frameLaneEcho, frameLaneBackground, frameLaneOther}
+
+func (l frameLane) String() string {
+	switch l {
+	case frameLaneEcho:
+		return "echo"
+	case frameLaneBackground:
+		return "background"
+	default:
+		return "other"
+	}
+}
+
 type clientFrameSample struct {
 	frameDuration   time.Duration
 	cellsDiffed     int
 	ansiBytes       int
 	panesComposited int
+	lane            frameLane
+	// at is when the frame was written, on the render loop's clock.
+	at time.Time
+	// echoLatency is the time from the last local input to this frame being
+	// written; set only on echo frames.
+	echoLatency time.Duration
 }
 
 type clientFrameStats struct {
@@ -147,6 +180,7 @@ func (s *clientFrameStats) format() string {
 			percentileInt(panes, 95),
 			percentileInt(panes, 99),
 		)
+		writeFrameLaneStats(&b, snap.samples)
 	}
 	if len(snap.actorQueueLatencies) == 0 {
 		b.WriteString("actor queueing latency: no samples\n")
@@ -225,4 +259,80 @@ func clientFrameStatsResponse(stats *clientFrameStats) *proto.Message {
 		Type:      proto.MsgTypeCaptureResponse,
 		CmdOutput: stats.format() + "\n",
 	}
+}
+
+// writeFrameLaneStats reports frame counts, sizes and durations per lane,
+// echo latency, and frame and byte rates over the sample window.
+func writeFrameLaneStats(b *strings.Builder, samples []clientFrameSample) {
+	byLane := make(map[frameLane][]clientFrameSample, len(frameLanes))
+	var echoLatencies []time.Duration
+	for _, sample := range samples {
+		byLane[sample.lane] = append(byLane[sample.lane], sample)
+		if sample.lane == frameLaneEcho {
+			echoLatencies = append(echoLatencies, sample.echoLatency)
+		}
+	}
+
+	b.WriteString("frames by lane:")
+	for _, lane := range frameLanes {
+		fmt.Fprintf(b, "  %s %d", lane, len(byLane[lane]))
+	}
+	b.WriteString("\n")
+	for _, lane := range []frameLane{frameLaneEcho, frameLaneBackground} {
+		laneSamples := byLane[lane]
+		if len(laneSamples) == 0 {
+			fmt.Fprintf(b, "%s frames: no samples\n", lane)
+			continue
+		}
+		durations := make([]time.Duration, 0, len(laneSamples))
+		ansiBytes := make([]int, 0, len(laneSamples))
+		panes := make([]int, 0, len(laneSamples))
+		for _, sample := range laneSamples {
+			durations = append(durations, sample.frameDuration)
+			ansiBytes = append(ansiBytes, sample.ansiBytes)
+			panes = append(panes, sample.panesComposited)
+		}
+		fmt.Fprintf(b, "%s frames: duration p50 %s  p95 %s  p99 %s; ansi bytes p50 %d  p95 %d  p99 %d; panes composited p50 %d  p95 %d  p99 %d\n",
+			lane,
+			percentileDuration(durations, 50), percentileDuration(durations, 95), percentileDuration(durations, 99),
+			percentileInt(ansiBytes, 50), percentileInt(ansiBytes, 95), percentileInt(ansiBytes, 99),
+			percentileInt(panes, 50), percentileInt(panes, 95), percentileInt(panes, 99),
+		)
+	}
+	if len(echoLatencies) == 0 {
+		b.WriteString("echo latency (input to frame written): no samples\n")
+	} else {
+		fmt.Fprintf(b, "echo latency (input to frame written): p50 %s  p95 %s  p99 %s\n",
+			percentileDuration(echoLatencies, 50),
+			percentileDuration(echoLatencies, 95),
+			percentileDuration(echoLatencies, 99),
+		)
+	}
+	writeFrameRates(b, samples)
+}
+
+// writeFrameRates reports frames/s and bytes/s between the first and last
+// sample. The first frame opens the window, so its bytes are not counted.
+func writeFrameRates(b *strings.Builder, samples []clientFrameSample) {
+	if len(samples) < 2 {
+		b.WriteString("rates: need 2 or more frames\n")
+		return
+	}
+	span := samples[len(samples)-1].at.Sub(samples[0].at)
+	if span <= 0 {
+		b.WriteString("rates: frames have no time span\n")
+		return
+	}
+	totalBytes := 0
+	laneBytes := make(map[frameLane]int, len(frameLanes))
+	for _, sample := range samples[1:] {
+		totalBytes += sample.ansiBytes
+		laneBytes[sample.lane] += sample.ansiBytes
+	}
+	seconds := span.Seconds()
+	fmt.Fprintf(b, "rates over %s: %.1f frames/s  %.0f bytes/s;", span.Round(time.Millisecond), float64(len(samples)-1)/seconds, float64(totalBytes)/seconds)
+	for _, lane := range frameLanes {
+		fmt.Fprintf(b, "  %s %.0f bytes/s", lane, float64(laneBytes[lane])/seconds)
+	}
+	b.WriteString("\n")
 }
