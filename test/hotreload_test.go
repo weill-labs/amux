@@ -596,7 +596,7 @@ draw
 while true; do sleep 60; done
 `)
 
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("TUIMARK_OK", 5*time.Second) {
 		screen := h.captureOuter()

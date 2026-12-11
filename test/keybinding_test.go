@@ -56,7 +56,7 @@ func TestUnsupportedPrefixKeyShowsFeedback(t *testing.T) {
 	t.Parallel()
 
 	h := newAmuxHarness(t)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	scanner, closer := eventStreamForSocket(t, h.innerSocketPath(), "--filter", proto.UIEventPrefixMessageHidden+","+proto.UIEventPrefixMessageShown, "--client", "client-1")
 	defer closer()
 	if ev := mustReadEvent(t, scanner, 5*time.Second); ev.Type != proto.UIEventPrefixMessageHidden {
@@ -77,7 +77,7 @@ func TestUnsupportedPrefixKeyFeedbackClearsOnLiteralPrefix(t *testing.T) {
 	t.Parallel()
 
 	h := newAmuxHarness(t)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	scanner, closer := eventStreamForSocket(t, h.innerSocketPath(), "--filter", proto.UIEventPrefixMessageHidden+","+proto.UIEventPrefixMessageShown, "--client", "client-1")
 	defer closer()
 	if ev := mustReadEvent(t, scanner, 5*time.Second); ev.Type != proto.UIEventPrefixMessageHidden {

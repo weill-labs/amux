@@ -208,6 +208,28 @@ func (h *cmdHarness) waitIdle(pane string) {
 	h.mustWait("wait-idle "+pane, "idle", pane, "--timeout", "20s")
 }
 
+// shellReadyCommand prints shellReadyMarker. printf builds the marker at run
+// time, so the echoed command line cannot match it. The marker stays on
+// screen, so it must not contain text a caller waits for next: a marker
+// containing "READY" would satisfy the mouse pass-through tests' wait for
+// their script's READY before the script runs.
+const (
+	shellReadyCommand = `printf 'SH-%s\n' STARTED`
+	shellReadyMarker  = "SH-STARTED"
+)
+
+// waitShellReady blocks until the named pane's shell has started and run a
+// command: it types shellReadyCommand and waits for its output. A shell
+// finishes its startup output before it reads its first command, so this
+// gives the same guarantee as waitIdle for a fresh pane (keys typed next are
+// read at a prompt, so a short wait after them times the command, not shell
+// startup) without paying the vt-idle settle. The marker line stays on screen.
+func (h *cmdHarness) waitShellReady(pane string) {
+	h.tb.Helper()
+	h.run("send-keys", pane, shellReadyCommand, "Enter")
+	h.mustWait("wait-shell-ready "+pane, "content", pane, shellReadyMarker, "--timeout", "20s")
+}
+
 // waitForFunc polls the compositor capture until fn returns true or timeout.
 // It waits on layout generation bumps between capture checks, avoiding
 // sleep-based polling. Prefer waitLayout for layout changes.
@@ -242,3 +264,11 @@ func (h *cmdHarness) splitV()     { h.tb.Helper(); h.split(false, true) }
 func (h *cmdHarness) splitH()     { h.tb.Helper(); h.split(false, false) }
 func (h *cmdHarness) splitRootV() { h.tb.Helper(); h.split(true, true) }
 func (h *cmdHarness) splitRootH() { h.tb.Helper(); h.split(true, false) }
+
+func TestShellReadyCommandDoesNotEchoItsMarker(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(shellReadyCommand, shellReadyMarker) {
+		t.Fatalf("shellReadyCommand %q contains its marker %q, so its echo would satisfy waitShellReady", shellReadyCommand, shellReadyMarker)
+	}
+}

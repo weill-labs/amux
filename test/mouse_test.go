@@ -556,7 +556,7 @@ func TestMouseScrollWheel(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	scriptCmd := writeTestScript(t, "mouse-scroll.sh", scrollbackFillScript("MWHEEL-", 24))
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	h.waitFor("MWHEEL-24", 3*time.Second)
 
@@ -585,7 +585,7 @@ func TestMouseScrollWheelDownExitsCopyMode(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	scriptCmd := writeTestScript(t, "mouse-exit.sh", scrollbackFillScript("MEXIT-", 24))
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	h.waitFor("MEXIT-24", 3*time.Second)
 
@@ -604,7 +604,7 @@ func TestMouseScrollWheelTargetsInactivePaneWithoutFocusChange(t *testing.T) {
 	h.assertActive("pane-2")
 
 	scriptCmd := writeTestScript(t, "mouse-inactive.sh", scrollbackFillScript("MINACTIVE-", 24))
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.runCmd("send-keys", "pane-1", scriptCmd, "Enter")
 	if !h.waitFor("MINACTIVE-24", 3*time.Second) {
 		t.Fatalf("expected left pane output before wheel-up.\nScreen:\n%s", h.captureOuter())
@@ -644,7 +644,7 @@ print("MOUSE2=" + events[1], flush=True)
 PY
 )"
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("READY", 3*time.Second) {
 		t.Fatalf("expected pass-through script to arm mouse mode.\nScreen:\n%s", h.captureOuter())
@@ -696,7 +696,7 @@ print("CLICK2=" + events[1], flush=True)
 PY
 )"
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("READY", 3*time.Second) {
 		t.Fatalf("expected click pass-through script to arm mouse mode.\nScreen:\n%s", h.captureOuter())
@@ -729,7 +729,7 @@ func TestMouseDragCopiesSelectionInCopyMode(t *testing.T) {
 	scriptCmd := writeTestScript(t, "mouse-copy.sh", `#!/bin/bash
 echo "MOUSE COPY TARGET"
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("MOUSE COPY TARGET", 3*time.Second) {
 		t.Fatalf("expected copy target output.\nScreen:\n%s", h.captureOuter())
@@ -816,7 +816,7 @@ func TestMouseDoubleClickCopiesWordInCopyMode(t *testing.T) {
 	scriptCmd := writeTestScript(t, "mouse-double.sh", `#!/bin/bash
 echo "DOUBLE CLICK TARGET"
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("DOUBLE CLICK TARGET", 3*time.Second) {
 		t.Fatalf("expected double-click target output.\nScreen:\n%s", h.captureOuter())
@@ -840,7 +840,7 @@ func TestMouseTripleClickCopiesLineInCopyMode(t *testing.T) {
 	scriptCmd := writeTestScript(t, "mouse-triple.sh", `#!/bin/bash
 echo "TRIPLE CLICK TARGET"
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("TRIPLE CLICK TARGET", 3*time.Second) {
 		t.Fatalf("expected triple-click target output.\nScreen:\n%s", h.captureOuter())
@@ -865,7 +865,7 @@ func TestMouseScrollWheelIgnoredInAltScreenWithoutMouseMode(t *testing.T) {
 printf '\033[?1049hALTSCREEN'
 sleep 2
 `)
-	h.waitIdle("pane-1")
+	h.waitShellReady("pane-1")
 	h.sendKeys(scriptCmd, "Enter")
 	if !h.waitFor("ALTSCREEN", 3*time.Second) {
 		t.Fatalf("expected alt-screen test program output.\nScreen:\n%s", h.captureOuter())
