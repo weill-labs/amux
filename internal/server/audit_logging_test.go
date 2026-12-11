@@ -15,16 +15,20 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 )
 
-func newAuditTestLogger() (*charmlog.Logger, *bytes.Buffer) {
-	var buf bytes.Buffer
-	logger := auditlog.New(&buf, auditlog.Options{
+// newAuditTestLogger returns a logger that writes into a locked buffer.
+// Loggers derived with With (the per-session logger) get their own mutex but
+// share the writer, so an unsynchronized bytes.Buffer races when the server
+// and session log from different goroutines.
+func newAuditTestLogger() (*charmlog.Logger, *lockedBuffer) {
+	buf := &lockedBuffer{}
+	logger := auditlog.New(buf, auditlog.Options{
 		Format: auditlog.FormatJSON,
 		Level:  charmlog.DebugLevel,
 	})
-	return logger, &buf
+	return logger, buf
 }
 
-func parseAuditRecords(t *testing.T, buf *bytes.Buffer) []map[string]any {
+func parseAuditRecords(t *testing.T, buf *lockedBuffer) []map[string]any {
 	t.Helper()
 
 	var records []map[string]any
