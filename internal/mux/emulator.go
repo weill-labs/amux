@@ -72,6 +72,12 @@ type TerminalEmulator interface {
 	// retained scrollback during this emulator's lifetime.
 	ScrollbackPushed() uint64
 
+	// ScrollbackClears returns the cumulative number of times retained
+	// scrollback was erased (ED 3, RIS, or Reset) during this emulator's
+	// lifetime. Callers compare it across writes to notice that history they
+	// hold outside the emulator must be dropped too.
+	ScrollbackClears() uint64
+
 	// ScrollbackLineText returns the plain text of scrollback line y (0=oldest).
 	ScrollbackLineText(y int) string
 
@@ -133,6 +139,7 @@ type vtEmulator struct {
 	altScreen         atomic.Bool
 	mouseFlags        atomic.Uint32
 	scrollbackPushed  atomic.Uint64
+	scrollbackClears  atomic.Uint64
 	scrollbackPushFn  func(count, width int)
 	scrollbackClearFn func()
 	scrollbackLimit   int
@@ -177,6 +184,7 @@ func NewVTEmulatorWithScrollback(width, height, scrollbackLines int) TerminalEmu
 			}
 		},
 		ScrollbackClear: func() {
+			v.scrollbackClears.Add(1)
 			if v.scrollbackClearFn != nil {
 				v.scrollbackClearFn()
 			}
@@ -343,6 +351,10 @@ func (v *vtEmulator) ScrollbackLen() int {
 
 func (v *vtEmulator) ScrollbackPushed() uint64 {
 	return v.scrollbackPushed.Load()
+}
+
+func (v *vtEmulator) ScrollbackClears() uint64 {
+	return v.scrollbackClears.Load()
 }
 
 func (v *vtEmulator) ScrollbackLineText(y int) string {

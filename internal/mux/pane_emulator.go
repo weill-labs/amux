@@ -47,7 +47,7 @@ func (s PaneRenderSnapshot) CellPtrAt(col, row int) (*uv.Cell, bool) {
 func wireScrollbackCallbacks(p *Pane) {
 	if vte, ok := p.emulator.(*vtEmulator); ok {
 		vte.scrollbackPushFn = p.recordScrollbackPush
-		vte.scrollbackClearFn = p.clearScrollbackWidths
+		vte.scrollbackClearFn = p.clearRetainedScrollback
 	}
 }
 

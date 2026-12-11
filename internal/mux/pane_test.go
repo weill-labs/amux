@@ -483,3 +483,24 @@ func TestPaneRecordScrollbackPushKeepsAllocationsBounded(t *testing.T) {
 		t.Fatalf("recordScrollbackPush allocated %.2f allocs/op, want 0", got)
 	}
 }
+
+func TestPaneED3DropsRestoredHistory(t *testing.T) {
+	t.Parallel()
+
+	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
+	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	wireScrollbackCallbacks(p)
+	p.SetRetainedHistory([]string{"restored-1", "restored-2"})
+	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3"))
+
+	// Claude Code clears and reprints its transcript on resume and resize.
+	mustWrite(t, emu, []byte("\x1b[2J\x1b[3J\x1b[Hreprint-1\r\nreprint-2"))
+
+	snap := p.CaptureSnapshot()
+	if len(snap.History) != 0 {
+		t.Fatalf("History after ED 3 = %q, want empty (restored and live history erased)", snap.History)
+	}
+	if got := p.loadScrollbackWidths(); len(got) != 0 {
+		t.Fatalf("scrollback widths after ED 3 = %v, want empty", got)
+	}
+}

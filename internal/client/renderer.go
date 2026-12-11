@@ -188,6 +188,9 @@ type paneOutputRenderInfo struct {
 	cursorChanged bool
 	scrollbackLen int
 	hasScrollback bool
+	// scrollbackCleared reports that the emulator erased its scrollback
+	// (ED 3, RIS) while applying this output.
+	scrollbackCleared bool
 }
 
 type paneOutputBatchItem struct {
@@ -243,10 +246,12 @@ func (r *Renderer) handlePaneOutputBatchInfo(st *rendererActorState, items []pan
 		if !st.snapshot.paneVisible(paneID) {
 			if emu := st.emulators[paneID]; emu != nil {
 				st.warmPaneOutput(paneID, st.emulators)
+				clearsBefore := emu.ScrollbackClears()
 				_, _ = emu.Write(item.data)
 				info := infos[paneID]
 				info.scrollbackLen = emu.ScrollbackLen()
 				info.hasScrollback = true
+				info.scrollbackCleared = info.scrollbackCleared || emu.ScrollbackClears() != clearsBefore
 				infos[paneID] = info
 				dirtyCapturePanes[paneID] = struct{}{}
 				continue
@@ -267,11 +272,13 @@ func (r *Renderer) handlePaneOutputBatchInfo(st *rendererActorState, items []pan
 			trackedCursorPanes[paneID] = struct{}{}
 		}
 
+		clearsBefore := emu.ScrollbackClears()
 		_, _ = emu.Write(item.data)
 		info := infos[paneID]
 		info.paneVisible = true
 		info.scrollbackLen = emu.ScrollbackLen()
 		info.hasScrollback = true
+		info.scrollbackCleared = info.scrollbackCleared || emu.ScrollbackClears() != clearsBefore
 		infos[paneID] = info
 		dirtyCapturePanes[paneID] = struct{}{}
 	}

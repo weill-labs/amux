@@ -193,3 +193,29 @@ func TestScrollback(t *testing.T) {
 		}
 	})
 }
+
+func TestEraseDisplay3KeepsScreenAndFiresScrollbackClear(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(10, 2)
+	clears := 0
+	e.SetCallbacks(Callbacks{ScrollbackClear: func() { clears++ }})
+	_, _ = e.WriteString("old-1\r\nold-2\r\nkeep-1\r\nkeep-2")
+	if e.ScrollbackLen() == 0 {
+		t.Fatal("expected scrollback before ED 3")
+	}
+
+	_, _ = e.WriteString("\x1b[3J")
+
+	if got := e.ScrollbackLen(); got != 0 {
+		t.Fatalf("ScrollbackLen() after ED 3 = %d, want 0", got)
+	}
+	if got := clears; got != 1 {
+		t.Fatalf("ScrollbackClear callbacks = %d, want 1", got)
+	}
+	for y, want := range []string{"keep-1", "keep-2"} {
+		if got := visibleRowText(e, y, 10); got != want {
+			t.Fatalf("row %d after ED 3 = %q, want %q (ED 3 must not erase the screen)", y, got, want)
+		}
+	}
+}

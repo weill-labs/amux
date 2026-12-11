@@ -6,16 +6,7 @@ import (
 )
 
 func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfo(paneID uint32, info paneOutputRenderInfo) {
-	if !info.hasScrollback {
-		return
-	}
-	if !baseHistoryNeedsTrimForLiveScrollback(cr.loadState().baseHistory[paneID], info.scrollbackLen, cr.scrollbackLines) {
-		return
-	}
-	cr.updateState(func(next *clientSnapshot) clientUIResult {
-		setTrimmedBaseHistory(next.baseHistory, paneID, info.scrollbackLen, cr.scrollbackLines)
-		return clientUIResult{}
-	})
+	cr.trimBaseHistoryAfterPaneOutputInfos(map[uint32]paneOutputRenderInfo{paneID: info})
 }
 
 func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfos(infos map[uint32]paneOutputRenderInfo) {
@@ -24,8 +15,17 @@ func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfos(infos map[uint32]p
 	}
 	state := cr.loadState()
 	liveScrollback := make(map[uint32]int)
+	var cleared []uint32
 	for paneID, info := range infos {
 		if !info.hasScrollback {
+			continue
+		}
+		// History from the server bootstrap sits outside the emulator, so an
+		// erase of the emulator's scrollback must drop it as well.
+		if info.scrollbackCleared {
+			if _, ok := state.baseHistory[paneID]; ok {
+				cleared = append(cleared, paneID)
+			}
 			continue
 		}
 		if !baseHistoryNeedsTrimForLiveScrollback(state.baseHistory[paneID], info.scrollbackLen, cr.scrollbackLines) {
@@ -33,11 +33,14 @@ func (cr *ClientRenderer) trimBaseHistoryAfterPaneOutputInfos(infos map[uint32]p
 		}
 		liveScrollback[paneID] = info.scrollbackLen
 	}
-	if len(liveScrollback) == 0 {
+	if len(liveScrollback) == 0 && len(cleared) == 0 {
 		return
 	}
 
 	cr.updateState(func(next *clientSnapshot) clientUIResult {
+		for _, paneID := range cleared {
+			delete(next.baseHistory, paneID)
+		}
 		for paneID, scrollbackLen := range liveScrollback {
 			setTrimmedBaseHistory(next.baseHistory, paneID, scrollbackLen, cr.scrollbackLines)
 		}

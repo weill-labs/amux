@@ -407,6 +407,20 @@ func (p *Pane) clearScrollbackWidths() {
 	p.scrollbackWidths = p.scrollbackWidths[:0]
 }
 
+// clearRetainedScrollback runs when the emulator erases its scrollback (ED 3,
+// RIS). History restored from a checkpoint sits outside the emulator, so it
+// is dropped here too; otherwise a program that clears and reprints its
+// transcript (Claude Code on resume or resize) would leave the restored copy
+// above the new one. Like the push callback, it fires synchronously during
+// actor-owned emulator writes.
+func (p *Pane) clearRetainedScrollback() {
+	p.clearScrollbackWidths()
+	if len(p.loadBaseHistory()) > 0 {
+		p.baseHistory.Store(&paneBaseHistory{})
+	}
+	p.paneHistorySeq.Add(1)
+}
+
 // ScrollbackSourceWidth returns the pane width at which the scrollback row
 // was originally wrapped. Returns zero when unknown.
 func (p *Pane) ScrollbackSourceWidth(row int) int {

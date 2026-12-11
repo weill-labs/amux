@@ -1154,3 +1154,23 @@ func TestCursorHidden(t *testing.T) {
 		}
 	})
 }
+
+func TestVTEmulatorED3ErasesHistoryButKeepsScreen(t *testing.T) {
+	t.Parallel()
+
+	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 10)
+	mustWrite(t, emu, []byte("old-1\r\nold-2\r\nkeep-1\r\nkeep-2"))
+	clearsBefore := emu.ScrollbackClears()
+
+	mustWrite(t, emu, []byte("\x1b[3J"))
+
+	if got := EmulatorScrollbackLines(emu); len(got) != 0 {
+		t.Fatalf("scrollback after ED 3 = %q, want empty", got)
+	}
+	if got, want := EmulatorContentLines(emu), []string{"keep-1", "keep-2"}; !slices.Equal(got, want) {
+		t.Fatalf("screen after ED 3 = %q, want %q", got, want)
+	}
+	if got := emu.ScrollbackClears() - clearsBefore; got != 1 {
+		t.Fatalf("ScrollbackClears() delta = %d, want 1", got)
+	}
+}

@@ -126,3 +126,38 @@ func liveHistoryRetentionOutput(paneID uint32, lines int) []byte {
 	}
 	return []byte(b.String())
 }
+
+func TestClientRendererDropsAttachHistoryOnED3(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		batched bool
+	}{
+		{name: "single output"},
+		{name: "batched output", batched: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cr := NewClientRenderer(20, 4)
+			t.Cleanup(cr.renderer.Close)
+			cr.HandleLayout(singlePane20x3())
+			cr.HandlePaneHistory(1, []string{"restored-1", "restored-2"})
+
+			if tt.batched {
+				cr.handlePaneOutputBatch([]*RenderMsg{
+					{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte("\x1b[2J\x1b[3J")},
+					{Typ: RenderMsgPaneOutput, PaneID: 1, Data: []byte("\x1b[Hreprint")},
+				})
+			} else {
+				cr.HandlePaneOutput(1, []byte("\x1b[2J\x1b[3J\x1b[Hreprint"))
+			}
+
+			if got := cr.loadState().baseHistory[1]; len(got) != 0 {
+				t.Fatalf("attach history after ED 3 = %q, want empty", proto.StyledLineText(got))
+			}
+		})
+	}
+}
