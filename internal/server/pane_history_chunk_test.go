@@ -16,11 +16,13 @@ func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) 
 	t.Parallel()
 
 	// History rewraps at the pane's width, so the pane is as wide as the
-	// lines, and the lines fit the default byte limit.
+	// lines. Each line encodes to ~40 KiB, so 16 lines need two chunks at a
+	// 512 KiB threshold; the production 4 MiB threshold would need 128 lines
+	// and make the test ~8x slower without exercising anything new.
 	const (
-		lineCount      = 128
+		lineCount      = 16
 		lineWidth      = 1024
-		chunkThreshold = paneHistoryChunkThreshold
+		chunkThreshold = 512 << 10
 	)
 
 	pane := newFakePane(1, mux.PaneMeta{
@@ -186,11 +188,13 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 	defer cleanup()
 
 	// History rewraps at the pane's width, so the pane is as wide as the
-	// lines, and the lines fit the default byte limit.
+	// lines. Each line encodes to ~40 KiB, so 16 lines need two chunks at a
+	// 512 KiB chunk size (see TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold).
 	const (
-		lineCount = 128
+		lineCount = 16
 		lineWidth = 1024
 	)
+	srv.paneHistoryChunkSize = 512 << 10
 
 	pane := newAttachTestPane(sess, 1, "pane-1", lineWidth, 2)
 	lines := heavyHistoryLines(lineCount, lineWidth)

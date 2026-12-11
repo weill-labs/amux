@@ -446,6 +446,9 @@ type Server struct {
 	// shutdownPaneCloseTimeout bounds each pane close wait during shutdown.
 	// Zero uses the default timeout.
 	shutdownPaneCloseTimeout time.Duration
+	// paneHistoryChunkSize caps the encoded size of each pane-history message
+	// sent during attach. Zero uses paneHistoryChunkThreshold.
+	paneHistoryChunkSize int
 }
 
 const defaultShutdownCheckpointTimeout = 2 * time.Second
@@ -772,6 +775,13 @@ func (s *Server) shutdownCrashCheckpointTimeout() time.Duration {
 	return s.shutdownCheckpointTimeout
 }
 
+func (s *Server) attachPaneHistoryChunkSize() int {
+	if s == nil || s.paneHistoryChunkSize <= 0 {
+		return paneHistoryChunkThreshold
+	}
+	return s.paneHistoryChunkSize
+}
+
 func (s *Server) shutdownPaneCloseWaitTimeout() time.Duration {
 	if s == nil || s.shutdownPaneCloseTimeout <= 0 {
 		return defaultShutdownPaneCloseTimeout
@@ -859,7 +869,7 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 	bootstrapSeqs := make(map[uint32]uint64, len(res.paneSnapshots))
 	for _, ps := range res.paneSnapshots {
 		if len(ps.styledHistory) > 0 {
-			messages, err := chunkPaneHistoryMessagesWithCache(ps.paneID, ps.styledHistory, paneHistoryChunkThreshold, cc.capabilities.BinaryPaneHistory, ps.historyCache, ps.historyVersion)
+			messages, err := chunkPaneHistoryMessagesWithCache(ps.paneID, ps.styledHistory, s.attachPaneHistoryChunkSize(), cc.capabilities.BinaryPaneHistory, ps.historyCache, ps.historyVersion)
 			if err != nil {
 				return
 			}
