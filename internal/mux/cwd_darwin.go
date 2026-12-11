@@ -4,6 +4,12 @@ package mux
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -30,15 +36,57 @@ func PaneCwd(pid int) string {
 	if pid <= 0 {
 		return ""
 	}
+	return paneCwdVia(pid, procInfoCwd, func(pid int) string { return lsofCwd(pid, processTimeout) })
+}
+
+// paneCwdVia asks primary first. When the process is gone or not ours, lsof
+// would fail the same way, so the answer is "". Any other failure means the
+// kernel call itself misbehaved (say, a future macOS changed its ABI), so
+// fall back to the slow lsof path rather than silently losing the cwd.
+func paneCwdVia(pid int, primary func(int) (string, error), fallback func(int) string) string {
+	cwd, err := primary(pid)
+	switch {
+	case err == nil:
+		return cwd
+	case errors.Is(err, unix.ESRCH), errors.Is(err, unix.EPERM):
+		return ""
+	default:
+		return fallback(pid)
+	}
+}
+
+var errShortProcInfo = errors.New("proc_info returned a short proc_vnodepathinfo")
+
+func procInfoCwd(pid int) (string, error) {
 	var buf [procVnodePathInfoSize]byte
 	// x/sys has no libSystem wrapper for proc_pidinfo, and syscall 336 has kept
 	// this ABI since macOS 10.5 because libproc, ps and lsof depend on it.
 	n, _, errno := unix.Syscall6(unix.SYS_PROC_INFO, procInfoCallPidInfo, uintptr(pid), //nolint:staticcheck // see above
 		procPidVnodePathInfo, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
-	if errno != 0 || n != uintptr(len(buf)) {
+	if errno != 0 {
+		return "", errno
+	}
+	if n != uintptr(len(buf)) {
+		return "", errShortProcInfo
+	}
+	return cwdFromVnodePathInfo(buf[:]), nil
+}
+
+// lsofCwd is the slow fallback: lsof -a -p PID -d cwd -Fn prints
+// p<PID>, fcwd, then n/path/to/cwd.
+func lsofCwd(pid int, timeout time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn").Output()
+	if err != nil {
 		return ""
 	}
-	return cwdFromVnodePathInfo(buf[:])
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(line, "n/") {
+			return line[1:]
+		}
+	}
+	return ""
 }
 
 // cwdFromVnodePathInfo extracts the NUL-terminated cwd path (pvi_cdir.vip_path)

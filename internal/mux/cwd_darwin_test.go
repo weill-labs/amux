@@ -3,9 +3,13 @@
 package mux
 
 import (
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestPaneCwdReportsChildWorkingDirectory(t *testing.T) {
@@ -87,5 +91,76 @@ func TestCwdFromVnodePathInfo(t *testing.T) {
 				t.Fatalf("cwdFromVnodePathInfo() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPaneCwdViaFallsBackOnlyWhenTheKernelCallMisbehaves(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		primaryErr error
+		want       string
+	}{
+		{name: "kernel answers", primaryErr: nil, want: "/from/kernel"},
+		{name: "process gone", primaryErr: unix.ESRCH, want: ""},
+		{name: "process not ours", primaryErr: unix.EPERM, want: ""},
+		{name: "unexpected errno", primaryErr: unix.EINVAL, want: "/from/lsof"},
+		{name: "short reply", primaryErr: errShortProcInfo, want: "/from/lsof"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			primary := func(int) (string, error) {
+				if tt.primaryErr != nil {
+					return "", tt.primaryErr
+				}
+				return "/from/kernel", nil
+			}
+			fallback := func(int) string { return "/from/lsof" }
+			if got := paneCwdVia(42, primary, fallback); got != tt.want {
+				t.Fatalf("paneCwdVia() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLsofCwdMatchesKernelCwd(t *testing.T) {
+	t.Parallel()
+
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolving temp dir: %v", err)
+	}
+	cmd := exec.Command("sleep", "30")
+	cmd.Dir = dir
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("starting child: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+
+	kernel, err := procInfoCwd(cmd.Process.Pid)
+	if err != nil {
+		t.Fatalf("procInfoCwd: %v", err)
+	}
+	if got := lsofCwd(cmd.Process.Pid, 30*time.Second); got != kernel {
+		t.Fatalf("lsofCwd(child) = %q, procInfoCwd = %q; want equal", got, kernel)
+	}
+	if got := lsofCwd(1<<30, 30*time.Second); got != "" {
+		t.Fatalf("lsofCwd(nonexistent pid) = %q, want empty", got)
+	}
+	if _, err := procInfoCwd(1 << 30); !errors.Is(err, unix.ESRCH) {
+		t.Fatalf("procInfoCwd(nonexistent pid) error = %v, want ESRCH", err)
+	}
+}
+
+func TestLsofCwdGivesUpAtItsTimeout(t *testing.T) {
+	t.Parallel()
+
+	if got := lsofCwd(1, time.Nanosecond); got != "" {
+		t.Fatalf("lsofCwd with an expired timeout = %q, want empty", got)
 	}
 }
