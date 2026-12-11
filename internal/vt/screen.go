@@ -422,8 +422,13 @@ func (s *Screen) DeleteCell(n int) {
 // scrolled past the top margin are lost. This is equivalent to [ansi.SU] which
 // moves the cursor to the top margin and performs a [ansi.DL] operation.
 // Unlike them, it leaves the cursor where it is.
+//
+// Lines scrolled off the top go to the scrollback buffer only when the
+// region starts at the top of the screen and spans its whole width, as in
+// Ghostty (Terminal.index / Terminal.scrollUp with top margin 0 and no
+// left/right margins). Rows below a bottom margin stay in place.
 func (s *Screen) ScrollUp(n int) {
-	s.deleteLines(s.scroll.Min.Y, n)
+	s.deleteLines(s.scroll.Min.Y, n, s.scroll.Min.Y == 0)
 }
 
 // ScrollDown scrolls the content down n lines within the given region. Lines
@@ -450,15 +455,15 @@ func (s *Screen) InsertLine(n int) bool {
 // DeleteLine deletes n lines at the cursor position Y coordinate.
 // Only operates if cursor is within scroll region. Lines below cursor Y
 // are moved up, with blank lines inserted at the bottom of scroll region.
-// If scrollback is enabled and cursor is at top of scroll region, lines
-// are saved to the scrollback buffer before deletion.
+// Deleted lines never go to the scrollback buffer: DL edits the screen, it
+// does not scroll it (Ghostty's deleteLines never touches history).
 // It returns true if the operation was successful.
 func (s *Screen) DeleteLine(n int) bool {
 	if n <= 0 || !s.cur.In(s.scroll) {
 		return false
 	}
 
-	s.deleteLines(s.cur.Y, n)
+	s.deleteLines(s.cur.Y, n, false)
 	return true
 }
 
@@ -492,10 +497,10 @@ func (s *Screen) insertLines(y, n int) {
 }
 
 // deleteLines deletes n lines at line y of the scroll region, moving the
-// lines below up and adding blank lines at the bottom margin. Lines deleted
-// from the top of a scroll region that spans the whole width go to the
-// scrollback buffer.
-func (s *Screen) deleteLines(y, n int) {
+// lines below up and adding blank lines at the bottom margin. When toHistory
+// is set, lines deleted from the top of a scroll region that spans the whole
+// width go to the scrollback buffer.
+func (s *Screen) deleteLines(y, n int, toHistory bool) {
 	scroll := s.scroll
 	if n <= 0 || y < scroll.Min.Y || y >= scroll.Max.Y {
 		return
@@ -506,7 +511,7 @@ func (s *Screen) deleteLines(y, n int) {
 
 	// Save lines that will be deleted, since they would otherwise be lost
 	// during scroll up operations.
-	if fullWidth && s.scrollback != nil && y == scroll.Min.Y {
+	if toHistory && fullWidth && s.scrollback != nil && y == scroll.Min.Y {
 		for i := range n {
 			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i])
 		}

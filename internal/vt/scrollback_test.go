@@ -3,6 +3,8 @@ package vt
 import (
 	"fmt"
 	"image/color"
+	"slices"
+	"strings"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -273,6 +275,46 @@ func TestAltScreenResizeDoesNotReflow(t *testing.T) {
 			}
 			if got := e.LineWrapped(1); got != tt.wantRow1Wraps {
 				t.Fatalf("LineWrapped(1) = %v, want %v", got, tt.wantRow1Wraps)
+			}
+		})
+	}
+}
+
+func TestScrollRegionsDecideWhatEntersScrollback(t *testing.T) {
+	t.Parallel()
+
+	const screen = "r0\r\nr1\r\nr2\r\nr3\r\nr4"
+	tests := []struct {
+		name        string
+		seq         string
+		wantHistory []string
+	}{
+		{name: "line feed at the bottom", seq: "\n", wantHistory: []string{"r0"}},
+		{name: "line feed at a bottom margin", seq: "\x1b[1;4r\x1b[4;1H\n", wantHistory: []string{"r0"}},
+		{name: "line feed under a top margin", seq: "\x1b[2;4r\x1b[4;1H\n", wantHistory: nil},
+		{name: "scroll up", seq: "\x1b[S", wantHistory: []string{"r0"}},
+		{name: "scroll up under a top margin", seq: "\x1b[2;5r\x1b[S", wantHistory: nil},
+		{name: "delete line at the top", seq: "\x1b[1;1H\x1b[M", wantHistory: nil},
+		{name: "delete line at the top of a region", seq: "\x1b[2;4r\x1b[2;1H\x1b[M", wantHistory: nil},
+		{name: "line feed inside left and right margins", seq: "\x1b[?69h\x1b[1;5s\x1b[5;1H\n", wantHistory: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := NewEmulator(10, 5)
+			_, _ = e.WriteString(screen + tt.seq)
+
+			var got []string
+			for y := range e.ScrollbackLen() {
+				var b strings.Builder
+				for _, c := range e.Scrollback().Line(y) {
+					b.WriteString(c.Content)
+				}
+				got = append(got, b.String())
+			}
+			if !slices.Equal(got, tt.wantHistory) {
+				t.Fatalf("scrollback = %q, want %q", got, tt.wantHistory)
 			}
 		})
 	}
