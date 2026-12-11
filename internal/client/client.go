@@ -203,6 +203,25 @@ func (cr *ClientRenderer) renderFull(clearScreen ...bool) (string, render.Render
 	return cr.renderer.RenderFullWithOverlayStats(cr.paneLookup(state), cr.overlayStateFromSnapshot(state), clearScreen...)
 }
 
+// RenderInitialFrame draws the first frame after attach onto a cleared
+// screen. With full set (AMUX_RENDER=full) it uses the full renderer, as every
+// later frame will. Otherwise it goes through the diff renderer from an empty
+// previous grid, which emits every cell and records the grid that
+// `capture --client` reads. The full renderer records no grid, so client
+// display capture would report an empty display until some later event
+// (such as the server's idle-settle layout broadcast, 2s on) caused a frame.
+func (cr *ClientRenderer) RenderInitialFrame(full bool) string {
+	if full {
+		return cr.Render(true)
+	}
+	cr.renderer.ClearPrevGrid()
+	data := cr.RenderDiff()
+	if data == "" {
+		return ""
+	}
+	return render.ClearAll + data
+}
+
 // RenderDiff produces minimal ANSI output by diffing against the previous frame.
 // This is the primary render path — no screen clearing, no flicker.
 func (cr *ClientRenderer) RenderDiff() string {

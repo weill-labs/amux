@@ -1298,6 +1298,46 @@ func TestCaptureDisplay(t *testing.T) {
 	}
 }
 
+func TestRenderInitialFrameRecordsDisplayForClientCapture(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		full          bool
+		wantDisplayed bool
+	}{
+		{name: "diff renderer records the frame it draws", full: false, wantDisplayed: true},
+		{name: "full renderer (AMUX_RENDER=full) records none", full: true, wantDisplayed: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cr := buildTestRenderer(t)
+
+			frame := cr.RenderInitialFrame(tt.full)
+			if !strings.Contains(frame, render.ClearAll) {
+				t.Errorf("initial frame should clear the screen first, got %q", frame)
+			}
+			if !strings.Contains(frame, "hello from pane 1") {
+				t.Errorf("initial frame should draw pane content, got %q", frame)
+			}
+
+			display := cr.CaptureDisplay()
+			if got := strings.Contains(display, "hello from pane 1"); got != tt.wantDisplayed {
+				t.Errorf("CaptureDisplay contains pane content = %v, want %v\ndisplay:\n%s", got, tt.wantDisplayed, display)
+			}
+		})
+	}
+}
+
+func TestRenderInitialFrameWithoutLayoutIsEmpty(t *testing.T) {
+	t.Parallel()
+
+	if got := NewClientRenderer(80, 24).RenderInitialFrame(false); got != "" {
+		t.Fatalf("RenderInitialFrame without layout = %q, want empty", got)
+	}
+}
+
 func TestCaptureDisplayShowsPaneMetadata(t *testing.T) {
 	t.Parallel()
 

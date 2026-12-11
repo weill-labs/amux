@@ -577,7 +577,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	})
 	defer restoreTerminal()
 
-	if initial := cr.Render(true); initial != "" {
+	if initial := cr.RenderInitialFrame(os.Getenv("AMUX_RENDER") == "full"); initial != "" {
 		if _, err := io.WriteString(stdout, wrapSynchronizedFrame(initial)); err != nil {
 			return err
 		}
