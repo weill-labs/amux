@@ -37,7 +37,7 @@ Every bug fix and feature lands with a test in the same commit. See [AGENTS.md â
 
 ### Integration tests
 
-The harness in `test/server_harness_test.go` drives amux directly over the Unix socket. The full suite runs in ~6s.
+The harness in `test/server_harness_test.go` drives amux directly over the Unix socket. The full suite takes about a minute at `-parallel 8`, so it runs after the push in the main watcher rather than in the pre-push hook.
 
 Keep startup behavior per-session. Parallel tests may bring up many servers at once, so server startup must not do cross-session socket cleanup or other global sweeps that can remove another live test session's socket.
 
@@ -90,6 +90,6 @@ cd test && go test -run TestGolden -update
 
 - Commit straight to `main`: one logical change per commit, with its test.
 - The pre-commit hook (goimports, golangci-lint, test invariants) must pass.
-- The pre-push hook runs the diff coverage check.
+- The pre-push hook builds, vets and runs the unit tests; a failure blocks the push. Diff coverage is only a warning there, and the main watcher reports merged diff coverage for each commit after the push.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
