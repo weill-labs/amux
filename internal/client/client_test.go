@@ -2064,55 +2064,64 @@ func TestHandlePaneOutputBatchDoesNotPrioritizeBackgroundAfterActiveNoop(t *test
 	assertClientEffectKinds(t, effects, []clientEffectKind{clientEffectScheduleRender})
 }
 
-func TestClientRenderLoopStateShouldRenderNowReturnsFalseWithPendingTimer(t *testing.T) {
+func TestClientRenderLoopStateScheduleRenderAtKeepsPendingTimer(t *testing.T) {
 	t.Parallel()
 
-	timer := realRenderClock{}.NewTimer(time.Hour)
-	defer timer.Stop()
+	clock := newFakeRenderClock()
+	state := clientRenderLoopState{clock: clock}
+	state.scheduleRenderAt(clock.Now().Add(time.Hour))
+	timer, renderC := state.renderTimer, state.renderC
 
-	state := clientRenderLoopState{
-		renderTimer: timer,
-		renderC:     timer.C(),
-	}
-	if state.shouldRenderNow() {
-		t.Fatal("shouldRenderNow() = true, want false when a timer is already pending")
+	state.scheduleRenderAt(clock.Now())
+	if state.renderTimer != timer || state.renderC != renderC {
+		t.Fatal("scheduleRenderAt replaced an existing timer")
 	}
 }
 
-func TestClientRenderLoopStateScheduleRenderDoesNotReplacePendingTimer(t *testing.T) {
+func TestClientRenderLoopStateScheduleRenderAtClampsPastDueDelayToZero(t *testing.T) {
 	t.Parallel()
 
-	timer := realRenderClock{}.NewTimer(time.Hour)
-	defer timer.Stop()
-
-	state := clientRenderLoopState{
-		renderTimer: timer,
-		renderC:     timer.C(),
+	clock := newFakeRenderClock()
+	state := clientRenderLoopState{clock: clock}
+	state.scheduleRenderAt(clock.Now().Add(-200 * time.Millisecond))
+	if !state.renderAt.Equal(clock.Now()) {
+		t.Fatalf("renderAt = %v, want now (%v) for an overdue render", state.renderAt, clock.Now())
 	}
-	state.scheduleRender()
-
-	if state.renderTimer != timer {
-		t.Fatal("scheduleRender replaced an existing timer")
-	}
-	if state.renderC != timer.C() {
-		t.Fatal("scheduleRender replaced an existing timer channel")
-	}
-}
-
-func TestClientRenderLoopStateScheduleRenderClampsPastDueDelayToZero(t *testing.T) {
-	t.Parallel()
-
-	state := clientRenderLoopState{
-		renderFrameInterval: 100 * time.Millisecond,
-		lastRender:          time.Now().Add(-200 * time.Millisecond),
-	}
-	state.scheduleRender()
-	defer state.stopScheduledRender()
-
+	clock.Advance(0)
 	select {
 	case <-state.renderC:
-	case <-time.After(20 * time.Millisecond):
-		t.Fatal("scheduleRender did not fire immediately for an overdue render")
+	default:
+		t.Fatal("overdue render timer did not fire at once")
+	}
+}
+
+func TestScheduleFrameAdjustsPendingTimer(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		pendingIn  time.Duration
+		wantFireIn time.Duration
+	}{
+		{name: "keeps an earlier timer", pendingIn: 5 * time.Millisecond, wantFireIn: 5 * time.Millisecond},
+		{name: "pulls a later timer to the frame limit", pendingIn: 40 * time.Millisecond, wantFireIn: 16 * time.Millisecond},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cr := buildTestRenderer(t)
+			cr.renderFrameInterval = 16 * time.Millisecond
+			d := newRenderLoopDriver(t, cr)
+			now := d.clock.Now()
+			d.state.lastRender = now
+			d.state.scheduleRenderAt(now.Add(tt.pendingIn))
+
+			cr.scheduleFrame(d.state, d.write)
+			if got := d.state.renderAt.Sub(now); got != tt.wantFireIn {
+				t.Fatalf("render timer fires in %v, want %v", got, tt.wantFireIn)
+			}
+		})
 	}
 }
 

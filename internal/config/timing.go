@@ -12,4 +12,10 @@ const (
 	BootstrapCorrectionWindow = 50 * time.Millisecond
 	RenderFrameInterval       = 16 * time.Millisecond
 	RenderPriorityWindow      = 40 * time.Millisecond
+	// RenderBackgroundFrameInterval caps frames for unfocused panes at 20fps
+	// while the user is typing (local input within RenderTypingWindow), so a
+	// streaming neighbour does not compete with typed characters. The
+	// focused pane keeps RenderFrameInterval.
+	RenderBackgroundFrameInterval = 50 * time.Millisecond
+	RenderTypingWindow            = 500 * time.Millisecond
 )

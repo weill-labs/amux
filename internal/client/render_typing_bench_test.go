@@ -208,7 +208,7 @@ func percentileInt64(values []int64, percentile int) int64 {
 
 // TestTypingBesideStreamScenarioRunsInVirtualTime checks the benchmark's
 // driver: one virtual second yields one echo frame per keystroke, each
-// drawn when its echo arrives, and background frames at the 16ms limit.
+// drawn when its echo arrives, and background frames at the typing cap.
 func TestTypingBesideStreamScenarioRunsInVirtualTime(t *testing.T) {
 	t.Parallel()
 
@@ -245,9 +245,9 @@ func TestTypingBesideStreamScenarioRunsInVirtualTime(t *testing.T) {
 	if echoFrames != 20 {
 		t.Fatalf("echo frames = %d, want 20 (one per keystroke)", echoFrames)
 	}
-	// 125 stream chunks in 1s, rate limited to one frame per 16ms, less
-	// the frames that echo frames absorbed.
-	if backgroundFrames < 30 || backgroundFrames > 63 {
-		t.Fatalf("background frames = %d, want 30..63 (16ms limit over 1s)", backgroundFrames)
+	// 125 stream chunks in 1s; with a keystroke every 50ms the user is
+	// typing throughout, so the streaming pane is capped at 20fps.
+	if backgroundFrames < 18 || backgroundFrames > 22 {
+		t.Fatalf("background frames = %d, want about 20 (20fps cap while typing)", backgroundFrames)
 	}
 }

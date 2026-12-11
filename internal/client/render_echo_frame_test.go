@@ -83,7 +83,8 @@ func TestRenderLoopBackgroundRendersDuringContinuousTyping(t *testing.T) {
 		d.cr.MarkLocalInput()
 		d.paneOutput(1, string(rune('a'+i%26)))
 	}
-	d.advance(16 * time.Millisecond)
+	// The background pane's last frame comes at its next 50ms turn.
+	d.advance(d.state.backgroundInterval)
 
 	background := 0
 	for _, lane := range d.lanes() {
@@ -91,8 +92,10 @@ func TestRenderLoopBackgroundRendersDuringContinuousTyping(t *testing.T) {
 			background++
 		}
 	}
-	if background < 20 {
-		t.Fatalf("background frames over 400ms of typing = %d, want at least 20 (16ms limit)", background)
+	// While typing, the background pane is capped at 20fps: 8 frames in
+	// 400ms.
+	if background < 7 {
+		t.Fatalf("background frames over 400ms of typing = %d, want at least 7 (20fps cap)", background)
 	}
 	// Frames only carry changed cells, so check the screen they build.
 	outer := vt.NewEmulator(80, 24)

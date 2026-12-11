@@ -32,6 +32,10 @@ type ClientRenderer struct {
 	// Render timing — configurable for tests. Zero values use defaults.
 	renderFrameInterval  time.Duration
 	renderPriorityWindow time.Duration
+	// renderBackgroundInterval caps frames for unfocused panes while the
+	// user is typing (local input within renderTypingWindow).
+	renderBackgroundInterval time.Duration
+	renderTypingWindow       time.Duration
 	// renderClock drives render scheduling; nil uses the real clock.
 	renderClock renderClock
 }
@@ -486,9 +490,15 @@ type clientRenderLoopState struct {
 	clock               renderClock
 	renderTimer         renderTimer
 	renderC             <-chan time.Time
+	renderAt            time.Time // when the pending render timer fires
 	useFull             bool
 	lastRender          time.Time
 	renderFrameInterval time.Duration
+	// lastUnfocusedRender is when a frame last composed the unfocused panes;
+	// while typing they get a frame at most every backgroundInterval.
+	lastUnfocusedRender time.Time
+	backgroundInterval  time.Duration
+	typingWindow        time.Duration
 	pendingOutputBytes  int
 	forceFullRedraw     bool
 }
@@ -513,16 +523,6 @@ func (st *clientRenderLoopState) stopScheduledRender() {
 	st.renderC = nil
 }
 
-func (st *clientRenderLoopState) shouldRenderNow() bool {
-	if st.renderTimer != nil {
-		return false
-	}
-	if st.lastRender.IsZero() {
-		return true
-	}
-	return st.now().Sub(st.lastRender) >= st.renderFrameInterval
-}
-
 func (st *clientRenderLoopState) recordPaneOutput(bytes, threshold int) bool {
 	if bytes > 0 {
 		st.pendingOutputBytes += bytes
@@ -533,19 +533,22 @@ func (st *clientRenderLoopState) recordPaneOutput(bytes, threshold int) bool {
 	return st.forceFullRedraw
 }
 
-func (st *clientRenderLoopState) scheduleRender() {
+// scheduleRenderAt arms the render timer for at (now if at has passed),
+// unless a frame is already scheduled.
+func (st *clientRenderLoopState) scheduleRenderAt(at time.Time) {
 	if st.renderTimer != nil {
 		return
 	}
-	delay := st.renderFrameInterval
-	if !st.lastRender.IsZero() {
-		delay -= st.now().Sub(st.lastRender)
+	delay := time.Duration(0)
+	if !at.IsZero() {
+		delay = at.Sub(st.now())
 		if delay < 0 {
 			delay = 0
 		}
 	}
 	st.renderTimer = st.loopClock().NewTimer(delay)
 	st.renderC = st.renderTimer.C()
+	st.renderAt = st.now().Add(delay)
 }
 
 func appendUIEventEffect(effects []clientEffect, uiEvents []string) []clientEffect {
@@ -786,11 +789,7 @@ func (cr *ClientRenderer) executeRenderEffects(state *clientRenderLoopState, eff
 		case clientEffectStopScheduledRender:
 			state.stopScheduledRender()
 		case clientEffectScheduleRender:
-			if state.shouldRenderNow() {
-				cr.renderFrame(state, write, frameLaneBackground)
-			} else {
-				state.scheduleRender()
-			}
+			cr.scheduleFrame(state, write)
 		case clientEffectRenderNow:
 			cr.renderNow(state, write)
 		case clientEffectRenderPriority:
@@ -831,11 +830,104 @@ func (cr *ClientRenderer) renderEchoFrame(state *clientRenderLoopState, write fu
 	}
 	switch {
 	case cr.IsDirty():
-		state.scheduleRender()
+		cr.scheduleFrame(state, nil)
 	case state.renderTimer != nil:
 		// Nothing is left for the scheduled frame to draw.
 		state.stopScheduledRender()
 	}
+}
+
+// nextScheduledFrameAt reports when the next frame for pending pane output
+// is due: at the frame limit, except that while the user is typing,
+// unfocused panes get a frame at most every backgroundInterval. If only
+// unfocused panes are waiting, the frame is due at their turn; a dirty
+// focused pane keeps the frame limit. A pending full redraw is never held.
+func (cr *ClientRenderer) nextScheduledFrameAt(state *clientRenderLoopState) time.Time {
+	limit := time.Time{}
+	if !state.lastRender.IsZero() {
+		limit = state.lastRender.Add(state.renderFrameInterval)
+	}
+	if !cr.backgroundCapped(state) {
+		return limit
+	}
+	if _, ok := cr.loadState().ui.dirtyPanes[cr.ActivePaneID()]; ok {
+		return limit
+	}
+	if due := state.lastUnfocusedRender.Add(state.backgroundInterval); due.After(limit) {
+		return due
+	}
+	return limit
+}
+
+// backgroundCapped reports whether dirty unfocused panes must wait for their
+// turn: the user is typing and they were drawn less than backgroundInterval
+// ago.
+func (cr *ClientRenderer) backgroundCapped(state *clientRenderLoopState) bool {
+	snap := cr.loadState()
+	now := state.now()
+	if state.useFull || snap.ui.fullRedraw || !cr.typing(now, state.typingWindow) {
+		return false
+	}
+	if !now.Before(state.lastUnfocusedRender.Add(state.backgroundInterval)) {
+		return false
+	}
+	return hasUnfocusedDirtyPane(snap.ui.dirtyPanes, cr.ActivePaneID())
+}
+
+// scheduleFrame draws pending pane output now if its frame is due, and
+// otherwise arms the render timer for when it is, pulling a later pending
+// timer earlier. A nil write only schedules.
+func (cr *ClientRenderer) scheduleFrame(state *clientRenderLoopState, write func(string)) {
+	at := cr.nextScheduledFrameAt(state)
+	if state.renderTimer != nil {
+		if !at.Before(state.renderAt) {
+			return
+		}
+		state.stopScheduledRender()
+	}
+	if write != nil && !at.After(state.now()) {
+		cr.renderScheduledFrame(state, write)
+		return
+	}
+	state.scheduleRenderAt(at)
+}
+
+// renderScheduledFrame draws the frame for pending pane output. While the
+// unfocused panes are capped (see backgroundCapped) it composes only the
+// focused pane, if that is dirty, and schedules the unfocused panes' turn;
+// otherwise it composes everything that is dirty.
+func (cr *ClientRenderer) renderScheduledFrame(state *clientRenderLoopState, write func(string)) {
+	// The timer, if any, has fired or is replaced below.
+	state.stopScheduledRender()
+	if !cr.backgroundCapped(state) {
+		cr.renderFrame(state, write, frameLaneBackground)
+		state.lastUnfocusedRender = state.lastRender
+		return
+	}
+	activePaneID := cr.ActivePaneID()
+	if _, ok := cr.loadState().ui.dirtyPanes[activePaneID]; ok {
+		start := time.Now()
+		data, stats := cr.composeFrame(state, map[uint32]struct{}{activePaneID: {}})
+		state.lastRender = cr.emitFrame(state, write, frameLaneBackground, data, stats, time.Since(start))
+	}
+	if cr.IsDirty() {
+		state.scheduleRenderAt(cr.nextScheduledFrameAt(state))
+	}
+}
+
+// typing reports whether there was local input within window of now.
+func (cr *ClientRenderer) typing(now time.Time, window time.Duration) bool {
+	ts := cr.recentInputUnix.Load()
+	return ts != 0 && now.Sub(time.Unix(0, ts)) <= window
+}
+
+func hasUnfocusedDirtyPane(dirtyPanes map[uint32]struct{}, activePaneID uint32) bool {
+	for paneID := range dirtyPanes {
+		if paneID != activePaneID {
+			return true
+		}
+	}
+	return false
 }
 
 // renderFrame draws a frame of everything that is dirty and records it in
@@ -931,7 +1023,7 @@ func (cr *ClientRenderer) RenderCoalesced(msgCh <-chan *RenderMsg, write func(st
 			case <-cr.renderStop:
 				return
 			case <-state.renderC:
-				cr.renderFrame(state, write, frameLaneBackground)
+				cr.renderScheduledFrame(state, write)
 				continue
 			}
 		}
@@ -952,10 +1044,20 @@ func (cr *ClientRenderer) newRenderLoopState() *clientRenderLoopState {
 	if frameInterval == 0 {
 		frameInterval = config.RenderFrameInterval
 	}
+	backgroundInterval := cr.renderBackgroundInterval
+	if backgroundInterval == 0 {
+		backgroundInterval = config.RenderBackgroundFrameInterval
+	}
+	typingWindow := cr.renderTypingWindow
+	if typingWindow == 0 {
+		typingWindow = config.RenderTypingWindow
+	}
 	return &clientRenderLoopState{
 		clock:               cr.clock(),
 		useFull:             os.Getenv("AMUX_RENDER") == "full",
 		renderFrameInterval: frameInterval,
+		backgroundInterval:  backgroundInterval,
+		typingWindow:        typingWindow,
 	}
 }
 

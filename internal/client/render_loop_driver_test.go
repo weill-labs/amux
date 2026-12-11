@@ -75,7 +75,7 @@ func (d *renderLoopDriver) advanceTo(at time.Time) {
 func (d *renderLoopDriver) fireRenderTimer() {
 	select {
 	case <-d.state.renderC:
-		d.cr.renderFrame(d.state, d.write, frameLaneBackground)
+		d.cr.renderScheduledFrame(d.state, d.write)
 	default:
 	}
 }

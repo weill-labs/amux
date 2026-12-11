@@ -66,46 +66,41 @@ func (t *fakeRenderTimer) Stop() bool {
 	return wasLive
 }
 
-func TestRenderLoopRateLimitUsesInjectedClock(t *testing.T) {
+func TestRenderLoopFrameLimitUsesInjectedClock(t *testing.T) {
 	t.Parallel()
 
 	clock := newFakeRenderClock()
+	cr := buildTestRenderer(t)
+	cr.renderClock = clock
 	state := &clientRenderLoopState{clock: clock, renderFrameInterval: 16 * time.Millisecond}
-	if !state.shouldRenderNow() {
-		t.Fatal("shouldRenderNow() before any frame = false, want true")
+	if at := cr.nextScheduledFrameAt(state); !at.IsZero() {
+		t.Fatalf("next frame before any frame at %v, want now (zero time)", at)
 	}
 
 	state.lastRender = clock.Now()
-	clock.Advance(15 * time.Millisecond)
-	if state.shouldRenderNow() {
-		t.Fatal("shouldRenderNow() 15ms after a frame = true, want false")
-	}
-	clock.Advance(time.Millisecond)
-	if !state.shouldRenderNow() {
-		t.Fatal("shouldRenderNow() 16ms after a frame = false, want true")
+	clock.Advance(10 * time.Millisecond)
+	if got := cr.nextScheduledFrameAt(state).Sub(state.lastRender); got != 16*time.Millisecond {
+		t.Fatalf("next frame %v after the last, want 16ms", got)
 	}
 }
 
-func TestRenderLoopScheduleRenderUsesInjectedClock(t *testing.T) {
+func TestRenderLoopScheduleRenderAtUsesInjectedClock(t *testing.T) {
 	t.Parallel()
 
 	clock := newFakeRenderClock()
-	state := &clientRenderLoopState{clock: clock, renderFrameInterval: 16 * time.Millisecond}
-	state.lastRender = clock.Now()
-	clock.Advance(10 * time.Millisecond)
-
-	state.scheduleRender()
+	state := &clientRenderLoopState{clock: clock}
+	state.scheduleRenderAt(clock.Now().Add(6 * time.Millisecond))
 	clock.Advance(5 * time.Millisecond)
 	select {
 	case <-state.renderC:
-		t.Fatal("render timer fired 15ms after the last frame, want 16ms")
+		t.Fatal("render timer fired after 5ms, want 6ms")
 	default:
 	}
 	clock.Advance(time.Millisecond)
 	select {
 	case <-state.renderC:
 	default:
-		t.Fatal("render timer did not fire 16ms after the last frame")
+		t.Fatal("render timer did not fire after 6ms")
 	}
 }
 
