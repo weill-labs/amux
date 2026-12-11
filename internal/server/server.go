@@ -683,6 +683,10 @@ func NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(ses
 
 // Run accepts client connections in a loop.
 func (s *Server) Run() error {
+	// Env is set before Run starts and no client can trigger a checkpoint
+	// until Accept, so applying env-derived settings here needs no extra
+	// call from the bootstrap.
+	s.applyCheckpointDebounce(s.Env.CheckpointDebounce)
 	for {
 		conn, err := s.listener.Accept()
 		if err != nil {
@@ -699,6 +703,17 @@ const (
 	shutdownStopped         // Shutdown has finished
 	shutdownExecing         // Reload is exec'ing the new binary
 )
+
+// applyCheckpointDebounce overrides every session's crash checkpoint debounce;
+// zero keeps the default.
+func (s *Server) applyCheckpointDebounce(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	for _, sess := range s.sessions {
+		sess.setCheckpointDebounce(d)
+	}
+}
 
 func (s *Server) Shutdown() {
 	if s == nil {

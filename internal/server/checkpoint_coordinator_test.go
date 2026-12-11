@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net"
 	"os"
 	"sync"
 	"testing"
@@ -249,4 +250,92 @@ func TestCheckpointCoordinatorStopPreventsFutureWrites(t *testing.T) {
 		t.Fatalf("checkpoint write after Stop() = %q, want none", got)
 	default:
 	}
+}
+
+func TestCheckpointCoordinatorSetDebounceShortensTheWait(t *testing.T) {
+	t.Parallel()
+
+	clock := NewFakeClock(time.Date(2026, time.April, 5, 12, 0, 0, 0, time.UTC))
+	writes := make(chan string, 4)
+	coord := NewCheckpointCoordinator(CheckpointCoordinatorConfig{
+		Clock:       clock,
+		Periodic:    30 * time.Second,
+		SessionName: func() string { return "short-debounce" },
+		BuildCrashCheckpoint: func() *checkpoint.CrashCheckpoint {
+			return &checkpoint.CrashCheckpoint{Version: checkpoint.CrashVersion}
+		},
+		WriteCrash: func(cp *checkpoint.CrashCheckpoint, session string, start time.Time) error {
+			writes <- session
+			return nil
+		},
+	})
+	defer coord.Stop()
+	clock.AwaitTimers(1)
+
+	coord.SetDebounce(50 * time.Millisecond)
+	coord.SetDebounce(0)  // ignored: keeps 50ms
+	coord.SetDebounce(-1) // ignored: keeps 50ms
+	coord.Trigger()
+	clock.AwaitTimers(2)
+
+	clock.Advance(49 * time.Millisecond)
+	select {
+	case got := <-writes:
+		t.Fatalf("checkpoint write before the 50ms debounce elapsed = %q, want none", got)
+	default:
+	}
+	clock.Advance(1 * time.Millisecond)
+	if got := awaitCheckpointWrite(t, writes); got != "short-debounce" {
+		t.Fatalf("checkpoint write session = %q, want short-debounce", got)
+	}
+
+	var nilCoord *CheckpointCoordinator
+	nilCoord.SetDebounce(time.Second) // must not panic
+}
+
+type closedListener struct{ net.Listener }
+
+func (closedListener) Accept() (net.Conn, error) { return nil, net.ErrClosed }
+
+type debounceRecordingCoordinator struct {
+	unwrittenCrashCheckpointCoordinator
+	debounce time.Duration
+}
+
+func (c *debounceRecordingCoordinator) SetDebounce(d time.Duration) { c.debounce = d }
+
+func TestServerRunAppliesCheckpointDebounceFromEnv(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		debounce time.Duration
+		want     time.Duration
+	}{
+		{name: "override", debounce: 20 * time.Millisecond, want: 20 * time.Millisecond},
+		{name: "zero keeps default", debounce: 0, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			coord := &debounceRecordingCoordinator{}
+			srv := &Server{
+				listener: closedListener{}, // Run returns as soon as Accept fails
+				sessions: map[string]*Session{"s": {checkpointCoordinator: coord}},
+				Env:      ServerEnv{CheckpointDebounce: tt.debounce},
+			}
+			if err := srv.Run(); err == nil {
+				t.Fatal("Run() on a closed listener = nil, want error")
+			}
+			if coord.debounce != tt.want {
+				t.Fatalf("coordinator debounce = %v, want %v", coord.debounce, tt.want)
+			}
+		})
+	}
+
+	// A coordinator without SetDebounce and a nil session are left alone.
+	(&Session{checkpointCoordinator: unwrittenCrashCheckpointCoordinator{}}).setCheckpointDebounce(time.Second)
+	var nilSession *Session
+	nilSession.setCheckpointDebounce(time.Second)
 }

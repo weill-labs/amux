@@ -15,6 +15,7 @@ func TestReadServerEnvScrubsLogDirAndExportsForReload(t *testing.T) {
 	t.Setenv("AMUX_NO_WATCH", "1")
 	t.Setenv("AMUX_LOG_DIR", "/tmp/amux-test-logs")
 	t.Setenv("AMUX_IDLE_SETTLE", "500ms")
+	t.Setenv("AMUX_CHECKPOINT_DEBOUNCE", "20ms")
 
 	env := ReadServerEnv()
 	if !env.ExitUnattached {
@@ -29,15 +30,18 @@ func TestReadServerEnvScrubsLogDirAndExportsForReload(t *testing.T) {
 	if env.IdleSettle != 500*time.Millisecond {
 		t.Fatalf("IdleSettle = %v, want 500ms", env.IdleSettle)
 	}
+	if env.CheckpointDebounce != 20*time.Millisecond {
+		t.Fatalf("CheckpointDebounce = %v, want 20ms", env.CheckpointDebounce)
+	}
 
-	for _, key := range []string{"AMUX_EXIT_UNATTACHED", "AMUX_NO_WATCH", "AMUX_LOG_DIR", "AMUX_IDLE_SETTLE"} {
+	for _, key := range []string{"AMUX_EXIT_UNATTACHED", "AMUX_NO_WATCH", "AMUX_LOG_DIR", "AMUX_IDLE_SETTLE", "AMUX_CHECKPOINT_DEBOUNCE"} {
 		if got := os.Getenv(key); got != "" {
 			t.Fatalf("%s still exported as %q", key, got)
 		}
 	}
 
 	exported := env.Export()
-	for _, want := range []string{"AMUX_EXIT_UNATTACHED=1", "AMUX_NO_WATCH=1", "AMUX_LOG_DIR=/tmp/amux-test-logs", "AMUX_IDLE_SETTLE=500ms"} {
+	for _, want := range []string{"AMUX_EXIT_UNATTACHED=1", "AMUX_NO_WATCH=1", "AMUX_LOG_DIR=/tmp/amux-test-logs", "AMUX_IDLE_SETTLE=500ms", "AMUX_CHECKPOINT_DEBOUNCE=20ms"} {
 		if !slices.Contains(exported, want) {
 			t.Fatalf("Export() = %v, want %q", exported, want)
 		}
@@ -58,12 +62,18 @@ func TestReadServerEnvIgnoresInvalidIdleSettle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("AMUX_IDLE_SETTLE", tt.value)
+			t.Setenv("AMUX_CHECKPOINT_DEBOUNCE", tt.value)
 			env := ReadServerEnv()
 			if env.IdleSettle != 0 {
 				t.Fatalf("IdleSettle = %v, want 0 (keep the default)", env.IdleSettle)
 			}
-			if slices.ContainsFunc(env.Export(), func(kv string) bool { return strings.HasPrefix(kv, "AMUX_IDLE_SETTLE=") }) {
-				t.Fatalf("Export() = %v, want no AMUX_IDLE_SETTLE", env.Export())
+			if env.CheckpointDebounce != 0 {
+				t.Fatalf("CheckpointDebounce = %v, want 0 (keep the default)", env.CheckpointDebounce)
+			}
+			for _, key := range []string{"AMUX_IDLE_SETTLE=", "AMUX_CHECKPOINT_DEBOUNCE="} {
+				if slices.ContainsFunc(env.Export(), func(kv string) bool { return strings.HasPrefix(kv, key) }) {
+					t.Fatalf("Export() = %v, want no %s", env.Export(), key)
+				}
 			}
 		})
 	}

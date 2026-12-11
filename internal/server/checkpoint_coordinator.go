@@ -2,6 +2,7 @@ package server
 
 import (
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/weill-labs/amux/internal/checkpoint"
@@ -37,7 +38,7 @@ type CheckpointCoordinatorConfig struct {
 // CheckpointCoordinator owns crash checkpoint scheduling and file writes for a session.
 type CheckpointCoordinator struct {
 	clock                   Clock
-	debounce                time.Duration
+	debounce                atomic.Int64 // nanoseconds; SetDebounce may change it from another goroutine
 	periodic                time.Duration
 	sessionName             func() string
 	sessionStart            func() time.Time
@@ -56,7 +57,6 @@ type CheckpointCoordinator struct {
 func NewCheckpointCoordinator(cfg CheckpointCoordinatorConfig) *CheckpointCoordinator {
 	coord := &CheckpointCoordinator{
 		clock:                   cfg.Clock,
-		debounce:                cfg.Debounce,
 		periodic:                cfg.Periodic,
 		sessionName:             cfg.SessionName,
 		sessionStart:            cfg.SessionStart,
@@ -74,9 +74,8 @@ func NewCheckpointCoordinator(cfg CheckpointCoordinatorConfig) *CheckpointCoordi
 	if coord.clock == nil {
 		coord.clock = RealClock{}
 	}
-	if coord.debounce == 0 {
-		coord.debounce = defaultCheckpointDebounce
-	}
+	coord.debounce.Store(int64(defaultCheckpointDebounce))
+	coord.SetDebounce(cfg.Debounce)
 	if coord.periodic == 0 {
 		coord.periodic = defaultCheckpointPeriodic
 	}
@@ -117,6 +116,16 @@ func (c *CheckpointCoordinator) ensureCheckpointDir() {
 	if err := c.mkdirAll(checkpoint.CrashCheckpointDir(), 0700); err != nil {
 		c.logDirectoryUnavailable(err)
 	}
+}
+
+// SetDebounce changes how long the coordinator waits after the last trigger
+// before writing. Zero or negative keeps the current value. It takes effect
+// from the next trigger.
+func (c *CheckpointCoordinator) SetDebounce(d time.Duration) {
+	if c == nil || d <= 0 {
+		return
+	}
+	c.debounce.Store(int64(d))
 }
 
 func (c *CheckpointCoordinator) Trigger() {
@@ -160,9 +169,9 @@ func (c *CheckpointCoordinator) loop() {
 		case <-c.trigger:
 			drainCheckpointTriggers(c.trigger)
 			if debounceTimer == nil {
-				debounceTimer = c.clock.NewTimer(c.debounce)
+				debounceTimer = c.clock.NewTimer(time.Duration(c.debounce.Load()))
 			} else {
-				resetTimer(debounceTimer, c.debounce)
+				resetTimer(debounceTimer, time.Duration(c.debounce.Load()))
 			}
 			debounceC = debounceTimer.C()
 		case <-debounceC:
@@ -246,6 +255,17 @@ func (s *Session) triggerCrashCheckpoint() {
 		return
 	}
 	s.checkpointCoordinator.Trigger()
+}
+
+// setCheckpointDebounce overrides the crash checkpoint debounce when the
+// session's coordinator supports it.
+func (s *Session) setCheckpointDebounce(d time.Duration) {
+	if s == nil {
+		return
+	}
+	if c, ok := s.checkpointCoordinator.(interface{ SetDebounce(time.Duration) }); ok {
+		c.SetDebounce(d)
+	}
 }
 
 func (s *Session) stopCrashCheckpointLoop() {
