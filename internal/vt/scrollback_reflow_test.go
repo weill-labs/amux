@@ -57,7 +57,13 @@ func TestScrollbackReflowRewrapsSoftWrappedLines(t *testing.T) {
 func TestScrollbackReflowRoundTripsToTheOriginalRows(t *testing.T) {
 	t.Parallel()
 
-	for seed := range uint64(10) {
+	seeds := uint64(10)
+	if raceEnabled {
+		// Single goroutine: the race detector finds nothing here, it only
+		// makes each seed ~10x slower.
+		seeds = 2
+	}
+	for seed := range seeds {
 		r := rand.New(rand.NewPCG(seed, 7))
 		const width = 37
 		sb := NewScrollback(0)

@@ -59,7 +59,13 @@ func trimmedForScrollback(line uv.Line) uv.Line {
 func TestScrollbackRoundTripsCells(t *testing.T) {
 	t.Parallel()
 
-	for seed := range uint64(20) {
+	seeds := uint64(20)
+	if raceEnabled {
+		// Single goroutine: the race detector finds nothing here, it only
+		// makes each seed ~10x slower.
+		seeds = 4
+	}
+	for seed := range seeds {
 		r := rand.New(rand.NewPCG(seed, seed^0x5eed))
 		width := 1 + r.IntN(120)
 		sb := NewScrollback(50 + r.IntN(400))

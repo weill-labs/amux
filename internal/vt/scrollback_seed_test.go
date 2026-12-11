@@ -29,7 +29,13 @@ func TestScrollbackBinaryRoundTripsCells(t *testing.T) {
 	r := rand.New(rand.NewPCG(7, 7))
 	const width = 40
 	src := NewScrollback(1 << 20)
-	for i := range 3000 {
+	rows := 3000
+	if raceEnabled {
+		// Single goroutine: the race detector finds nothing here. 600 rows
+		// of 40 cells still span three histPageCells pages.
+		rows = 600
+	}
+	for i := range rows {
 		row := randomScrollbackRow(r, width)
 		src.PushWrapped(row, i%5 != 4 && len(trimmedForScrollback(row)) == width)
 	}

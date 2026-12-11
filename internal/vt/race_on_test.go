@@ -3,5 +3,6 @@
 package vt
 
 // raceEnabled reports whether the race detector is on. It slows the
-// randomized fast-path comparison about 50x, so that test runs fewer seeds.
+// randomized single-goroutine tests (fast-path comparison, scrollback round
+// trips) by 10-50x without finding anything, so they run fewer seeds.
 const raceEnabled = true
