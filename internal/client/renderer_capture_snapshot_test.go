@@ -112,8 +112,9 @@ func (e *captureSnapshotFakeEmulator) ScrollbackLen() int { return len(e.scrollb
 func (e *captureSnapshotFakeEmulator) ScrollbackPushed() uint64 {
 	return e.pushed
 }
-func (e *captureSnapshotFakeEmulator) ScrollbackClears() uint64 { return 0 }
-func (e *captureSnapshotFakeEmulator) ScrollbackEpoch() uint64  { return e.epoch }
+func (e *captureSnapshotFakeEmulator) ScrollbackClears() uint64       { return 0 }
+func (e *captureSnapshotFakeEmulator) ScrollbackLineWrapped(int) bool { return false }
+func (e *captureSnapshotFakeEmulator) ScrollbackEpoch() uint64        { return e.epoch }
 func (e *captureSnapshotFakeEmulator) ScrollbackLineText(y int) string {
 	e.lineReads = append(e.lineReads, y)
 	if y < 0 || y >= len(e.scrollback) {

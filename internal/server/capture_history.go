@@ -54,7 +54,7 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 			liveHistory[i] = caputil.HistoryLine{
 				Text:        line.Text,
 				SourceWidth: line.SourceWidth,
-				Filled:      line.Filled,
+				Wrapped:     line.Wrapped,
 			}
 		}
 		contentRows := make([]caputil.HistoryLine, len(textSnap.ContentRows))
@@ -62,7 +62,7 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 			contentRows[i] = caputil.HistoryLine{
 				Text:        line.Text,
 				SourceWidth: textSnap.Width,
-				Filled:      line.Filled,
+				Wrapped:     line.Wrapped,
 			}
 		}
 		rewrapped := caputil.RewrapHistoryBuffer(textSnap.BaseHistory, liveHistory, contentRows, cursor, req.RewrapWidth)

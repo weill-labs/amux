@@ -12,7 +12,7 @@ import (
 type HistoryLine struct {
 	Text        string
 	SourceWidth int
-	Filled      bool
+	Wrapped     bool
 }
 
 // HistoryBuffer is the transformed history/content payload for capture output.
@@ -116,7 +116,7 @@ func buildLogicalBuffer(liveHistory, content []HistoryLine, cursor proto.Capture
 
 func shouldJoinRows(prev, next HistoryLine) bool {
 	return prev.SourceWidth > 0 &&
-		prev.Filled &&
+		prev.Wrapped &&
 		prev.SourceWidth == next.SourceWidth
 }
 

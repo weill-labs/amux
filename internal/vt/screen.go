@@ -22,6 +22,9 @@ type Screen struct {
 	// rotate and rotateUsed are scratch space for moving lines.
 	rotate     []uv.Line
 	rotateUsed []int
+	// autowrapping is set while autowrap moves the cursor off a row, so that
+	// row is pushed into scrollback as soft-wrapped if the scroll takes it.
+	autowrapping bool
 	// reference makes the screen use the plain cell by cell implementations
 	// instead of the fast paths, for tests to compare them.
 	reference bool
@@ -154,7 +157,7 @@ func (s *Screen) ClearWithScrollback() {
 		for y := 0; y < s.buf.Height(); y++ {
 			line := s.buf.Line(y)
 			if line != nil && !s.isLineEmpty(line) {
-				s.scrollback.Push(line)
+				s.scrollback.PushWrapped(line, s.lineWrapped(y+1))
 				count++
 			}
 		}
@@ -513,7 +516,8 @@ func (s *Screen) deleteLines(y, n int, toHistory bool) {
 	// during scroll up operations.
 	if toHistory && fullWidth && s.scrollback != nil && y == scroll.Min.Y {
 		for i := range n {
-			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i])
+			wrapped := s.lineWrapped(y+i+1) || (s.autowrapping && y+i == s.cur.Y)
+			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i], wrapped)
 		}
 		if s.cb != nil && s.cb.ScrollbackPush != nil {
 			s.cb.ScrollbackPush(n, s.buf.Width())

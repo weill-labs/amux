@@ -80,7 +80,7 @@ func (s *Screen) resizeRows(height int) {
 		}
 		if excess > 0 && s.scrollback != nil {
 			for y := range excess {
-				s.scrollback.Push(lines[y])
+				s.scrollback.PushWrapped(lines[y], wrapped[y+1])
 			}
 			if s.cb != nil && s.cb.ScrollbackPush != nil {
 				s.cb.ScrollbackPush(excess, width)
@@ -93,8 +93,9 @@ func (s *Screen) resizeRows(height int) {
 	} else {
 		add := height - oldHeight
 		var pulled []uv.Line
+		var pulledWraps []bool
 		if s.scrollback != nil && s.cur.Y >= oldHeight-1 {
-			pulled = s.scrollback.PopNewest(add)
+			pulled, pulledWraps = s.scrollback.PopNewest(add)
 		}
 		next := make([]uv.Line, 0, height)
 		for _, line := range pulled {
@@ -104,8 +105,15 @@ func (s *Screen) resizeRows(height int) {
 		for len(next) < height {
 			next = append(next, blankReflowLine(width))
 		}
-		nextWrapped := make([]bool, len(pulled), height)
-		nextWrapped = append(nextWrapped, wrapped...)
+		// wrapped[y] marks row y as the continuation of row y-1, while
+		// scrollback flags a line that continues onto the next one.
+		nextWrapped := make([]bool, len(pulled)+1, height+1)
+		for i, w := range pulledWraps {
+			nextWrapped[i+1] = w
+		}
+		if len(wrapped) > 1 {
+			nextWrapped = append(nextWrapped, wrapped[1:]...)
+		}
 		nextWrapped = append(nextWrapped, make([]bool, height-len(nextWrapped))...)
 		s.buf.Lines = next
 		s.wrapped = nextWrapped
@@ -179,7 +187,7 @@ func (s *Screen) resizeNarrow(width, height int, saveTruncated bool, cursorPhant
 	wrapped, lineWraps, cursor, saved := wrapReflowState(logical, width, cursorPos, savedPos)
 	start := reflowVisibleStart(len(wrapped), height, cursor.Y)
 	if saveTruncated {
-		s.pushReflowScrollback(wrapped[:start], width)
+		s.pushReflowScrollback(wrapped[:start], lineWraps, width)
 	}
 
 	next := uv.NewRenderBuffer(width, height)
@@ -277,12 +285,14 @@ func reflowVisibleStart(rowCount, height, cursorY int) int {
 	return min(start, rowCount-height)
 }
 
-func (s *Screen) pushReflowScrollback(rows []uv.Line, width int) {
+// pushReflowScrollback pushes rewrapped rows into scrollback. lineWraps
+// marks rows that continue the previous row, as wrapReflowState returns it.
+func (s *Screen) pushReflowScrollback(rows []uv.Line, lineWraps []bool, width int) {
 	if len(rows) == 0 || s.scrollback == nil {
 		return
 	}
-	for _, row := range rows {
-		s.scrollback.Push(row)
+	for i, row := range rows {
+		s.scrollback.PushWrapped(row, i+1 < len(lineWraps) && lineWraps[i+1])
 	}
 	if s.cb != nil && s.cb.ScrollbackPush != nil {
 		s.cb.ScrollbackPush(len(rows), width)

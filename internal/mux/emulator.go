@@ -84,6 +84,11 @@ type TerminalEmulator interface {
 	// when it changes.
 	ScrollbackEpoch() uint64
 
+	// ScrollbackLineWrapped reports whether scrollback line y (0=oldest) was
+	// soft-wrapped: its text continues on the next line, or on the screen's
+	// top row for the newest line.
+	ScrollbackLineWrapped(y int) bool
+
 	// ScrollbackLineText returns the plain text of scrollback line y (0=oldest).
 	ScrollbackLineText(y int) string
 
@@ -376,6 +381,10 @@ func (v *vtEmulator) ScrollbackEpoch() uint64 {
 	return v.scrollbackEpoch.Load()
 }
 
+func (v *vtEmulator) ScrollbackLineWrapped(y int) bool {
+	return v.emu.Scrollback().Wrapped(y)
+}
+
 func (v *vtEmulator) ScrollbackLineText(y int) string {
 	sb := v.emu.Scrollback()
 	if sb == nil || y < 0 || y >= sb.Len() {
@@ -513,11 +522,10 @@ func EmulatorScrollbackHistoryLines(emu TerminalEmulator, widths []int) []Captur
 		if y < len(widths) {
 			sourceWidth = widths[y]
 		}
-		cell, ok := emu.ScrollbackCellAt(sourceWidth-1, y)
 		lines[y] = CaptureHistoryLine{
 			Text:        emu.ScrollbackLineText(y),
 			SourceWidth: sourceWidth,
-			Filled:      lineUsesFullWidthValue(sourceWidth, cell, ok),
+			Wrapped:     emu.ScrollbackLineWrapped(y),
 		}
 	}
 	return lines
@@ -543,7 +551,7 @@ func EmulatorScrollbackStyledLines(emu TerminalEmulator) []proto.StyledLine {
 }
 
 // EmulatorContentHistoryLines returns visible screen rows with the width they
-// were wrapped at and whether they filled the available width.
+// were wrapped at and whether each soft-wraps onto the next row.
 func EmulatorContentHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
 	width, rows := emu.Size()
 	lines := make([]CaptureHistoryLine, rows)
@@ -551,38 +559,10 @@ func EmulatorContentHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
 		lines[y] = CaptureHistoryLine{
 			Text:        emu.ScreenLineText(y),
 			SourceWidth: width,
-			Filled:      lineUsesFullWidth(width, func(x int) *uv.Cell { return emu.CellAt(x, y) }),
+			Wrapped:     y+1 < rows && emu.LineWrapped(y+1),
 		}
 	}
 	return lines
-}
-
-func lineUsesFullWidth(width int, cellAt func(int) *uv.Cell) bool {
-	if width <= 0 {
-		return false
-	}
-	cell := cellAt(width - 1)
-	if cell == nil {
-		return false
-	}
-	return cellUsesFullWidth(*cell)
-}
-
-func lineUsesFullWidthValue(width int, cell uv.Cell, ok bool) bool {
-	if width <= 0 || !ok {
-		return false
-	}
-	return cellUsesFullWidth(cell)
-}
-
-func cellUsesFullWidth(cell uv.Cell) bool {
-	if cell.Equal(&uv.EmptyCell) {
-		return false
-	}
-	if cell.Width == 0 {
-		return true
-	}
-	return cell.Content != "" || (!cell.IsZero() && !cell.Equal(&uv.EmptyCell))
 }
 
 func protoCellFromUVValue(cell uv.Cell, ok bool) proto.Cell {

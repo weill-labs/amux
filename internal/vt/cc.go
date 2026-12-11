@@ -34,6 +34,15 @@ func (e *Emulator) index() {
 	e.atPhantom = false
 }
 
+// autowrapIndex is the index done by autowrap when a character is printed
+// in the pending-wrap state. If it scrolls the row being wrapped into
+// scrollback (a one-row region), that row is recorded as soft-wrapped.
+func (e *Emulator) autowrapIndex() {
+	e.scr.autowrapping = true
+	e.index()
+	e.scr.autowrapping = false
+}
+
 // horizontalTabSet sets a horizontal tab stop at the current cursor position.
 func (e *Emulator) horizontalTabSet() {
 	x, _ := e.scr.CursorPosition()

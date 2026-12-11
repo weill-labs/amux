@@ -16,7 +16,10 @@ const DefaultScrollbackSize = 10000
 type Scrollback struct {
 	// lines holds the lines, oldest at head once the buffer is full. Until
 	// then head is 0 and new lines are appended.
-	lines    []uv.Line
+	lines []uv.Line
+	// wraps runs parallel to lines: wraps[i] reports that lines[i] was
+	// soft-wrapped, that is, its text continues on the next line.
+	wraps    []bool
 	head     int
 	maxLines int
 }
@@ -28,6 +31,7 @@ func NewScrollback(maxLines int) *Scrollback {
 	}
 	return &Scrollback{
 		lines:    make([]uv.Line, 0, min(maxLines, 1000)), // Pre-allocate reasonable capacity
+		wraps:    make([]bool, 0, min(maxLines, 1000)),
 		maxLines: maxLines,
 	}
 }
@@ -37,12 +41,19 @@ func NewScrollback(maxLines int) *Scrollback {
 //
 // The line is copied, so the caller may reuse it.
 func (s *Scrollback) Push(line uv.Line) {
-	s.pushRow(line, len(line))
+	s.pushRow(line, len(line), false)
 }
 
-// pushRow is Push for a line that is known to be blank from column used on,
-// which saves looking at the blank cells to trim them.
-func (s *Scrollback) pushRow(line uv.Line, used int) {
+// PushWrapped is Push for a line whose text continues on the next line
+// (a soft wrap), so that it can be rewrapped later.
+func (s *Scrollback) PushWrapped(line uv.Line, wrapped bool) {
+	s.pushRow(line, len(line), wrapped)
+}
+
+// pushRow pushes a line that is known to be blank from column used on,
+// which saves looking at the blank cells to trim them. wrapped reports a
+// soft wrap into the next line.
+func (s *Scrollback) pushRow(line uv.Line, used int, wrapped bool) {
 	if s == nil || s.maxLines <= 0 {
 		return
 	}
@@ -56,6 +67,7 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 
 	if len(s.lines) < s.maxLines {
 		s.lines = append(s.lines, slices.Clone(line[:n]))
+		s.wraps = append(s.wraps, wrapped)
 		return
 	}
 
@@ -70,6 +82,7 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 		old = slices.Clone(line[:n])
 	}
 	s.lines[s.head] = old
+	s.wraps[s.head] = wrapped
 	s.head++
 	if s.head == len(s.lines) {
 		s.head = 0
@@ -105,28 +118,53 @@ func (s *Scrollback) PushN(buf *uv.RenderBuffer, y, n int) {
 
 	for i := range min(n, buf.Height()-y) {
 		if line := buf.Line(y + i); line != nil {
-			s.Push(line)
+			s.pushRow(line, len(line), false)
 		}
 	}
 }
 
 // PopNewest removes the newest n lines (fewer if the buffer holds fewer)
-// and returns them oldest first. The caller owns the returned lines.
-func (s *Scrollback) PopNewest(n int) []uv.Line {
+// and returns them oldest first with their soft-wrap flags. The caller owns
+// the returned lines.
+func (s *Scrollback) PopNewest(n int) ([]uv.Line, []bool) {
 	if s == nil || n <= 0 || len(s.lines) == 0 {
-		return nil
+		return nil, nil
 	}
 	n = min(n, len(s.lines))
-	if s.head != 0 {
-		// Put the ring in order so the newest lines are at the end.
-		s.lines = append(make([]uv.Line, 0, cap(s.lines)), s.Lines()...)
-		s.head = 0
-	}
+	s.unrotate()
 	start := len(s.lines) - n
 	popped := append([]uv.Line(nil), s.lines[start:]...)
+	wraps := append([]bool(nil), s.wraps[start:]...)
 	clear(s.lines[start:])
 	s.lines = s.lines[:start]
-	return popped
+	s.wraps = s.wraps[:start]
+	return popped, wraps
+}
+
+// unrotate puts the ring in order, oldest line first, so head is 0.
+func (s *Scrollback) unrotate() {
+	if s.head == 0 {
+		return
+	}
+	lines := make([]uv.Line, 0, cap(s.lines))
+	lines = append(append(lines, s.lines[s.head:]...), s.lines[:s.head]...)
+	wraps := make([]bool, 0, cap(s.wraps))
+	wraps = append(append(wraps, s.wraps[s.head:]...), s.wraps[:s.head]...)
+	s.lines, s.wraps, s.head = lines, wraps, 0
+}
+
+// Wrapped reports whether the line at index (0 is the oldest) was
+// soft-wrapped: its text continues on the next line, or on the screen's top
+// row for the newest line.
+func (s *Scrollback) Wrapped(index int) bool {
+	if s == nil || index < 0 || index >= len(s.lines) {
+		return false
+	}
+	index += s.head
+	if index >= len(s.lines) {
+		index -= len(s.lines)
+	}
+	return s.wraps[index]
 }
 
 // Len returns the number of lines in the scrollback buffer.
@@ -152,15 +190,18 @@ func (s *Scrollback) SetMaxLines(maxLines int) {
 		return
 	}
 
-	lines := s.Lines()
+	s.unrotate()
+	lines, wraps := s.lines, s.wraps
 	if len(lines) > maxLines {
 		// Remove oldest lines
 		lines = lines[len(lines)-maxLines:]
+		wraps = wraps[len(wraps)-maxLines:]
 	}
 	// Copy the lines in order into a new buffer, which also lets go of the
 	// lines that were removed.
-	s.lines = append(make([]uv.Line, 0, max(len(lines), min(maxLines, 1000))), lines...)
-	s.head = 0
+	capacity := max(len(lines), min(maxLines, 1000))
+	s.lines = append(make([]uv.Line, 0, capacity), lines...)
+	s.wraps = append(make([]bool, 0, capacity), wraps...)
 	s.maxLines = maxLines
 }
 
@@ -205,6 +246,7 @@ func (s *Scrollback) Clear() {
 	}
 	clear(s.lines)
 	s.lines = s.lines[:0]
+	s.wraps = s.wraps[:0]
 	s.head = 0
 }
 

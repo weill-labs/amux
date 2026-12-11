@@ -475,7 +475,8 @@ func TestScrollbackPopNewestReturnsNewestLinesOldestFirst(t *testing.T) {
 				sb.Push(uv.Line{{Content: text, Width: 1}})
 			}
 			var gotPop []string
-			for _, line := range sb.PopNewest(tt.pop) {
+			popped, _ := sb.PopNewest(tt.pop)
+			for _, line := range popped {
 				gotPop = append(gotPop, line[0].Content)
 			}
 			var gotAfter []string
@@ -490,5 +491,99 @@ func TestScrollbackPopNewestReturnsNewestLinesOldestFirst(t *testing.T) {
 				t.Fatalf("newest line after a push = %q, want %q", got, "next")
 			}
 		})
+	}
+}
+
+func scrollbackWraps(e *Emulator) []bool {
+	got := make([]bool, e.ScrollbackLen())
+	for y := range got {
+		got[y] = e.Scrollback().Wrapped(y)
+	}
+	return got
+}
+
+func TestScrollbackKeepsSoftWrapFlags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		width       int
+		height      int
+		setup       string
+		resizes     [][2]int
+		wantHistory []string
+		wantWraps   []bool
+	}{
+		{
+			name:  "scrolled rows",
+			width: 5, height: 2,
+			setup:       "abcdefg\r\nxy\r\nz",
+			wantHistory: []string{"abcde", "fg"},
+			wantWraps:   []bool{true, false},
+		},
+		{
+			name:  "row wrapped on a one-row screen",
+			width: 5, height: 1,
+			setup:       "abcdefg",
+			wantHistory: []string{"abcde"},
+			wantWraps:   []bool{true},
+		},
+		{
+			name:  "full-width row ending in a newline",
+			width: 5, height: 1,
+			setup:       "abcde\r\nfg",
+			wantHistory: []string{"abcde"},
+			wantWraps:   []bool{false},
+		},
+		{
+			name:  "rows pushed by a height shrink",
+			width: 5, height: 3,
+			setup:       "abcdefg",
+			resizes:     [][2]int{{5, 1}},
+			wantHistory: []string{"abcde"},
+			wantWraps:   []bool{true},
+		},
+		{
+			name:  "rows pushed by a narrowing reflow",
+			width: 10, height: 1,
+			setup:       "abcdefg",
+			resizes:     [][2]int{{4, 1}},
+			wantHistory: []string{"abcd"},
+			wantWraps:   []bool{true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := NewEmulator(tt.width, tt.height)
+			_, _ = e.WriteString(tt.setup)
+			for _, size := range tt.resizes {
+				e.Resize(size[0], size[1])
+			}
+
+			if got := scrollbackTexts(e); !slices.Equal(got, tt.wantHistory) {
+				t.Fatalf("scrollback = %q, want %q", got, tt.wantHistory)
+			}
+			if got := scrollbackWraps(e); !slices.Equal(got, tt.wantWraps) {
+				t.Fatalf("scrollback wraps = %v, want %v", got, tt.wantWraps)
+			}
+		})
+	}
+}
+
+func TestResizeHeightPullsSoftWrapBackOntoScreen(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(5, 3)
+	_, _ = e.WriteString("abcdefg")
+	e.Resize(5, 1)
+	e.Resize(5, 3)
+
+	if got, want := screenTexts(e), []string{"abcde", "fg", ""}; !slices.Equal(got, want) {
+		t.Fatalf("screen = %q, want %q", got, want)
+	}
+	if !e.LineWrapped(1) {
+		t.Fatal("LineWrapped(1) = false, want the pulled-back row to keep its soft wrap")
 	}
 }

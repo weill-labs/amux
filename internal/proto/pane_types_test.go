@@ -51,7 +51,7 @@ func TestCaptureSnapshotCarriesTerminalMetadata(t *testing.T) {
 		LiveHistory: []CaptureHistoryLine{{
 			Text:        "wrapped history",
 			SourceWidth: 72,
-			Filled:      true,
+			Wrapped:     true,
 		}},
 		ContentRows: []CaptureHistoryLine{{
 			Text:        "visible row",

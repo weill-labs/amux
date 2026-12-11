@@ -17,12 +17,12 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 
 		base := []string{"persisted-narrow-fragment"}
 		live := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Filled: true},
+			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
 			{Text: "abcdefghij", SourceWidth: 20},
 			{Text: "short hard break", SourceWidth: 20},
 		}
 		content := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Filled: true},
+			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
 			{Text: "abcdefghij", SourceWidth: 20},
 			{Text: "", SourceWidth: 20},
 		}
@@ -48,10 +48,10 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		live := []HistoryLine{
-			{Text: "01234567890123456789", SourceWidth: 20, Filled: true},
+			{Text: "01234567890123456789", SourceWidth: 20, Wrapped: true},
 			{Text: "abcdefghij", SourceWidth: 20},
-			{Text: "ABCDEFGHIJ", SourceWidth: 10, Filled: true},
-			{Text: "KLMNOPQRST", SourceWidth: 10, Filled: true},
+			{Text: "ABCDEFGHIJ", SourceWidth: 10, Wrapped: true},
+			{Text: "KLMNOPQRST", SourceWidth: 10, Wrapped: true},
 			{Text: "tail", SourceWidth: 10},
 		}
 
@@ -69,7 +69,7 @@ func TestRewrapHistoryBuffer(t *testing.T) {
 		t.Parallel()
 
 		content := []HistoryLine{
-			{Text: "界界界界界", SourceWidth: 10, Filled: true},
+			{Text: "界界界界界", SourceWidth: 10, Wrapped: true},
 			{Text: "界界界界界", SourceWidth: 10},
 		}
 
@@ -175,7 +175,7 @@ func wrappedHistoryRows(text string, width int) []HistoryLine {
 		lines[i] = HistoryLine{
 			Text:        row,
 			SourceWidth: width,
-			Filled:      i < len(rows)-1,
+			Wrapped:     i < len(rows)-1,
 		}
 	}
 	return lines
