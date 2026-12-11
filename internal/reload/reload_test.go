@@ -52,6 +52,10 @@ func newInstallScriptToolDir(tb testing.TB, newBuild string) string {
 	if err != nil {
 		tb.Fatalf("look up go: %v", err)
 	}
+	idPath, err := exec.LookPath("id")
+	if err != nil {
+		tb.Fatalf("look up id: %v", err)
+	}
 
 	dir := tb.TempDir()
 	writeTool := func(name, body string) {
@@ -95,6 +99,19 @@ exec %q "$@"
 `, fakeVersionedBinaryScript(newBuild), goPath))
 	writeTool("codesign", "#!/usr/bin/env bash\nexit 0\n")
 	writeTool("xattr", "#!/usr/bin/env bash\nexit 0\n")
+	// install.sh probes every socket in /tmp/amux-$(id -u) for live sessions.
+	// Point it at a directory that does not exist so the test neither talks to
+	// the developer's real sessions nor pays for probing their stale sockets.
+	writeTool("id", fmt.Sprintf(`#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${1:-}" == "-u" ]]; then
+	printf '%%s\n' %q
+	exit 0
+fi
+
+exec %q "$@"
+`, "reload-test-"+filepath.Base(dir), idPath))
 
 	return dir
 }
