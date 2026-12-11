@@ -414,6 +414,9 @@ type Server struct {
 
 	// Shutdown is serialized with atomics so concurrent callers all observe
 	// one cleanup pass and later callers can wait for completion.
+	// Reload also claims it (shutdownExecing) around its exec, so a stop and
+	// a reload never both proceed: either the reload sees the stop and gives
+	// up, or the stop waits until the exec has failed.
 	shutdownState atomic.Uint32
 	shutdownDone  chan struct{}
 
@@ -689,27 +692,41 @@ func (s *Server) Run() error {
 	}
 }
 
+// Values of Server.shutdownState.
+const (
+	shutdownRunning  uint32 = iota
+	shutdownStopping        // Shutdown is cleaning up
+	shutdownStopped         // Shutdown has finished
+	shutdownExecing         // Reload is exec'ing the new binary
+)
+
 func (s *Server) Shutdown() {
 	if s == nil {
 		return
 	}
 	for {
 		switch s.shutdownState.Load() {
-		case 0:
-			if s.shutdownState.CompareAndSwap(0, 1) {
+		case shutdownRunning:
+			// Any reload that has not reached its exec now sees the stop and
+			// returns without exec'ing a server that would outlive it.
+			if s.shutdownState.CompareAndSwap(shutdownRunning, shutdownStopping) {
 				s.shutdown()
-				s.shutdownState.Store(2)
+				s.shutdownState.Store(shutdownStopped)
 				if s.shutdownDone != nil {
 					close(s.shutdownDone)
 				}
 				return
 			}
-		case 1:
+		case shutdownExecing:
+			// A reload is inside its exec. If the exec succeeds this process
+			// image is gone; if it fails, the state goes back to running.
+			time.Sleep(time.Millisecond)
+		case shutdownStopping:
 			if s.shutdownDone != nil {
 				<-s.shutdownDone
 			}
 			return
-		case 2:
+		case shutdownStopped:
 			return
 		}
 	}

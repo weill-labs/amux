@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -20,6 +21,9 @@ import (
 // On success, this function never returns (the process image is replaced).
 // On failure, the old server continues running.
 func (s *Server) Reload(execPath string) error {
+	if s.stopping() {
+		return errReloadDuringShutdown
+	}
 	sess := s.firstSession()
 
 	if sess == nil {
@@ -130,7 +134,19 @@ func (s *Server) Reload(execPath string) error {
 	// child shells from inheriting them, but must survive exec).
 	env := append(os.Environ(), "AMUX_CHECKPOINT="+cpPath)
 	env = append(env, s.Env.Export()...)
+	if !s.shutdownState.CompareAndSwap(shutdownRunning, shutdownExecing) {
+		// Shutdown has begun (or another reload is exec'ing): leave the stop
+		// to finish rather than start a server that would outlive it.
+		sess.shutdown.Store(false)
+		os.Remove(cpPath)
+		sess.logger.Info("hot reload abandoned: server is shutting down",
+			"event", "hot_reload",
+			"exec_path", execPath,
+		)
+		return errReloadDuringShutdown
+	}
 	execErr := s.execReload(execPath, os.Args, env)
+	s.shutdownState.Store(shutdownRunning)
 
 	// If we get here, the exec call failed — undo changes
 	sess.shutdown.Store(false)
@@ -142,6 +158,14 @@ func (s *Server) Reload(execPath string) error {
 		"error", execErr,
 	)
 	return fmt.Errorf("server exec: %w", execErr)
+}
+
+var errReloadDuringShutdown = errors.New("server is shutting down; not reloading")
+
+// stopping reports whether Shutdown has begun.
+func (s *Server) stopping() bool {
+	state := s.shutdownState.Load()
+	return state == shutdownStopping || state == shutdownStopped
 }
 
 func (s *Server) execReload(execPath string, argv []string, env []string) error {
