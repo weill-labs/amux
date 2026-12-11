@@ -26,6 +26,33 @@ If `AMUX_SESSION` is set, you are an agent in amux session `$AMUX_SESSION`, pane
 1. **The target runs Claude Code and has a session name:** read the pane's `agent_session_name` from `amux list --json`, then send to that name with the `SendMessage` tool (Claude Code's cross-session messaging). The message never touches the target's input box. A busy session reads it between tool calls, and an idle session starts a new turn with it. When several sessions share a name, `ListAgents` gives each one a short identifier to address instead. Match the right one by the pane's cwd and `agent_session_id`.
 2. **Otherwise** (no `agent_session_name`, or the target is codex or another agent): `amux send-keys <pane> --submit "message"`. It pastes the text into that pane's input box and presses Enter, so it mixes with any draft a person has typed there. Read the pane first (`amux capture <pane>`) and don't send while someone is typing.
 
+### Opt-in: name Claude sessions after their pane
+
+`hooks/claude-session-start.sh` (next to this file) is a Claude Code SessionStart hook. Inside an amux pane it names the session `<amux session>/<pane name>`, for example `amux-dev/pane-2`, and adds the facts above to Claude's context. Outside amux it does nothing. It leaves a session alone if it already has a custom title (from `--name`, `/rename`, or an earlier run being resumed). It falls back to the numeric pane ID when amux can't report the pane name, and it needs `jq`. Pane names can change later, so `amux list --json` stays the live pane-to-session mapping.
+
+To opt in, add this to `~/.claude/settings.json`, using the absolute path of your amux checkout:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/path/to/amux/.agents/skills/amux/hooks/claude-session-start.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The names contain `/`, so quote them in an `@` mention (`@"amux-dev/pane-2"`). `SendMessage` takes the name as is.
+
 ## Critical Rules
 
 **Read before write.** Always read pane scrollback (`amux capture --history <pane> | grep -v '^$' | tail -30`) before sending keys or taking any action on a pane. Never assume a pane's state — check it.
