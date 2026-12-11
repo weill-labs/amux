@@ -68,6 +68,17 @@ func watchEventMatchesTarget(event fsnotify.Event, base string, matchChmod bool)
 	return event.Op&mask != 0
 }
 
+// watchEventIsReloadCue reports whether event should prompt a check of the
+// binary. Besides events naming the binary, a create or rename of any name in
+// its directory counts: installing a new file over a symlinked launch path
+// reports only the rename of the temporary file, never the launch path, since
+// kqueue's per-file watch follows the symlink to the old target, which the
+// install leaves untouched. Whether to reload is then up to binaryChanged.
+func watchEventIsReloadCue(event fsnotify.Event, base string, matchChmod bool) bool {
+	return watchEventMatchesTarget(event, base, matchChmod) ||
+		event.Op&(fsnotify.Create|fsnotify.Rename) != 0
+}
+
 func drainPendingReloadEvents(events <-chan fsnotify.Event, errors <-chan error, base string, matchChmod bool) bool {
 	drained := false
 	for {
@@ -76,7 +87,7 @@ func drainPendingReloadEvents(events <-chan fsnotify.Event, errors <-chan error,
 			if !ok {
 				return drained
 			}
-			if watchEventMatchesTarget(event, base, matchChmod) {
+			if watchEventIsReloadCue(event, base, matchChmod) {
 				drained = true
 			}
 		case _, ok := <-errors:
@@ -141,6 +152,29 @@ func executablePathReady(execPath string) bool {
 	return executablePrefixLooksValid(prefix[:n])
 }
 
+// statBinary returns the file execPath names, following symlinks, or nil
+// when it cannot be read.
+func statBinary(execPath string) os.FileInfo {
+	info, err := os.Stat(execPath)
+	if err != nil {
+		return nil
+	}
+	return info
+}
+
+// binaryChanged reports whether the binary is now a different file, or the
+// same file with new contents. Metadata-only changes, such as the access
+// time a launch updates, do not count. When either side is unknown it
+// reports a change, so a reload is never lost.
+func binaryChanged(prev, next os.FileInfo) bool {
+	if prev == nil || next == nil {
+		return true
+	}
+	return !os.SameFile(prev, next) ||
+		!prev.ModTime().Equal(next.ModTime()) ||
+		prev.Size() != next.Size()
+}
+
 // WatchBinary watches for changes to the binary at execPath and sends on
 // triggerReload when a change is detected (with 200ms debounce).
 // If ready is non-nil, it is closed after the file watcher is registered.
@@ -177,6 +211,12 @@ func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- st
 
 	closeReady()
 
+	// The binary as it stood when watching began. A change event only counts
+	// once the file itself differs: on macOS, running the binary updates its
+	// access time, which kqueue reports as a Chmod on the symlinked launch
+	// path, and that must not look like an install.
+	last := statBinary(execPath)
+
 	var debounce *time.Timer
 	var debounceC <-chan time.Time
 
@@ -189,7 +229,7 @@ func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- st
 			if !ok {
 				return
 			}
-			if !watchEventMatchesTarget(event, base, matchChmod) {
+			if !watchEventIsReloadCue(event, base, matchChmod) {
 				continue
 			}
 			debounce = resetDebounceTimer(debounce, 200*time.Millisecond)
@@ -207,6 +247,11 @@ func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- st
 				debounceC = debounce.C
 				continue
 			}
+			current := statBinary(execPath)
+			if !binaryChanged(last, current) {
+				continue
+			}
+			last = current
 			select {
 			case triggerReload <- struct{}{}:
 			default:

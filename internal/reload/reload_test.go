@@ -307,6 +307,31 @@ func TestResolveExecutablePreservesSymlinkPath(t *testing.T) {
 	}
 }
 
+func TestWatchEventIsReloadCue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		event fsnotify.Event
+		want  bool
+	}{
+		{name: "write to binary", event: fsnotify.Event{Name: "/tmp/amux", Op: fsnotify.Write}, want: true},
+		{name: "temp file renamed onto binary", event: fsnotify.Event{Name: "/tmp/.amux.tmp.x", Op: fsnotify.Rename}, want: true},
+		{name: "file created beside binary", event: fsnotify.Event{Name: "/tmp/other", Op: fsnotify.Create}, want: true},
+		{name: "write to other file", event: fsnotify.Event{Name: "/tmp/other", Op: fsnotify.Write}, want: false},
+		{name: "chmod of other file", event: fsnotify.Event{Name: "/tmp/other", Op: fsnotify.Chmod}, want: false},
+		{name: "removal of other file", event: fsnotify.Event{Name: "/tmp/other", Op: fsnotify.Remove}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := watchEventIsReloadCue(tt.event, "amux", false); got != tt.want {
+				t.Fatalf("watchEventIsReloadCue(%v) = %v, want %v", tt.event, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDrainPendingReloadEvents(t *testing.T) {
 	t.Parallel()
 
@@ -689,5 +714,111 @@ func TestWatchBinaryInstallScriptSequenceViaSymlinkPath(t *testing.T) {
 	case <-triggerReload:
 		t.Fatal("got unexpected second reload trigger after symlink install replacement")
 	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+func TestWatchBinaryViaSymlinkIgnoresLaunchesButNotInstalls(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	realPath := filepath.Join(dir, "amux-real")
+	binPath := filepath.Join(dir, "amux")
+	writeFakeVersionedBinary(t, realPath, "oldbuild")
+	if err := os.Symlink(realPath, binPath); err != nil {
+		t.Fatalf("creating symlinked launch path: %v", err)
+	}
+
+	triggerReload := make(chan struct{}, 1)
+	ready := make(chan struct{})
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go watchBinary(binPath, triggerReload, ready, stop)
+	<-ready
+
+	// Running the binary updates its access time, which macOS reports as a
+	// Chmod on the symlinked path. That is a launch, not an install.
+	for _, launch := range []string{binPath, realPath} {
+		if out, err := exec.Command(launch, "version").CombinedOutput(); err != nil {
+			t.Fatalf("running %s: %v\n%s", launch, err, out)
+		}
+	}
+	select {
+	case <-triggerReload:
+		t.Fatal("running the binary triggered a reload")
+	case <-time.After(600 * time.Millisecond):
+	}
+
+	// Installing replaces the launch path with a new file.
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	repoRoot := filepath.Clean(filepath.Join(cwd, "..", ".."))
+	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "install.sh"), binPath)
+	cmd.Dir = repoRoot
+	cmd.Env = installScriptEnv(t.TempDir(), newInstallScriptToolDir(t, "newbuild"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("install script via symlink failed: %v\n%s", err, out)
+	}
+	select {
+	case <-triggerReload:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected reload trigger after install replaced the symlinked path, got none")
+	}
+}
+
+func TestBinaryChanged(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "amux")
+	writeFakeVersionedBinary(t, path, "v1")
+	original := statBinary(path)
+	if original == nil {
+		t.Fatal("statBinary of written binary returned nil")
+	}
+
+	accessed := filepath.Join(dir, "accessed")
+	writeFakeVersionedBinary(t, accessed, "v1")
+	accessedBefore := statBinary(accessed)
+	if err := os.Chtimes(accessed, time.Now().Add(time.Hour), accessedBefore.ModTime()); err != nil {
+		t.Fatalf("changing access time: %v", err)
+	}
+
+	resized := filepath.Join(dir, "resized")
+	writeFakeVersionedBinary(t, resized, "v1")
+	resizedBefore := statBinary(resized)
+	writeFakeVersionedBinary(t, resized, "v1-longer")
+
+	touched := filepath.Join(dir, "touched")
+	writeFakeVersionedBinary(t, touched, "v1")
+	touchedBefore := statBinary(touched)
+	if err := os.Chtimes(touched, time.Now(), touchedBefore.ModTime().Add(time.Second)); err != nil {
+		t.Fatalf("changing modification time: %v", err)
+	}
+
+	other := filepath.Join(dir, "other")
+	writeFakeVersionedBinary(t, other, "v1")
+
+	tests := []struct {
+		name       string
+		prev, next os.FileInfo
+		want       bool
+	}{
+		{name: "same file unchanged", prev: original, next: statBinary(path), want: false},
+		{name: "access time only", prev: accessedBefore, next: statBinary(accessed), want: false},
+		{name: "contents resized", prev: resizedBefore, next: statBinary(resized), want: true},
+		{name: "modification time", prev: touchedBefore, next: statBinary(touched), want: true},
+		{name: "different file", prev: original, next: statBinary(other), want: true},
+		{name: "unknown before", prev: nil, next: original, want: true},
+		{name: "unknown after", prev: original, next: statBinary(filepath.Join(dir, "missing")), want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := binaryChanged(tt.prev, tt.next); got != tt.want {
+				t.Fatalf("binaryChanged = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
