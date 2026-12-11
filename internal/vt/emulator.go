@@ -651,6 +651,24 @@ func (e *Emulator) ClearScrollback() {
 	}
 }
 
+// SeedScrollback puts saved history before the main screen's scrollback:
+// first packed, rows in the scrollback binary format, then text, plain
+// lines ending in hard line breaks. Both rewrap at the screen's width.
+// Packed data that fails to decode is not seeded, and the error says why;
+// text is seeded all the same.
+func (e *Emulator) SeedScrollback(packed []byte, text []string) error {
+	sb := e.scrs[0].Scrollback()
+	if sb == nil {
+		return nil
+	}
+	sb.Reflow(e.Width())
+	sb.SeedText(text)
+	if len(packed) == 0 {
+		return nil
+	}
+	return sb.SeedBinary(packed)
+}
+
 // IsAltScreen returns whether the terminal is in alternate screen mode.
 func (e *Emulator) IsAltScreen() bool {
 	e.flushExpiredSynchronizedOutput()

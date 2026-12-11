@@ -13,18 +13,18 @@ func TestCheckpointPaneSnapshotsDoNotBlockSessionLoop(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		build func(*Session, func(*mux.Pane) ([]string, string, uint64)) error
+		build func(*Session, paneHistoryScreenSnapshotFunc) error
 	}{
 		{
 			name: "reload checkpoint",
-			build: func(sess *Session, snapshot func(*mux.Pane) ([]string, string, uint64)) error {
+			build: func(sess *Session, snapshot paneHistoryScreenSnapshotFunc) error {
 				_, err := sess.buildReloadCheckpointWithSnapshot(snapshot)
 				return err
 			},
 		},
 		{
 			name: "crash checkpoint",
-			build: func(sess *Session, snapshot func(*mux.Pane) ([]string, string, uint64)) error {
+			build: func(sess *Session, snapshot paneHistoryScreenSnapshotFunc) error {
 				if cp := sess.buildCrashCheckpointWithSnapshot(snapshot); cp == nil {
 					return fmt.Errorf("buildCrashCheckpointWithSnapshot returned nil")
 				}
@@ -55,10 +55,10 @@ func TestCheckpointPaneSnapshotsDoNotBlockSessionLoop(t *testing.T) {
 
 			snapshotStarted := make(chan struct{})
 			releaseSnapshot := make(chan struct{})
-			snapshot := func(*mux.Pane) ([]string, string, uint64) {
+			snapshot := func(*mux.Pane) mux.CheckpointSnapshot {
 				close(snapshotStarted)
 				<-releaseSnapshot
-				return []string{"history"}, "screen", 1
+				return mux.CheckpointSnapshot{History: []string{"history"}, Screen: "screen", Seq: 1}
 			}
 
 			buildDone := make(chan error, 1)

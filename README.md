@@ -23,7 +23,7 @@ PTY output (raw bytes)
   (for humans)      (for agents)
 ```
 
-Retained pane history is server-owned. Clients hydrate that history on attach and keep their own local copy-mode state (scroll position, search, selection) on top of it. That means history survives detach/reattach, hot reload, and crash recovery, while each viewer can still browse independently. Crash recovery restores a fresh shell for each local pane; retained history always survives, and the last visible screen is only replayed when the checkpointed pane was already idle at a shell prompt.
+Retained pane history is server-owned. Clients hydrate that history on attach and keep their own local copy-mode state (scroll position, search, selection) on top of it. That means history survives detach/reattach, hot reload, and crash recovery, while each viewer can still browse independently. A hot reload keeps history whole, with its colors and soft wraps. Crash recovery restores a fresh shell for each local pane and the newest 5,000 lines of history as plain text, and the last visible screen is only replayed when the checkpointed pane was already idle at a shell prompt.
 
 ## Install
 
@@ -158,7 +158,7 @@ amux capture --history pane-1         # retained scrollback + visible screen
 amux capture --history --rewrap 120 pane-1   # reflow narrow rows to a wider width
 ```
 
-`--history` prepends each pane's retained scrollback; `--rewrap` rewraps rows to another width, joining rows only where the text soft-wrapped (history restored by a reload stays as it was saved). amux keeps up to `scrollback_limit_bytes` of history per pane (default 20 MB, at least 30,000 lines of 80 columns), evicting the oldest first. As in Ghostty, history and screen rewrap when a pane's width changes: soft-wrapped lines join up or wrap again, and hard line breaks stay. The [CLI Reference](#agent-api-1) lists every capture variant. Capture is server-side by default; `--client` captures what an attached client is currently displaying.
+`--history` prepends each pane's retained scrollback; `--rewrap` rewraps rows to another width, joining rows only where the text soft-wrapped. amux keeps up to `scrollback_limit_bytes` of history per pane (default 20 MB, at least 30,000 lines of 80 columns), evicting the oldest first. As in Ghostty, history and screen rewrap when a pane's width changes: soft-wrapped lines join up or wrap again, and hard line breaks stay. The [CLI Reference](#agent-api-1) lists every capture variant. Capture is server-side by default; `--client` captures what an attached client is currently displaying.
 
 Because retained history is server-owned, `capture --history` works after detach/reattach, after `reload-server`, and after crash recovery, and it does not require an attached interactive client. Copy mode remains per-client UI state over that shared history.
 
@@ -431,7 +431,7 @@ amux debug client-heap
 amux debug client-profile --duration 30s > client-cpu.pprof.gz
 ```
 
-`amux debug scrollback` estimates how much memory each pane's scrollback uses. For every pane it shows the size, the byte and line limits, the retained history and live scrollback line counts, and an estimated byte total, followed by session totals and a breakdown into history strings, live scrollback cells, and screen buffers. Use it to find the pane responsible when the server's memory grows. Like the other wrappers, it needs `[debug] pprof = true`.
+`amux debug scrollback` estimates how much memory each pane's scrollback uses. For every pane it shows the size, the byte and line limits, the history line count, and an estimated byte total, followed by session totals and a breakdown into history pages and screen buffers. Use it to find the pane responsible when the server's memory grows. Like the other wrappers, it needs `[debug] pprof = true`.
 
 
 ## AI Agent Support

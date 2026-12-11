@@ -81,7 +81,7 @@ func TestCaptureSnapshotIncludesHistoryContentAndCursor(t *testing.T) {
 		ID:       1,
 		emulator: emu,
 	}
-	p.SetRetainedHistory([]string{"base-1"})
+	mustSeedHistory(t, p, []string{"base-1"})
 
 	mustWrite(t, emu, []byte("line-1\r\nline-2\r\nline-3"))
 
@@ -306,7 +306,7 @@ func TestCaptureSnapshotRespectsScrollbackLimit(t *testing.T) {
 		emulator:   emu,
 		scrollback: proto.ScrollbackLimit{Lines: 2},
 	}
-	p.SetRetainedHistory([]string{"base-1", "base-2", "base-3"})
+	mustSeedHistory(t, p, []string{"base-1", "base-2", "base-3"})
 
 	mustWrite(t, emu, []byte("line-1\r\nline-2\r\nline-3"))
 
@@ -380,7 +380,7 @@ func TestPaneResetStateClearsRetainedAndLiveHistory(t *testing.T) {
 		emulator:   emu,
 		scrollback: proto.ScrollbackLimit{Lines: 4},
 	}
-	p.SetRetainedHistory([]string{"base-1", "base-2"})
+	mustSeedHistory(t, p, []string{"base-1", "base-2"})
 
 	mustWrite(t, emu, []byte("line-1\r\nline-2\r\nline-3"))
 
@@ -451,7 +451,7 @@ func TestPaneED3DropsRestoredHistory(t *testing.T) {
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
 	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
-	p.SetRetainedHistory([]string{"restored-1", "restored-2"})
+	mustSeedHistory(t, p, []string{"restored-1", "restored-2"})
 	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3"))
 
 	// Claude Code clears and reprints its transcript on resume and resize.
@@ -512,7 +512,7 @@ func TestPaneRISDropsRetainedHistory(t *testing.T) {
 	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
 	p := &Pane{ID: 1, emulator: emu, scrollback: proto.ScrollbackLimit{Lines: 100}}
 	wireScrollbackCallbacks(p)
-	p.SetRetainedHistory([]string{"restored"})
+	mustSeedHistory(t, p, []string{"restored"})
 	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3\x1bc"))
 
 	if got := p.CaptureSnapshot().History; len(got) != 0 {

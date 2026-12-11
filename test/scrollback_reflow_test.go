@@ -80,3 +80,50 @@ func TestResizeRewrapsHistoryAndRoundTripsTheTranscript(t *testing.T) {
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// rewrappedTurns returns the transcript lines in the pane's history,
+// joined back up where they soft-wrapped.
+func rewrappedTurns(t *testing.T, h *AmuxHarness) []string {
+	t.Helper()
+	var capture proto.CapturePane
+	testutil.MustUnmarshalJSON(t, []byte(h.runCmd("capture", "--history", "--rewrap", "300", "--format", "json", "pane-1")), &capture)
+	var turns []string
+	for _, line := range capture.History {
+		if strings.Contains(line, " turn ") {
+			turns = append(turns, line)
+		}
+	}
+	return turns
+}
+
+func TestServerReloadKeepsHistorySoftWraps(t *testing.T) {
+	t.Parallel()
+
+	h := newAmuxHarness(t)
+	h.runCmd("resize-window", "80", "24")
+	h.sendKeys(writeTestScript(t, "amux-reload-transcript.sh", transcriptScript()), "Enter")
+	if !h.waitFor("TRANSCRIPT-END", 10*time.Second) {
+		t.Fatalf("transcript did not finish\nScreen:\n%s", h.captureOuter())
+	}
+	want := rewrappedTurns(t, h)
+	if len(want) < 20 || !slices.ContainsFunc(want, func(line string) bool { return len(line) > 2*80 }) {
+		t.Fatalf("history before reload = %q, want 20 or more turns, some wrapping twice", want)
+	}
+
+	h.runCmd("reload-server")
+	if !h.waitFor("[pane-", 5*time.Second) {
+		t.Fatalf("session did not recover after reload\nScreen:\n%s", h.captureOuter())
+	}
+
+	// History restored as plain text would come back cut into 80-column
+	// rows that no longer join. The turn that was on the screen's edge may
+	// come back in history, so only the turns that were in history are
+	// compared.
+	wantText := strings.Join(want, "\n")
+	got := waitForOutput(t, 10*time.Second, func() string {
+		return strings.Join(rewrappedTurns(t, h), "\n")
+	}, func(out string) bool { return strings.HasPrefix(out, wantText) })
+	if !strings.HasPrefix(got, wantText) {
+		t.Fatalf("history after reload, rewrapped:\n%s\nwant it to start with:\n%s", got, wantText)
+	}
+}

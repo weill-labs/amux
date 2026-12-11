@@ -8,7 +8,15 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
-type paneHistoryScreenSnapshotFunc func(*mux.Pane) ([]string, string, uint64)
+type paneHistoryScreenSnapshotFunc func(*mux.Pane) mux.CheckpointSnapshot
+
+// reloadPaneSnapshot is a pane's history and screen for a reload
+// checkpoint: the reload restores the packed history, styles included.
+func reloadPaneSnapshot(p *mux.Pane) mux.CheckpointSnapshot { return p.CheckpointSnapshot(true) }
+
+// crashPaneSnapshot is a pane's history and screen for a crash checkpoint,
+// which is written every few seconds and keeps the plain-text rows only.
+func crashPaneSnapshot(p *mux.Pane) mux.CheckpointSnapshot { return p.CheckpointSnapshot(false) }
 
 type reloadCheckpointWork struct {
 	cp    *checkpoint.ServerCheckpoint
@@ -32,7 +40,7 @@ type checkpointPaneWork struct {
 	pid          int
 }
 
-func (w checkpointPaneWork) paneCheckpoint(snapshot paneHistoryScreenSnapshot) checkpoint.PaneCheckpoint {
+func (w checkpointPaneWork) paneCheckpoint(snapshot mux.CheckpointSnapshot) checkpoint.PaneCheckpoint {
 	return checkpoint.PaneCheckpoint{
 		ID:           w.id,
 		Meta:         w.meta,
@@ -41,21 +49,22 @@ func (w checkpointPaneWork) paneCheckpoint(snapshot paneHistoryScreenSnapshot) c
 		PID:          w.pid,
 		Cols:         w.cols,
 		Rows:         w.rows,
-		History:      snapshot.history,
-		Screen:       snapshot.screen,
+		History:      snapshot.History,
+		HistoryPages: snapshot.Packed,
+		Screen:       snapshot.Screen,
 		CreatedAt:    w.createdAt,
 	}
 }
 
-func (w checkpointPaneWork) crashPaneState(snapshot paneHistoryScreenSnapshot) checkpoint.CrashPaneState {
+func (w checkpointPaneWork) crashPaneState(snapshot mux.CheckpointSnapshot) checkpoint.CrashPaneState {
 	return checkpoint.CrashPaneState{
 		ID:           w.id,
 		Meta:         w.meta,
 		ManualBranch: w.manualBranch,
 		Cols:         w.cols,
 		Rows:         w.rows,
-		History:      snapshot.history,
-		Screen:       snapshot.screen,
+		History:      snapshot.History,
+		Screen:       snapshot.Screen,
 		CreatedAt:    w.createdAt,
 	}
 }

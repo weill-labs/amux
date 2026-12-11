@@ -20,11 +20,7 @@ type scrollbackDebugStats struct {
 
 type scrollbackDebugTotals struct {
 	PaneCount      int
-	BaseLines      int
 	LiveLines      int
-	TotalLines     int
-	EffectiveLines int
-	BaseBytes      uint64
 	LiveBytes      uint64
 	ScreenBytes    uint64
 	EstimatedBytes uint64
@@ -75,11 +71,7 @@ func (s *Session) queryScrollbackDebugStatsContext(ctx context.Context) (scrollb
 
 func (t *scrollbackDebugTotals) add(stats mux.PaneScrollbackStats) {
 	t.PaneCount++
-	t.BaseLines += stats.BaseLines
 	t.LiveLines += stats.LiveLines
-	t.TotalLines += stats.TotalLines
-	t.EffectiveLines += stats.EffectiveLines
-	t.BaseBytes += stats.BaseBytes
 	t.LiveBytes += stats.LiveBytes
 	t.ScreenBytes += stats.ScreenBytes
 	t.EstimatedBytes += stats.EstimatedBytes
@@ -91,38 +83,31 @@ func formatDebugScrollback(stats scrollbackDebugStats) string {
 	fmt.Fprintf(&buf, "Limit: %s\n\n", formatScrollbackLimit(stats.Limit))
 
 	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PANE\tHOST\tSIZE\tLIMIT\tBASE\tLIVE\tRESIDENT\tEFFECTIVE\tESTIMATED")
+	fmt.Fprintln(tw, "PANE\tHOST\tSIZE\tLIMIT\tLINES\tESTIMATED")
 	for _, pane := range stats.Panes {
-		fmt.Fprintf(tw, "%s\t%s\t%dx%d\t%s\t%d\t%d\t%d\t%d\t%s\n",
+		fmt.Fprintf(tw, "%s\t%s\t%dx%d\t%s\t%d\t%s\n",
 			pane.PaneName,
 			pane.Host,
 			pane.Width,
 			pane.Height,
 			formatPaneScrollbackLimit(pane),
-			pane.BaseLines,
 			pane.LiveLines,
-			pane.TotalLines,
-			pane.EffectiveLines,
 			formatDebugBytes(pane.EstimatedBytes),
 		)
 	}
 	_ = tw.Flush()
 
 	totals := stats.Totals
-	fmt.Fprintf(&buf, "\nTotals: panes=%d base=%d live=%d resident=%d effective=%d estimated=%s\n",
+	fmt.Fprintf(&buf, "\nTotals: panes=%d lines=%d estimated=%s\n",
 		totals.PaneCount,
-		totals.BaseLines,
 		totals.LiveLines,
-		totals.TotalLines,
-		totals.EffectiveLines,
 		formatDebugBytes(totals.EstimatedBytes),
 	)
-	fmt.Fprintf(&buf, "Breakdown: base=%s live=%s screen=%s\n",
-		formatDebugBytes(totals.BaseBytes),
+	fmt.Fprintf(&buf, "Breakdown: history=%s screen=%s\n",
 		formatDebugBytes(totals.LiveBytes),
 		formatDebugBytes(totals.ScreenBytes),
 	)
-	buf.WriteString("Estimate includes base history strings, VT live scrollback cells, and main/alternate screen buffers.\n")
+	buf.WriteString("Estimate includes VT scrollback pages and main/alternate screen buffers.\n")
 	return buf.String()
 }
 

@@ -101,7 +101,6 @@ type Pane struct {
 	outputSeq        atomic.Uint64
 	paneHistorySeq   atomic.Uint64
 	paneHistoryCache proto.PaneHistoryPayloadCache
-	baseHistory      atomic.Pointer[paneBaseHistory]
 	scrollback       proto.ScrollbackLimit
 
 	// input, when non-nil, receives Write() calls instead of the PTY. Set only
@@ -138,10 +137,6 @@ type Pane struct {
 	liveCwd          string            // last-detected CWD, not checkpointed
 	liveAgent        agentsession.Info // last-detected agent session, not checkpointed
 	metaManualBranch bool              // true when metadata owns branch state, including explicit empty clears
-}
-
-type paneBaseHistory struct {
-	lines []string
 }
 
 // PaneTerminalSnapshot is a lightweight snapshot of the pane's cursor and
@@ -186,7 +181,6 @@ func NewPendingPaneWithScrollback(id uint32, meta PaneMeta, cols, rows int, scro
 		metaManualBranch: manualBranch,
 		scrollback:       scrollback,
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, nil)
 	wireScrollbackCallbacks(p)
 	p.startActor()
@@ -219,7 +213,6 @@ func newPaneWithShellPath(id uint32, meta PaneMeta, cols, rows int, sessionName 
 		scrollback:       scrollback,
 	}
 	p.ptmx.Store(ptmx)
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(cmd, nil)
 	wireScrollbackCallbacks(p)
 	p.startActor()
@@ -349,7 +342,6 @@ func RestorePaneWithScrollback(id uint32, meta PaneMeta, ptmxFd, pid, cols, rows
 		scrollback:       scrollback,
 	}
 	p.ptmx.Store(ptmx)
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, proc)
 	wireScrollbackCallbacks(p)
 	p.startActor()
@@ -371,30 +363,10 @@ func (p *Pane) SetCreatedAt(t time.Time) {
 	p.createdAt = t
 }
 
-func (p *Pane) loadBaseHistory() []string {
-	base := p.baseHistory.Load()
-	if base == nil {
-		return nil
-	}
-	return base.lines
-}
-
-// recordScrollbackChange runs when the emulator takes rows back out of
-// scrollback or rewraps it: rows already sent as history changed.
+// recordScrollbackChange runs when the emulator erases its scrollback,
+// takes rows back out of it or rewraps it: rows already sent as history
+// changed. It fires synchronously during actor-owned emulator writes.
 func (p *Pane) recordScrollbackChange() {
-	p.paneHistorySeq.Add(1)
-}
-
-// clearRetainedScrollback runs when the emulator erases its scrollback (ED 3,
-// RIS). History restored from a checkpoint sits outside the emulator, so it
-// is dropped here too; otherwise a program that clears and reprints its
-// transcript (Claude Code on resume or resize) would leave the restored copy
-// above the new one. Like the push callback, it fires synchronously during
-// actor-owned emulator writes.
-func (p *Pane) clearRetainedScrollback() {
-	if len(p.loadBaseHistory()) > 0 {
-		p.baseHistory.Store(&paneBaseHistory{})
-	}
 	p.paneHistorySeq.Add(1)
 }
 
@@ -881,7 +853,6 @@ func NewPaneWithoutProcess(id uint32, meta PaneMeta, cols, rows int,
 		drainStarted:     true, // no PTY responses to drain
 		scrollback:       scrollback,
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.setRuntimeProcessInfo(nil, nil)
 	wireScrollbackCallbacks(p)
 	p.startActor()

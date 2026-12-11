@@ -92,6 +92,15 @@ type TerminalEmulator interface {
 	// ScrollbackLineText returns the plain text of scrollback line y (0=oldest).
 	ScrollbackLineText(y int) string
 
+	// ScrollbackBinary returns retained scrollback, with styles,
+	// hyperlinks and soft wraps, in the vt scrollback binary format.
+	ScrollbackBinary() []byte
+
+	// SeedScrollback puts saved history before retained scrollback: packed
+	// rows in the vt scrollback binary format, then plain-text lines.
+	// Packed data that fails to decode is left out, and the error says why.
+	SeedScrollback(packed []byte, text []string) error
+
 	// ScrollbackCellAt returns the raw cell at (col, row) in retained
 	// scrollback (0=oldest row). ok is false for out-of-bounds.
 	ScrollbackCellAt(col, row int) (cell uv.Cell, ok bool)
@@ -409,6 +418,20 @@ func (v *vtEmulator) ScrollbackLineText(y int) string {
 		}
 	}
 	return buf.String()
+}
+
+func (v *vtEmulator) ScrollbackBinary() []byte {
+	return v.emu.Scrollback().AppendBinary(nil)
+}
+
+func (v *vtEmulator) SeedScrollback(packed []byte, text []string) error {
+	if len(packed) == 0 && len(text) == 0 {
+		return nil
+	}
+	err := v.emu.SeedScrollback(packed, text)
+	// Rows went in before the ones readers already have.
+	v.scrollbackEpoch.Add(1)
+	return err
 }
 
 func (v *vtEmulator) ScrollbackCellAt(col, row int) (uv.Cell, bool) {

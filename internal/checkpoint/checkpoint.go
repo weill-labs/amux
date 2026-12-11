@@ -34,7 +34,13 @@ type PaneCheckpoint struct {
 	PID          int  // Shell process PID (for waitLoop)
 	Cols         int
 	Rows         int
-	History      []string  // retained scrollback lines (oldest first)
+	// History is the newest scrollback rows as plain text, oldest first:
+	// all a build from before HistoryPages restores.
+	History []string
+	// HistoryPages is all of the scrollback, with styles, hyperlinks and
+	// soft wraps, in the vt scrollback binary format. Restore seeds it in
+	// place of History when it is there.
+	HistoryPages []byte
 	Screen       string    // RenderScreen() ANSI output for replay
 	CreatedAt    time.Time // Pane creation time (preserved across reloads)
 }

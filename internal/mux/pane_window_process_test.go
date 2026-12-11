@@ -165,7 +165,6 @@ func newProcessTestPane(t *testing.T, id uint32, name string, cmd *exec.Cmd) *Pa
 		scrollback: proto.ScrollbackLinesLimit(DefaultScrollbackLines),
 	}
 	p.ptmx.Store(ptmx)
-	p.baseHistory.Store(&paneBaseHistory{})
 	wireScrollbackCallbacks(p)
 	p.Start()
 
@@ -304,15 +303,18 @@ func TestPaneWithoutProcessFeedOutputSnapshotsAndClose(t *testing.T) {
 		t.Fatal("ScreenContains(second) = false, want true")
 	}
 
-	history, screen, seq := p.HistoryScreenSnapshot()
-	if seq != 1 {
-		t.Fatalf("HistoryScreenSnapshot seq = %d, want 1", seq)
+	cp := p.CheckpointSnapshot(false)
+	if cp.Seq != 1 {
+		t.Fatalf("CheckpointSnapshot seq = %d, want 1", cp.Seq)
 	}
-	if len(history) != 1 || history[0] != "first" {
-		t.Fatalf("HistoryScreenSnapshot history = %v, want [first]", history)
+	if len(cp.History) != 1 || cp.History[0] != "first" {
+		t.Fatalf("CheckpointSnapshot history = %v, want [first]", cp.History)
 	}
-	if !strings.Contains(screen, "second") {
-		t.Fatalf("HistoryScreenSnapshot screen = %q, want visible content", screen)
+	if !strings.Contains(cp.Screen, "second") {
+		t.Fatalf("CheckpointSnapshot screen = %q, want visible content", cp.Screen)
+	}
+	if cp.Packed != nil {
+		t.Fatalf("CheckpointSnapshot(false) packed %d bytes, want none", len(cp.Packed))
 	}
 
 	snap := p.CaptureSnapshot()
@@ -362,7 +364,6 @@ func TestPaneActorHelpersFallBackAfterActorChannelClose(t *testing.T) {
 		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
 		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
 
 	close(p.actorChans.Load().commands)
@@ -385,7 +386,6 @@ func TestPaneActorHelpersWaitForActorShutdownBeforeFallback(t *testing.T) {
 		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
 		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
 
 	running := make(chan struct{})
@@ -434,7 +434,6 @@ func TestStopActorDrainsBlockedSendersBeforeClose(t *testing.T) {
 		emulator:   NewVTEmulatorWithScrollback(12, 2, DefaultScrollbackLines),
 		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
 	actorCommands := p.actorChans.Load().commands
 
@@ -526,7 +525,6 @@ func TestPaneActorDoesNotDeadlockAfterDrainResponsesExit(t *testing.T) {
 		emulator:   emu,
 		scrollback: proto.ScrollbackLimit{Lines: DefaultScrollbackLines},
 	}
-	p.baseHistory.Store(&paneBaseHistory{})
 	p.startActor()
 	defer func() {
 		if err := emu.Close(); err != nil {

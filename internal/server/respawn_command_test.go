@@ -56,7 +56,7 @@ func TestRespawnCommandRestartsLocalPaneInPlace(t *testing.T) {
 		sess.ensureClientManager().setClientsForTest(cc)
 	})
 
-	pane.SetRetainedHistory([]string{"base-1", "base-2"})
+	mustSeedHistory(t, pane, []string{"base-1", "base-2"})
 	pane.FeedOutput([]byte("stale-screen"))
 	mustSessionMutation(t, sess, func(sess *Session) {
 		sess.findPaneByID(pane.ID).ApplyCwdBranch(nextDir, "feat/respawn")

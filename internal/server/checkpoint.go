@@ -187,7 +187,7 @@ func (s *Session) pausePaneReads() (resume func()) {
 }
 
 func (s *Session) buildReloadCheckpoint() (*checkpoint.ServerCheckpoint, error) {
-	return s.buildReloadCheckpointWithSnapshot((*mux.Pane).HistoryScreenSnapshot)
+	return s.buildReloadCheckpointWithSnapshot(reloadPaneSnapshot)
 }
 
 func (s *Session) buildReloadCheckpointWithSnapshot(snapshot paneHistoryScreenSnapshotFunc) (*checkpoint.ServerCheckpoint, error) {
@@ -323,7 +323,7 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 		if !pc.CreatedAt.IsZero() {
 			pane.SetCreatedAt(pc.CreatedAt)
 		}
-		pane.SetRetainedHistory(pc.History)
+		sess.seedPaneHistory(pane, pc.HistoryPages, pc.History)
 		pane.ReplayScreen(pc.Screen)
 		paneMap[pc.ID] = pane
 		sess.Panes = append(sess.Panes, pane)
@@ -492,4 +492,22 @@ func clearCloexec(fd uintptr) error {
 		return errno
 	}
 	return nil
+}
+
+// seedPaneHistory restores a pane's history from a checkpoint: the packed
+// pages when they are there and readable, the plain-text rows otherwise
+// (all a checkpoint from an older build has).
+func (s *Session) seedPaneHistory(pane *mux.Pane, packed []byte, text []string) {
+	if len(packed) > 0 {
+		err := pane.SeedHistory(packed, nil)
+		if err == nil {
+			return
+		}
+		s.logger.Warn("restoring plain-text history: history pages unreadable",
+			"event", "checkpoint_restore",
+			"pane_id", pane.ID,
+			"error", err,
+		)
+	}
+	_ = pane.SeedHistory(nil, text)
 }

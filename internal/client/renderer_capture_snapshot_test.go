@@ -122,6 +122,8 @@ func (e *captureSnapshotFakeEmulator) ScrollbackLineText(y int) string {
 	}
 	return e.scrollback[y]
 }
+func (e *captureSnapshotFakeEmulator) ScrollbackBinary() []byte                  { return nil }
+func (e *captureSnapshotFakeEmulator) SeedScrollback(_ []byte, _ []string) error { return nil }
 func (e *captureSnapshotFakeEmulator) ScrollbackCellAt(int, int) (uv.Cell, bool) {
 	return uv.Cell{}, false
 }

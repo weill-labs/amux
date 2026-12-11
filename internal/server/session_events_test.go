@@ -757,7 +757,7 @@ func TestResetCommandBroadcastsClearedHistoryAndBlankScreen(t *testing.T) {
 	defer cleanup()
 
 	pane := newTestPane(sess, 1, "pane-1")
-	pane.SetRetainedHistory([]string{"base-1", "base-2"})
+	mustSeedHistory(t, pane, []string{"base-1", "base-2"})
 	pane.FeedOutput([]byte("line-1\r\nline-2\r\nline-3"))
 
 	w := mux.NewWindow(pane, 80, 23)

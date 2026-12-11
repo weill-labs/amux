@@ -24,9 +24,9 @@ func TestSnapshotPaneHistoryScreensPreservesInputOrder(t *testing.T) {
 		3: 10 * time.Millisecond,
 	}
 
-	snapshots, err := snapshotPaneHistoryScreensContext(context.Background(), panes, func(p *mux.Pane) ([]string, string, uint64) {
+	snapshots, err := snapshotPaneHistoryScreensContext(context.Background(), panes, func(p *mux.Pane) mux.CheckpointSnapshot {
 		time.Sleep(delays[p.ID])
-		return []string{fmt.Sprintf("history-%d", p.ID)}, fmt.Sprintf("screen-%d", p.ID), uint64(p.ID)
+		return mux.CheckpointSnapshot{History: []string{fmt.Sprintf("history-%d", p.ID)}, Screen: fmt.Sprintf("screen-%d", p.ID), Seq: uint64(p.ID)}
 	})
 	if err != nil {
 		t.Fatalf("snapshotPaneHistoryScreensContext: %v", err)
@@ -37,10 +37,10 @@ func TestSnapshotPaneHistoryScreensPreservesInputOrder(t *testing.T) {
 	}
 
 	for i, p := range panes {
-		if got := snapshots[i].history; len(got) != 1 || got[0] != fmt.Sprintf("history-%d", p.ID) {
+		if got := snapshots[i].History; len(got) != 1 || got[0] != fmt.Sprintf("history-%d", p.ID) {
 			t.Fatalf("snapshots[%d].history = %v, want [history-%d]", i, got, p.ID)
 		}
-		if got := snapshots[i].screen; got != fmt.Sprintf("screen-%d", p.ID) {
+		if got := snapshots[i].Screen; got != fmt.Sprintf("screen-%d", p.ID) {
 			t.Fatalf("snapshots[%d].screen = %q, want screen-%d", i, got, p.ID)
 		}
 	}
@@ -52,9 +52,9 @@ func TestSnapshotPaneHistoryScreensContextReturnsDeadlineExceeded(t *testing.T) 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 
-	_, err := snapshotPaneHistoryScreensContext(ctx, []*mux.Pane{{ID: 1}}, func(*mux.Pane) ([]string, string, uint64) {
+	_, err := snapshotPaneHistoryScreensContext(ctx, []*mux.Pane{{ID: 1}}, func(*mux.Pane) mux.CheckpointSnapshot {
 		time.Sleep(time.Second)
-		return []string{"late"}, "late", 0
+		return mux.CheckpointSnapshot{History: []string{"late"}, Screen: "late"}
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("snapshotPaneHistoryScreensContext() error = %v, want context deadline exceeded", err)

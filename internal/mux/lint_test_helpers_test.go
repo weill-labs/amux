@@ -24,3 +24,12 @@ func mustRotate(tb testing.TB, w *Window, forward bool) {
 		tb.Fatalf("RotatePanes() error = %v", err)
 	}
 }
+
+// mustSeedHistory seeds plain-text history, as a checkpoint from an older
+// build restores it.
+func mustSeedHistory(tb testing.TB, p *Pane, lines []string) {
+	tb.Helper()
+	if err := p.SeedHistory(nil, lines); err != nil {
+		tb.Fatalf("SeedHistory: %v", err)
+	}
+}

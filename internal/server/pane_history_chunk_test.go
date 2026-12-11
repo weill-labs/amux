@@ -15,9 +15,11 @@ import (
 func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) {
 	t.Parallel()
 
+	// History rewraps at the pane's width, so the pane is as wide as the
+	// lines, and the lines fit the default byte limit.
 	const (
-		lineCount      = 260
-		lineWidth      = 64 * 1024
+		lineCount      = 128
+		lineWidth      = 1024
 		chunkThreshold = paneHistoryChunkThreshold
 	)
 
@@ -25,9 +27,9 @@ func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) 
 		Name:  "pane-1",
 		Host:  mux.DefaultHost,
 		Color: "f5e0dc",
-	}, 80, 2, nil, nil, func(data []byte) (int, error) { return len(data), nil })
-	lines := largeHistoryLines(lineCount, lineWidth)
-	pane.SetRetainedHistory(lines)
+	}, lineWidth, 2, nil, nil, func(data []byte) (int, error) { return len(data), nil })
+	lines := heavyHistoryLines(lineCount, lineWidth)
+	mustSeedHistory(t, pane, lines)
 
 	styledHistory, _, _ := pane.StyledHistoryScreenSnapshot()
 	chunks, err := chunkPaneHistoryMessages(pane.ID, styledHistory, chunkThreshold, true)
@@ -183,16 +185,18 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 	srv, sess, cleanup := newCommandTestSession(t)
 	defer cleanup()
 
+	// History rewraps at the pane's width, so the pane is as wide as the
+	// lines, and the lines fit the default byte limit.
 	const (
-		lineCount = 260
-		lineWidth = 64 * 1024
+		lineCount = 128
+		lineWidth = 1024
 	)
 
-	pane := newAttachTestPane(sess, 1, "pane-1", 80, 2)
-	lines := largeHistoryLines(lineCount, lineWidth)
-	pane.SetRetainedHistory(lines)
+	pane := newAttachTestPane(sess, 1, "pane-1", lineWidth, 2)
+	lines := heavyHistoryLines(lineCount, lineWidth)
+	mustSeedHistory(t, pane, lines)
 
-	w := mux.NewWindow(pane, 80, 3)
+	w := mux.NewWindow(pane, lineWidth, 3)
 	w.ID = 1
 	w.Name = "window-1"
 	if err := setAttachTestLayout(sess, []*mux.Window{w}, w.ID, []*mux.Pane{pane}); err != nil {
@@ -207,8 +211,8 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 		srv.handleAttach(newClientConn(serverConn), &Message{
 			Type:    MsgTypeAttach,
 			Session: sess.Name,
-			Cols:    80,
-			Rows:    24,
+			Cols:    lineWidth,
+			Rows:    3,
 			AttachCapabilities: &proto.ClientCapabilities{
 				BinaryPaneHistory: true,
 			},
@@ -396,14 +400,6 @@ func (w *countingWriter) Reset() {
 	w.n = 0
 }
 
-func largeHistoryLines(lineCount, lineWidth int) []string {
-	lines := make([]string, lineCount)
-	for i := range lines {
-		lines[i] = largeHistoryLine(i, lineWidth)
-	}
-	return lines
-}
-
 func BenchmarkNewPaneHistoryMessage(b *testing.B) {
 	history := largeStyledHistoryLines(256, 256)
 
@@ -496,6 +492,24 @@ func styledHistoryWithAlternatingCellRuns(lineCount, lineWidth int) []proto.Styl
 			Text:  text.String(),
 			Cells: cells,
 		}
+	}
+	return lines
+}
+
+// heavyHistoryLines returns lines of lineWidth cells that each hold a long
+// grapheme cluster (a letter and many combining accents), so that a few
+// rows make a large history, and no two neighbouring cells are the same,
+// so that they do not encode as runs.
+func heavyHistoryLines(lineCount, lineWidth int) []string {
+	accents := strings.Repeat("\u0301", 20)
+	lines := make([]string, lineCount)
+	for i := range lines {
+		var b strings.Builder
+		for x := range lineWidth {
+			b.WriteByte(byte('a' + (i+x)%26))
+			b.WriteString(accents)
+		}
+		lines[i] = b.String()
 	}
 	return lines
 }

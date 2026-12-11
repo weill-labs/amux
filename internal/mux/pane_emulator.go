@@ -46,7 +46,7 @@ func (s PaneRenderSnapshot) CellPtrAt(col, row int) (*uv.Cell, bool) {
 // callbacks to the pane's atomic width tracking.
 func wireScrollbackCallbacks(p *Pane) {
 	if vte, ok := p.emulator.(*vtEmulator); ok {
-		vte.scrollbackClearFn = p.clearRetainedScrollback
+		vte.scrollbackClearFn = p.recordScrollbackChange
 		vte.scrollbackPopFn = p.recordScrollbackChange
 		vte.scrollbackReflowFn = p.recordScrollbackChange
 	}
@@ -151,15 +151,44 @@ func (p *Pane) ScreenSnapshot() (screen string, seq uint64) {
 	return screen, seq
 }
 
-// HistoryScreenSnapshot returns a consistent snapshot of retained scrollback,
-// current screen, and the latest live-output sequence included in that state.
-func (p *Pane) HistoryScreenSnapshot() (history []string, screen string, seq uint64) {
-	p.withActor(func() {
-		history = p.combinedScrollback(p.loadBaseHistory())
-		screen = RenderWithCursor(p.emulator)
-		seq = p.outputSeq.Load()
+// CheckpointHistoryLines caps the plain-text history a checkpoint keeps
+// for older builds, which restore only that.
+const CheckpointHistoryLines = proto.DefaultScrollbackLines
+
+// CheckpointSnapshot is a pane's history and screen as a checkpoint saves
+// them.
+type CheckpointSnapshot struct {
+	// History is the newest CheckpointHistoryLines rows of history as plain
+	// text, for builds that cannot read Packed.
+	History []string
+	// Packed is all of the history, with styles, hyperlinks and soft
+	// wraps, in the vt scrollback binary format; nil unless asked for.
+	Packed []byte
+	// Screen renders the screen, for replay.
+	Screen string
+	// Seq is the latest live-output sequence included.
+	Seq uint64
+}
+
+// CheckpointSnapshot returns a consistent snapshot of the pane's history
+// and screen for a checkpoint, with the packed history when packed is set.
+func (p *Pane) CheckpointSnapshot(packed bool) CheckpointSnapshot {
+	return paneActorValue(p, func() CheckpointSnapshot {
+		n := p.emulator.ScrollbackLen()
+		history := make([]string, 0, min(n, CheckpointHistoryLines))
+		for y := max(n-CheckpointHistoryLines, 0); y < n; y++ {
+			history = append(history, p.emulator.ScrollbackLineText(y))
+		}
+		snap := CheckpointSnapshot{
+			History: history,
+			Screen:  RenderWithCursor(p.emulator),
+			Seq:     p.outputSeq.Load(),
+		}
+		if packed {
+			snap.Packed = p.emulator.ScrollbackBinary()
+		}
+		return snap
 	})
-	return history, screen, seq
 }
 
 // attachHistoryLines caps the styled history sent to a client on attach.
@@ -170,18 +199,8 @@ func (p *Pane) HistoryScreenSnapshot() (history []string, screen string, seq uin
 const attachHistoryLines = proto.DefaultScrollbackLines
 
 func (p *Pane) styledHistorySnapshot() []proto.StyledLine {
-	baseHistory := p.loadBaseHistory()
 	liveLen := p.emulator.ScrollbackLen()
-	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), liveLen)
-	baseSkip, liveSkip := trimScrollbackStarts(len(baseHistory)-baseStart, liveLen-liveStart, attachHistoryLines)
-	baseStart += baseSkip
-	liveStart += liveSkip
-
-	history := make([]proto.StyledLine, 0, len(baseHistory)-baseStart+liveLen-liveStart)
-	for _, line := range baseHistory[baseStart:] {
-		history = append(history, proto.StyledLine{Text: line})
-	}
-	return append(history, emulatorScrollbackStyledLinesFrom(p.emulator, liveStart)...)
+	return emulatorScrollbackStyledLinesFrom(p.emulator, max(liveLen-attachHistoryLines, 0))
 }
 
 // StyledHistorySnapshot returns retained history with frozen cell styles.
@@ -242,15 +261,13 @@ func (p *Pane) TerminalSnapshot() PaneTerminalSnapshot {
 }
 
 func (p *Pane) captureSnapshotLocked() CaptureSnapshot {
-	baseHistory := p.loadBaseHistory()
 	liveHistory := EmulatorScrollbackHistoryLines(p.emulator)
-	baseHistory, liveHistory, history := p.captureScrollback(baseHistory, liveHistory)
+	history := captureHistoryLineText(liveHistory)
 	contentRows := EmulatorContentHistoryLines(p.emulator)
 	terminal := p.terminalSnapshot()
 	width, _ := p.emulator.Size()
 	snap := CaptureSnapshot{
-		BaseHistory:    append([]string(nil), baseHistory...),
-		LiveHistory:    append([]CaptureHistoryLine(nil), liveHistory...),
+		LiveHistory:    liveHistory,
 		History:        history,
 		ContentRows:    append([]CaptureHistoryLine(nil), contentRows...),
 		Content:        captureHistoryLineText(contentRows),
@@ -307,40 +324,6 @@ func (p *Pane) CaptureRenderSnapshot() PaneRenderSnapshot {
 			ScreenCells:      cells,
 		}
 	})
-}
-
-func (p *Pane) captureScrollback(baseHistory []string, liveHistory []CaptureHistoryLine) ([]string, []CaptureHistoryLine, []string) {
-	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), len(liveHistory))
-	if baseStart > 0 || liveStart > 0 {
-		baseHistory = baseHistory[baseStart:]
-		liveHistory = liveHistory[liveStart:]
-	}
-
-	history := make([]string, 0, len(baseHistory)+len(liveHistory))
-	history = append(history, baseHistory...)
-	for _, line := range liveHistory {
-		history = append(history, line.Text)
-	}
-	return baseHistory, liveHistory, history
-}
-
-// trimScrollbackStarts returns how many rows of restored and live history
-// to skip so that together they are within the pane's line limit.
-func (p *Pane) trimScrollbackStarts(baseLen, liveLen int) (baseStart, liveStart int) {
-	return trimScrollbackStarts(baseLen, liveLen, p.scrollback.RetainsLines(baseLen+liveLen))
-}
-
-func trimScrollbackStarts(baseLen, liveLen, limit int) (baseStart, liveStart int) {
-	total := baseLen + liveLen
-	if total <= limit {
-		return 0, 0
-	}
-
-	drop := total - limit
-	if drop >= baseLen {
-		return baseLen, drop - baseLen
-	}
-	return drop, 0
 }
 
 func captureHistoryLineText(lines []CaptureHistoryLine) []string {
@@ -418,7 +401,7 @@ func (p *Pane) ContentLines() []string {
 // newest.
 func (p *Pane) ScrollbackLines() []string {
 	return paneActorValue(p, func() []string {
-		return p.combinedScrollback(p.loadBaseHistory())
+		return EmulatorScrollbackLines(p.emulator)
 	})
 }
 
@@ -427,13 +410,16 @@ func (p *Pane) OutputSeq() uint64 {
 	return p.outputSeq.Load()
 }
 
-// SetRetainedHistory replaces the retained pre-attach/pre-reload history base
-// for this pane. New live scrollback from the emulator is combined on top.
-func (p *Pane) SetRetainedHistory(lines []string) {
-	p.withActor(func() {
-		lines = lines[len(lines)-p.scrollback.RetainsLines(len(lines)):]
-		p.baseHistory.Store(&paneBaseHistory{lines: append([]string(nil), lines...)})
+// SeedHistory puts history saved by a checkpoint before the pane's
+// scrollback, rewrapped at the pane's width and within its limits: packed
+// rows in the vt scrollback binary format, then plain-text lines (all a
+// checkpoint from an older build has). Packed data that fails to decode is
+// left out, and the error says why.
+func (p *Pane) SeedHistory(packed []byte, text []string) error {
+	return paneActorValue(p, func() error {
+		err := p.emulator.SeedScrollback(packed, text)
 		p.paneHistorySeq.Add(1)
+		return err
 	})
 }
 
@@ -441,7 +427,6 @@ func (p *Pane) SetRetainedHistory(lines []string) {
 // blank default screen without touching the underlying PTY or process.
 func (p *Pane) ResetState() {
 	p.withActor(func() {
-		p.baseHistory.Store(&paneBaseHistory{})
 		if p.emulator != nil {
 			p.emulator.Reset()
 		}
@@ -493,21 +478,4 @@ func (p *Pane) FeedOutput(data []byte) {
 	if p.onOutput != nil {
 		p.onOutput(p.ID, data, seq)
 	}
-}
-
-func (p *Pane) combinedScrollback(baseHistory []string) []string {
-	live := EmulatorScrollbackLines(p.emulator)
-	baseStart, liveStart := p.trimScrollbackStarts(len(baseHistory), len(live))
-	if baseStart == 0 && liveStart == 0 {
-		total := len(baseHistory) + len(live)
-		out := make([]string, 0, total)
-		out = append(out, baseHistory...)
-		out = append(out, live...)
-		return out
-	}
-
-	out := make([]string, 0, len(baseHistory)-baseStart+len(live)-liveStart)
-	out = append(out, baseHistory[baseStart:]...)
-	out = append(out, live[liveStart:]...)
-	return out
 }

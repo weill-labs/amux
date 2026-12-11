@@ -478,7 +478,7 @@ func TestCaptureHistoryPaneUsesServerHistoryPath(t *testing.T) {
 	defer cleanup()
 
 	pane := newStandaloneFakePane(1, "pane-1")
-	pane.SetRetainedHistory([]string{"SERVER-HISTORY"})
+	mustSeedHistory(t, pane, []string{"SERVER-HISTORY"})
 	pane.FeedOutput([]byte("SERVER-VISIBLE"))
 	window := newTestWindowWithPanes(t, sess, 1, "main", pane)
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, pane)

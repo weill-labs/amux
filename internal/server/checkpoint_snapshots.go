@@ -6,18 +6,13 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 )
 
-type paneHistoryScreenSnapshot struct {
-	history []string
-	screen  string
-}
-
 // snapshotPaneHistoryScreensContext fans out per-pane snapshot work and writes the
 // results back into a pre-sized slice by pane index so callers keep sess.Panes
 // ordering even when snapshots complete out of order. Production callers pass
-// mux.Pane.HistoryScreenSnapshot, which is safe to run concurrently across
-// distinct panes because each pane serializes emulator access through its own
-// actor goroutine.
-func snapshotPaneHistoryScreensContext(ctx context.Context, panes []*mux.Pane, snapshot func(*mux.Pane) ([]string, string, uint64)) ([]paneHistoryScreenSnapshot, error) {
+// a mux.Pane.CheckpointSnapshot wrapper, which is safe to run concurrently
+// across distinct panes because each pane serializes emulator access through
+// its own actor goroutine.
+func snapshotPaneHistoryScreensContext(ctx context.Context, panes []*mux.Pane, snapshot paneHistoryScreenSnapshotFunc) ([]mux.CheckpointSnapshot, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -26,9 +21,8 @@ func snapshotPaneHistoryScreensContext(ctx context.Context, panes []*mux.Pane, s
 	}
 
 	type paneSnapshotResult struct {
-		index   int
-		history []string
-		screen  string
+		index int
+		snap  mux.CheckpointSnapshot
 	}
 
 	ch := make(chan paneSnapshotResult, len(panes))
@@ -37,19 +31,15 @@ func snapshotPaneHistoryScreensContext(ctx context.Context, panes []*mux.Pane, s
 			return nil, err
 		}
 		go func(index int, pane *mux.Pane) {
-			history, screen, _ := snapshot(pane)
-			ch <- paneSnapshotResult{index: index, history: history, screen: screen}
+			ch <- paneSnapshotResult{index: index, snap: snapshot(pane)}
 		}(i, p)
 	}
 
-	snapshots := make([]paneHistoryScreenSnapshot, len(panes))
+	snapshots := make([]mux.CheckpointSnapshot, len(panes))
 	for range panes {
 		select {
 		case r := <-ch:
-			snapshots[r.index] = paneHistoryScreenSnapshot{
-				history: r.history,
-				screen:  r.screen,
-			}
+			snapshots[r.index] = r.snap
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}

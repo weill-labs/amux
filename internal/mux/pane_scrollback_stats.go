@@ -18,18 +18,14 @@ type PaneScrollbackStats struct {
 	Height         int
 	LimitLines     int    // 0 means no line limit
 	LimitBytes     uint64 // 0 means no byte limit
-	BaseLines      int
 	LiveLines      int
-	TotalLines     int
-	EffectiveLines int
-	BaseBytes      uint64
 	LiveBytes      uint64
 	ScreenBytes    uint64
 	EstimatedBytes uint64
 }
 
 // ScrollbackStats returns cheap line counts and retained-memory estimates for
-// this pane's base history, live VT scrollback, and terminal screen buffers.
+// this pane's VT scrollback and terminal screen buffers.
 func (p *Pane) ScrollbackStats() PaneScrollbackStats {
 	if p == nil {
 		return PaneScrollbackStats{}
@@ -41,16 +37,13 @@ func (p *Pane) ScrollbackStats() PaneScrollbackStats {
 
 func (p *Pane) scrollbackStatsLocked() PaneScrollbackStats {
 	limit := effectivePaneScrollbackLimit(p)
-	baseHistory := p.loadBaseHistory()
 	width, height := 0, 0
 	if p.emulator != nil {
 		width, height = p.emulator.Size()
 	}
 
 	liveLines, liveBytes := estimateEmulatorScrollbackBytes(p.emulator)
-	baseBytes := estimateStringSliceBytes(baseHistory)
 	screenBytes := estimateScreenBufferBytes(width, height)
-	totalLines := len(baseHistory) + liveLines
 
 	return PaneScrollbackStats{
 		PaneID:         p.ID,
@@ -60,14 +53,10 @@ func (p *Pane) scrollbackStatsLocked() PaneScrollbackStats {
 		Height:         height,
 		LimitLines:     limit,
 		LimitBytes:     p.scrollbackByteLimit(),
-		BaseLines:      len(baseHistory),
 		LiveLines:      liveLines,
-		TotalLines:     totalLines,
-		EffectiveLines: p.scrollback.RetainsLines(totalLines),
-		BaseBytes:      baseBytes,
 		LiveBytes:      liveBytes,
 		ScreenBytes:    screenBytes,
-		EstimatedBytes: baseBytes + liveBytes + screenBytes,
+		EstimatedBytes: liveBytes + screenBytes,
 	}
 }
 
@@ -87,17 +76,6 @@ func effectivePaneScrollbackLimit(p *Pane) int {
 		return 0
 	}
 	return p.scrollback.LineLimit()
-}
-
-func estimateStringSliceBytes(lines []string) uint64 {
-	if len(lines) == 0 && cap(lines) == 0 {
-		return 0
-	}
-	total := uint64(cap(lines)) * stringHeaderBytes()
-	for _, line := range lines {
-		total += uint64(len(line))
-	}
-	return total
 }
 
 func estimateEmulatorScrollbackBytes(emu TerminalEmulator) (lines int, bytes uint64) {
@@ -138,10 +116,6 @@ func cellBytes() uint64 {
 
 func lineHeaderBytes() uint64 {
 	return uint64(unsafe.Sizeof(uv.Line(nil)))
-}
-
-func stringHeaderBytes() uint64 {
-	return uint64(unsafe.Sizeof(""))
 }
 
 func pointerBytes() uint64 {

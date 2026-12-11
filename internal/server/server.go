@@ -278,7 +278,7 @@ func (s *Session) captureResponseTimeout() time.Duration {
 // Unlike the hot-reload checkpoint, this omits FDs/PIDs (they can't survive a crash)
 // and captures retained history, screen content, and cwd for each pane.
 func (s *Session) buildCrashCheckpoint() *checkpoint.CrashCheckpoint {
-	return s.buildCrashCheckpointWithSnapshot((*mux.Pane).HistoryScreenSnapshot)
+	return s.buildCrashCheckpointWithSnapshot(crashPaneSnapshot)
 }
 
 func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenSnapshotFunc) *checkpoint.CrashCheckpoint {
@@ -610,7 +610,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 		if !ps.CreatedAt.IsZero() {
 			pane.SetCreatedAt(ps.CreatedAt)
 		}
-		pane.SetRetainedHistory(restoreCrashHistory(ps))
+		sess.seedPaneHistory(pane, nil, restoreCrashHistory(ps))
 		replayCrashRecoveredScreen(pane, ps)
 
 		paneMap[ps.ID] = pane

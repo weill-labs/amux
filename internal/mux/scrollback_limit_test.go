@@ -96,13 +96,12 @@ func TestPaneAttachHistoryIsTheNewestRowsUpToTheCap(t *testing.T) {
 			emu := NewVTEmulatorWithDrainAndScrollbackLimit(40, 1, tt.limit)
 			t.Cleanup(func() { _ = emu.Close() })
 			p := &Pane{ID: 1, emulator: emu, scrollback: tt.limit}
-			p.baseHistory.Store(&paneBaseHistory{})
 			wireScrollbackCallbacks(p)
 			restored := make([]string, tt.restored)
 			for i := range restored {
 				restored[i] = fmt.Sprintf("restored-%d", i)
 			}
-			p.SetRetainedHistory(restored)
+			mustSeedHistory(t, p, restored)
 			writeNumberedRows(t, emu, tt.live, 40)
 
 			got := p.StyledHistorySnapshot()
