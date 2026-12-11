@@ -24,8 +24,9 @@ func TestSendKeysWaitReadyAcceptsNonAgentPromptMarkers(t *testing.T) {
 
 	h := newServerHarness(t)
 
+	// No idle wait after the export: --wait ready must itself wait for the
+	// pane to settle at the custom prompt before sending.
 	h.sendKeys("pane-1", "export PS1='READY$ '", "Enter")
-	h.waitIdle("pane-1")
 
 	out := h.runCmd("send-keys", "pane-1", "--wait", "ready", "echo READY", "Enter")
 	if strings.TrimSpace(out) != "Sent 11 bytes to pane-1" {
@@ -33,7 +34,6 @@ func TestSendKeysWaitReadyAcceptsNonAgentPromptMarkers(t *testing.T) {
 	}
 
 	h.waitFor("pane-1", "READY")
-	h.waitIdle("pane-1")
 }
 
 func TestWaitReadyCommandReturnsReady(t *testing.T) {
@@ -54,7 +54,9 @@ func TestSendKeysWaitReadyWaitsForShellPrompt(t *testing.T) {
 
 	h := newServerHarness(t)
 
-	h.runShellCommand("pane-1", "echo READY", "READY")
+	// No idle wait after the first command: --wait ready must itself wait
+	// for the shell to finish it and settle at the prompt before sending.
+	h.sendKeys("pane-1", "echo READY", "Enter")
 
 	out := h.runCmd("send-keys", "pane-1", "--wait", "ready", "echo AGAIN", "Enter")
 	if strings.TrimSpace(out) != "Sent 11 bytes to pane-1" {
@@ -62,7 +64,6 @@ func TestSendKeysWaitReadyWaitsForShellPrompt(t *testing.T) {
 	}
 
 	h.waitFor("pane-1", "AGAIN")
-	h.waitIdle("pane-1")
 }
 
 func TestWaitIdleReturnsWhenOutputQuiescesEvenIfChildStillRuns(t *testing.T) {
