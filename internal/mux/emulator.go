@@ -409,22 +409,7 @@ func (v *vtEmulator) ScrollbackLineWrapped(y int) bool {
 }
 
 func (v *vtEmulator) ScrollbackLineText(y int) string {
-	sb := v.emu.Scrollback()
-	if sb == nil || y < 0 || y >= sb.Len() {
-		return ""
-	}
-	line := sb.Line(y)
-	if line == nil {
-		return ""
-	}
-	var buf strings.Builder
-	for i := range line {
-		content := line[i].Content
-		if content != "" {
-			buf.WriteString(content)
-		}
-	}
-	return buf.String()
+	return v.emu.Scrollback().RowText(y)
 }
 
 func (v *vtEmulator) ScrollbackBinary() []byte {

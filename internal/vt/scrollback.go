@@ -2,6 +2,7 @@ package vt
 
 import (
 	"sort"
+	"strings"
 	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -624,6 +625,35 @@ func (s *Scrollback) NewestLineRows() int {
 	}
 	pg := s.pages[len(s.pages)-1]
 	return min(int(pg.lines[len(pg.lines)-1].rows), s.Len())
+}
+
+// RowText returns the text of the row at the given index: what joining
+// the content of Line's cells gives, without building the cells.
+func (s *Scrollback) RowText(index int) string {
+	if s == nil {
+		return ""
+	}
+	pg, ln, r, ok := s.locate(index)
+	if !ok {
+		return ""
+	}
+	from, to := ln.rowCells(pg, r, s.width)
+	var b strings.Builder
+	b.Grow(to - from)
+	for _, v := range pg.cells[from:to] {
+		content := v & cellContentMask
+		switch {
+		case v&cellSpacerFlag != 0:
+			b.WriteString(uv.EmptyCell.Content)
+		case v&cellTableFlag != 0:
+			if content < uint64(len(s.tables.strs)) {
+				b.WriteString(s.tables.strs[content])
+			}
+		case content != 0:
+			b.WriteByte(byte(content))
+		}
+	}
+	return b.String()
 }
 
 // Line returns the line at the given index.

@@ -318,3 +318,27 @@ func TestScrollbackBytesTracksPopsAndClears(t *testing.T) {
 		t.Fatalf("Bytes() after Clear = %d, want %d", got, empty)
 	}
 }
+
+func TestScrollbackRowTextIsTheTextOfLine(t *testing.T) {
+	t.Parallel()
+
+	r := rand.New(rand.NewPCG(3, 3))
+	sb := NewScrollback(1000)
+	for i := range 800 {
+		row := randomScrollbackRow(r, 30)
+		sb.PushWrapped(row, i%3 == 0)
+	}
+	sb.Reflow(17) // rows that start mid-line, and wide cells moved by the rewrap
+
+	for y := range sb.Len() {
+		if got, want := sb.RowText(y), lineText(sb.Line(y)); got != want {
+			t.Fatalf("RowText(%d) = %q, want %q", y, got, want)
+		}
+	}
+	if got := sb.RowText(sb.Len()); got != "" {
+		t.Fatalf("RowText past the end = %q, want empty", got)
+	}
+	if got := (*Scrollback)(nil).RowText(0); got != "" {
+		t.Fatalf("RowText of no scrollback = %q, want empty", got)
+	}
+}
