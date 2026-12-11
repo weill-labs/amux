@@ -19,17 +19,15 @@ func (h *ServerHarness) attachClient(cols, rows int) *headlessClient {
 	return hc
 }
 
-// assertLayoutSize verifies that the server's layout dimensions match the
-// expected width and height by doing a fresh attach at the given terminal size.
-func (h *ServerHarness) assertLayoutSize(cols, rows, wantW, wantH int) {
+// assertSessionSize verifies the session's size, read from a server-side
+// capture. It attaches nothing: attaching a client to look would make that
+// client the latest attach and so the size owner, and the check would pass
+// whatever the size had been.
+func (h *ServerHarness) assertSessionSize(cols, rows int) {
 	h.tb.Helper()
-	msg := h.attachAt(cols, rows)
-	snap := msg.Layout
-	if snap.Width != wantW {
-		h.tb.Errorf("layout width: got %d, want %d", snap.Width, wantW)
-	}
-	if snap.Height != wantH {
-		h.tb.Errorf("layout height: got %d, want %d", snap.Height, wantH)
+	capture := h.captureJSON()
+	if capture.Width != cols || capture.Height != rows {
+		h.tb.Errorf("session size: got %dx%d, want %dx%d", capture.Width, capture.Height, cols, rows)
 	}
 }
 
@@ -37,15 +35,14 @@ func TestMultiClientLatestAttachWins(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t) // 80×24
 
-	// Attach a second, smaller client (60×20).
-	small := h.attachClient(60, 20)
-
-	// Wait for the layout broadcast triggered by the second client's attach.
+	// Attach a second, smaller client (60×20) and wait for the layout
+	// broadcast its attach triggers.
 	gen := h.generation()
+	small := h.attachClient(60, 20)
 	h.waitLayout(gen)
 
 	// Layout should follow the newly attached client.
-	h.assertLayoutSize(60, 20, 60, 19)
+	h.assertSessionSize(60, 20)
 	assertCaptureConsistent(t, h.captureJSON())
 
 	// Disconnect the small client — removeClient broadcasts layout.
@@ -53,7 +50,7 @@ func TestMultiClientLatestAttachWins(t *testing.T) {
 	small.close()
 	h.waitLayout(gen)
 
-	h.assertLayoutSize(80, 24, 80, 23)
+	h.assertSessionSize(80, 24)
 	assertCaptureConsistent(t, h.captureJSON())
 }
 
@@ -61,23 +58,22 @@ func TestMultiClientExpandOnLarger(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t) // 80×24
 
-	// Attach a second, larger client (120×40).
-	large := h.attachClient(120, 40)
-
-	// Wait for the layout broadcast triggered by the larger client.
+	// Attach a second, larger client (120×40) and wait for the layout
+	// broadcast its attach triggers.
 	gen := h.generation()
+	large := h.attachClient(120, 40)
 	h.waitLayout(gen)
 
-	// Layout should expand to 120×39 (the larger client's dimensions).
-	h.assertLayoutSize(120, 40, 120, 39)
+	// The session should expand to the larger client's 120×40.
+	h.assertSessionSize(120, 40)
 	assertCaptureConsistent(t, h.captureJSON())
 
-	// Disconnect the large client — layout should shrink back to 80×23.
+	// Disconnect the large client — the session should shrink back to 80×24.
 	gen = h.generation()
 	large.close()
 	h.waitLayout(gen)
 
-	h.assertLayoutSize(80, 24, 80, 23)
+	h.assertSessionSize(80, 24)
 	assertCaptureConsistent(t, h.captureJSON())
 }
 
@@ -109,9 +105,8 @@ func TestMultiClientResizeRecalculates(t *testing.T) {
 	h := newServerHarness(t) // 80×24
 
 	// Attach a second, larger client (120×40).
-	large := h.attachClient(120, 40)
-
 	gen := h.generation()
+	large := h.attachClient(120, 40)
 	h.waitLayout(gen)
 
 	// Send a resize from the primary (80×24) client, shrinking it to 70×20.
@@ -120,7 +115,7 @@ func TestMultiClientResizeRecalculates(t *testing.T) {
 	h.client.resize(70, 20)
 	h.waitLayout(gen)
 
-	h.assertLayoutSize(70, 20, 70, 19)
+	h.assertSessionSize(70, 20)
 	assertCaptureConsistent(t, h.captureJSON())
 
 	large.close()
@@ -137,7 +132,7 @@ func TestMultiClientLatestClientShrinkRecalculates(t *testing.T) {
 	large.resize(70, 20)
 	h.waitLayout(gen)
 
-	h.assertLayoutSize(70, 20, 70, 19)
+	h.assertSessionSize(70, 20)
 	assertCaptureConsistent(t, h.captureJSON())
 }
 
@@ -145,22 +140,21 @@ func TestMultiClientFocusTransfersSizeOwnership(t *testing.T) {
 	t.Parallel()
 	h := newServerHarness(t) // 80x24
 
+	gen := h.generation()
 	large := h.attachClient(120, 40)
 	defer large.close()
-
-	gen := h.generation()
 	h.waitLayout(gen)
-	h.assertLayoutSize(120, 40, 120, 39)
+	h.assertSessionSize(120, 40)
 
 	gen = h.generation()
 	h.client.sendUIEvent(proto.UIEventClientFocusGained)
 	h.waitLayout(gen)
-	h.assertLayoutSize(80, 24, 80, 23)
+	h.assertSessionSize(80, 24)
 	assertCaptureConsistent(t, h.captureJSON())
 
 	gen = h.generation()
 	large.sendUIEvent(proto.UIEventClientFocusGained)
 	h.waitLayout(gen)
-	h.assertLayoutSize(120, 40, 120, 39)
+	h.assertSessionSize(120, 40)
 	assertCaptureConsistent(t, h.captureJSON())
 }
