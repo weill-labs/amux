@@ -613,17 +613,28 @@ func TestRestorePaneWithScrollbackUsesExistingPTYAndProcess(t *testing.T) {
 		return processName(cmd.Process.Pid) != ""
 	})
 
+	// The restored pane owns the fd it is given, as it does after a hot
+	// reload, and closes it when its file is collected. Give it a
+	// duplicate: two *os.File values owning one fd would close it twice,
+	// and the second close can hit another test's file that reused the
+	// number.
+	masterFd, err := syscall.Dup(int(ptmx.Fd()))
+	_ = ptmx.Close()
+	if err != nil {
+		t.Fatalf("dup PTY master: %v", err)
+	}
 	p, err := RestorePaneWithScrollback(9, PaneMeta{
 		Name:  "pane-9",
 		Host:  DefaultHost,
 		Color: "f2cdcd",
-	}, int(ptmx.Fd()), cmd.Process.Pid, 10, 4, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
+	}, masterFd, cmd.Process.Pid, 10, 4, proto.ScrollbackLinesLimit(DefaultScrollbackLines), nil, nil)
 	if err != nil {
+		_ = syscall.Close(masterFd)
 		t.Fatalf("RestorePaneWithScrollback: %v", err)
 	}
 
-	if got := p.PtmxFd(); got != int(ptmx.Fd()) {
-		t.Fatalf("PtmxFd() = %d, want %d", got, ptmx.Fd())
+	if got := p.PtmxFd(); got != masterFd {
+		t.Fatalf("PtmxFd() = %d, want %d", got, masterFd)
 	}
 	if got := p.ProcessPid(); got != cmd.Process.Pid {
 		t.Fatalf("ProcessPid() = %d, want %d", got, cmd.Process.Pid)
