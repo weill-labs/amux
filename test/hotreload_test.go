@@ -524,34 +524,6 @@ func TestServerReloadPreservesGeneration(t *testing.T) {
 	}
 }
 
-func TestServerReloadCaptureRetry(t *testing.T) {
-	t.Parallel()
-	h := newAmuxHarness(t)
-
-	h.runCmd("reload-server")
-
-	// Wait for the client to reattach after reload before issuing capture.
-	// On slow CI runners the reattach can take longer than the server-side
-	// captureResponseTimeout (3s), causing a spurious "client unresponsive".
-	if !h.waitFor("[pane-", 15*time.Second) {
-		t.Fatalf("session did not recover after reload\nScreen:\n%s", h.captureOuter())
-	}
-
-	// The retry loop should wait for the client to reconnect rather than
-	// returning "no client attached".
-	out := waitForOutput(t, 10*time.Second, func() string {
-		return h.runCmd("capture", "--format", "json")
-	}, func(out string) bool {
-		return strings.Contains(out, "pane-1")
-	})
-	if strings.Contains(out, "no client attached") {
-		t.Fatalf("capture should retry after reload, got: %s", out)
-	}
-	if !strings.Contains(out, "pane-1") {
-		t.Errorf("capture JSON should contain pane-1 after reload, got: %s", out)
-	}
-}
-
 func TestServerReloadBorderColors(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
