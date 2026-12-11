@@ -212,18 +212,18 @@ func TestHotReloadAutoDetect(t *testing.T) {
 		t.Fatalf("AUTORLD not visible\nScreen:\n%s", h.captureOuter())
 	}
 
+	reloadGen := h.generation()
 	if err := rewriteBinaryAtomic(privateBin); err != nil {
 		t.Fatalf("rewriting amux binary: %v", err)
 	}
+	// The pre-reload frame already shows "[pane-", so wait for the reloaded
+	// client itself before looking at the screen.
+	h.waitForReloadedClient(reloadGen, 10*time.Second)
 
-	if !h.waitFor("[pane-", 10*time.Second) {
-		screen := h.captureOuter()
-		t.Fatalf("session did not recover after binary rebuild\nScreen:\n%s", screen)
-	}
-
-	screen := h.captureOuter()
-	if !strings.Contains(screen, "AUTORLD") || !strings.Contains(screen, "[pane-") {
-		t.Errorf("AUTORLD should be visible after auto-reload\nScreen:\n%s", screen)
+	if !h.waitForFunc(func(screen string) bool {
+		return strings.Contains(screen, "AUTORLD") && strings.Contains(screen, "[pane-")
+	}, 10*time.Second) {
+		t.Errorf("AUTORLD should be visible after auto-reload\nScreen:\n%s", h.captureOuter())
 	}
 }
 
