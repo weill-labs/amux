@@ -111,6 +111,7 @@ func New(emu TerminalEmulator, width, height, cursorRow int) *CopyMode {
 		cy:                clamp(cursorRow, 0, max(0, height-1)),
 		matchIdx:          -1,
 		lastSearchForward: true,
+		showPosition:      true, // like tmux, show [N/M] until P toggles it off
 	}
 }
 

@@ -266,8 +266,8 @@ func TestLegacyKeyHelpersAndClientPaneDataAccessors(t *testing.T) {
 	if pd.ID() != 1 {
 		t.Fatalf("ID() = %d, want 1", pd.ID())
 	}
-	if got := pd.CopyModeSearch(); got != "/old" {
-		t.Fatalf("CopyModeSearch() = %q, want %q", got, "/old")
+	if got := pd.CopyModeSearch(); got != "/old [0/1]" {
+		t.Fatalf("CopyModeSearch() = %q, want %q", got, "/old [0/1]")
 	}
 	if _, row := pd.CursorPos(); row < 0 {
 		t.Fatalf("CursorPos row = %d, want non-negative", row)

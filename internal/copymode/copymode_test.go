@@ -332,8 +332,8 @@ func TestSearchBasic(t *testing.T) {
 
 	// Type "hello"
 	cm.HandleInput([]byte("hello"))
-	if cm.SearchBarText() != "/hello" {
-		t.Errorf("search bar = %q, want /hello", cm.SearchBarText())
+	if cm.SearchBarText() != "/hello [0/5]" {
+		t.Errorf("search bar = %q, want /hello [0/5]", cm.SearchBarText())
 	}
 
 	// Confirm search
@@ -634,21 +634,41 @@ func TestMarkJump(t *testing.T) {
 	}
 }
 
-func TestTogglePositionIndicator(t *testing.T) {
+func TestPositionIndicator(t *testing.T) {
 	t.Parallel()
 
-	emu := newFakeEmulator(20, 3)
-	for i := 0; i < 10; i++ {
-		emu.scrollback = append(emu.scrollback, fmt.Sprintf("line-%d", i))
+	tests := []struct {
+		name string
+		keys []string
+		want string
+	}{
+		{name: "on by default when entering copy mode", keys: nil, want: "[0/10]"},
+		{name: "P toggles off", keys: []string{"P"}, want: ""},
+		{name: "P twice toggles back on", keys: []string{"P", "P"}, want: "[0/10]"},
+		{name: "k at top row scrolls one line", keys: []string{"k"}, want: "[1/10]"},
+		{name: "repeated k keeps counting", keys: []string{"k", "k", "k"}, want: "[3/10]"},
+		{name: "half page up updates position", keys: []string{"\x15"}, want: "[1/10]"},
+		{name: "top of history shows max", keys: []string{"g"}, want: "[10/10]"},
+		{name: "back to bottom resets position", keys: []string{"g", "G"}, want: "[0/10]"},
+		{name: "toggled off stays hidden while scrolling", keys: []string{"P", "g"}, want: ""},
 	}
-	cm := New(emu, 20, 3, 0)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if got := cm.SearchBarText(); got != "" {
-		t.Fatalf("initial SearchBarText = %q, want empty", got)
-	}
-	cm.HandleInput([]byte{'P'})
-	if got := cm.SearchBarText(); got == "" {
-		t.Fatal("P should expose a position indicator in the status text")
+			emu := newFakeEmulator(20, 3)
+			for i := 0; i < 10; i++ {
+				emu.scrollback = append(emu.scrollback, fmt.Sprintf("line-%d", i))
+			}
+			cm := New(emu, 20, 3, 0)
+
+			for _, key := range tt.keys {
+				cm.HandleInput([]byte(key))
+			}
+			if got := cm.SearchBarText(); got != tt.want {
+				t.Errorf("SearchBarText = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1601,29 +1621,24 @@ func TestPromptModesStatusAndGotoLine(t *testing.T) {
 	if action := cm.HandleInput([]byte{'2', '3'}); action != ActionRedraw {
 		t.Fatalf("count input should redraw, got %d", action)
 	}
-	if got := cm.SearchBarText(); got != "23" {
-		t.Fatalf("SearchBarText after count = %q, want %q", got, "23")
+	if got := cm.SearchBarText(); got != "23 [0/10]" {
+		t.Fatalf("SearchBarText after count = %q, want %q", got, "23 [0/10]")
 	}
 
 	cm.HandleInput([]byte{'?'})
 	cm.HandleInput([]byte("alp"))
-	if got := cm.SearchBarText(); got != "?alp" {
-		t.Fatalf("SearchBarText during backward search = %q, want %q", got, "?alp")
+	if got := cm.SearchBarText(); got != "?alp [0/10]" {
+		t.Fatalf("SearchBarText during backward search = %q, want %q", got, "?alp [0/10]")
 	}
 
 	cm.HandleInput([]byte{0x7f})
-	if got := cm.SearchBarText(); got != "?al" {
-		t.Fatalf("SearchBarText after backspace = %q, want %q", got, "?al")
+	if got := cm.SearchBarText(); got != "?al [0/10]" {
+		t.Fatalf("SearchBarText after backspace = %q, want %q", got, "?al [0/10]")
 	}
 
 	cm.HandleInput([]byte{0x1b})
-	if got := cm.SearchBarText(); got != "" {
-		t.Fatalf("SearchBarText after cancel = %q, want empty", got)
-	}
-
-	cm.HandleInput([]byte{'P'})
-	if got := cm.SearchBarText(); !strings.Contains(got, "[0/10]") {
-		t.Fatalf("SearchBarText after P = %q, want position indicator", got)
+	if got := cm.SearchBarText(); got != "[0/10]" {
+		t.Fatalf("SearchBarText after cancel = %q, want %q", got, "[0/10]")
 	}
 
 	cm.HandleInput([]byte{':'})
@@ -1659,8 +1674,8 @@ func TestSearchPromptSupportsCursorEditingKeys(t *testing.T) {
 	if action := cm.HandleInput([]byte{0x0b}); action != ActionRedraw {
 		t.Fatalf("ctrl-k in search prompt = %d, want %d", action, ActionRedraw)
 	}
-	if got := cm.SearchBarText(); got != "/lo" {
-		t.Fatalf("SearchBarText after ctrl-k = %q, want %q", got, "/lo")
+	if got := cm.SearchBarText(); got != "/lo [0/0]" {
+		t.Fatalf("SearchBarText after ctrl-k = %q, want %q", got, "/lo [0/0]")
 	}
 	if action := cm.HandleInput([]byte{0x01}); action != ActionRedraw {
 		t.Fatalf("ctrl-a in search prompt = %d, want %d", action, ActionRedraw)
@@ -1668,8 +1683,8 @@ func TestSearchPromptSupportsCursorEditingKeys(t *testing.T) {
 	if action := cm.HandleInput([]byte("x")); action != ActionRedraw {
 		t.Fatalf("typing after ctrl-a = %d, want %d", action, ActionRedraw)
 	}
-	if got := cm.SearchBarText(); got != "/xlo" {
-		t.Fatalf("SearchBarText after ctrl-a insert = %q, want %q", got, "/xlo")
+	if got := cm.SearchBarText(); got != "/xlo [0/0]" {
+		t.Fatalf("SearchBarText after ctrl-a insert = %q, want %q", got, "/xlo [0/0]")
 	}
 	if action := cm.HandleInput([]byte{'\r'}); action != ActionRedraw {
 		t.Fatalf("submit search prompt = %d, want %d", action, ActionRedraw)
@@ -1698,8 +1713,8 @@ func TestSearchPromptIgnoresUnsupportedAndNoopKeys(t *testing.T) {
 	if action := cm.HandleInput([]byte{0x7f}); action != ActionNone {
 		t.Fatalf("backspace on empty prompt = %d, want %d", action, ActionNone)
 	}
-	if got := cm.SearchBarText(); got != "/" {
-		t.Fatalf("SearchBarText after ignored keys = %q, want %q", got, "/")
+	if got := cm.SearchBarText(); got != "/ [0/0]" {
+		t.Fatalf("SearchBarText after ignored keys = %q, want %q", got, "/ [0/0]")
 	}
 }
 
