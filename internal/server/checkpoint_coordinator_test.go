@@ -48,10 +48,15 @@ func TestCheckpointCoordinatorTriggerDebouncesWrites(t *testing.T) {
 
 	clock.AwaitTimers(1)
 
+	// Wait for the loop to start the debounce timer before the second
+	// trigger, so that trigger always resets the timer (timer op 3) instead
+	// of sometimes being drained with the first. Without the wait, a late
+	// reset could land after Advance and push the write past the deadline.
 	coord.Trigger()
-	coord.Trigger()
-
 	clock.AwaitTimers(2)
+	coord.Trigger()
+	clock.AwaitTimers(3)
+
 	clock.Advance(499 * time.Millisecond)
 
 	select {
