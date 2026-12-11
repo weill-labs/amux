@@ -617,3 +617,28 @@ func TestEraseDisplay2MovesScreenIntoScrollback(t *testing.T) {
 		})
 	}
 }
+
+func TestFullResetDiscardsScrollbackAndLeavesAlternateScreen(t *testing.T) {
+	t.Parallel()
+
+	e := NewEmulator(10, 2)
+	clears := 0
+	altOff := false
+	e.SetCallbacks(Callbacks{
+		ScrollbackClear: func() { clears++ },
+		AltScreen:       func(on bool) { altOff = !on },
+	})
+	_, _ = e.WriteString("h1\r\nh2\r\nh3\x1b[?1049h")
+
+	_, _ = e.WriteString("\x1bc")
+
+	if got := e.ScrollbackLen(); got != 0 {
+		t.Fatalf("ScrollbackLen() after RIS = %d, want 0", got)
+	}
+	if clears != 1 {
+		t.Fatalf("ScrollbackClear callbacks = %d, want 1", clears)
+	}
+	if e.IsAltScreen() || !altOff {
+		t.Fatalf("IsAltScreen() after RIS = %v (callback saw off: %v), want the main screen", e.IsAltScreen(), altOff)
+	}
+}

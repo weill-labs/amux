@@ -314,7 +314,7 @@ func (v *vtEmulator) Size() (int, int) {
 }
 
 func (v *vtEmulator) Reset() {
-	v.emu.ClearScrollback()
+	// RIS returns to the main screen and discards the scrollback.
 	_, _ = v.emu.Write([]byte("\x1bc"))
 	v.cursorHidden.Store(false)
 	v.altScreen.Store(false)

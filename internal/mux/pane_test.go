@@ -550,3 +550,20 @@ func TestPaneHeightGrowDropsWidthsOfRowsPulledBack(t *testing.T) {
 		t.Fatal("ScrollbackEpoch() unchanged after rows were pulled back out of scrollback")
 	}
 }
+
+func TestPaneRISDropsRetainedHistory(t *testing.T) {
+	t.Parallel()
+
+	emu := NewVTEmulatorWithDrainAndScrollback(20, 2, 100)
+	p := &Pane{ID: 1, emulator: emu, scrollbackLines: 100, scrollbackLimit: 100}
+	wireScrollbackCallbacks(p)
+	p.SetRetainedHistory([]string{"restored"})
+	mustWrite(t, emu, []byte("live-1\r\nlive-2\r\nlive-3\x1bc"))
+
+	if got := p.CaptureSnapshot().History; len(got) != 0 {
+		t.Fatalf("History after RIS = %q, want empty", got)
+	}
+	if got := p.loadScrollbackWidths(); len(got) != 0 {
+		t.Fatalf("scrollback widths after RIS = %v, want empty", got)
+	}
+}

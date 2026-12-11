@@ -19,8 +19,11 @@ func (e *Emulator) handleEsc(cmd ansi.Cmd) {
 	}
 }
 
-// fullReset performs a full terminal reset as in [ansi.RIS].
+// fullReset performs a full terminal reset as in [ansi.RIS]. Like Ghostty's
+// fullReset, it returns to the main screen and discards the scrollback.
 func (e *Emulator) fullReset() {
+	e.setAltScreenMode(false)
+	e.ClearScrollback()
 	e.scrs[0].Reset()
 	e.scrs[1].Reset()
 	e.resetTabStops()
