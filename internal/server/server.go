@@ -868,6 +868,11 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 	}
 	bootstrapSeqs := make(map[uint32]uint64, len(res.paneSnapshots))
 	for _, ps := range res.paneSnapshots {
+		for _, historyMsg := range packedPaneHistoryMessages(ps.paneID, ps.historyPages, s.attachPaneHistoryChunkSize()) {
+			if err := cc.Send(historyMsg); err != nil {
+				return
+			}
+		}
 		if len(ps.styledHistory) > 0 {
 			messages, err := chunkPaneHistoryMessagesWithCache(ps.paneID, ps.styledHistory, s.attachPaneHistoryChunkSize(), cc.capabilities.BinaryPaneHistory, ps.historyCache, ps.historyVersion)
 			if err != nil {

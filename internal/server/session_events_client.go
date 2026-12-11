@@ -9,8 +9,11 @@ import (
 )
 
 type attachPaneSnapshot struct {
-	paneID         uint32
-	styledHistory  []proto.StyledLine
+	paneID        uint32
+	styledHistory []proto.StyledLine
+	// historyPages is the whole history, packed, for a client with the
+	// PackedPaneHistory capability; styledHistory is empty then.
+	historyPages   []byte
 	historyVersion uint64
 	historyCache   *proto.PaneHistoryPayloadCache
 	screen         []byte
@@ -437,7 +440,12 @@ func (s *Session) handleAttachEvent(srv *Server, cc *clientConn, cols, rows int)
 	}
 	for _, p := range s.Panes {
 		snapshot := attachPaneSnapshot{paneID: p.ID}
-		if _, ok := activePaneIDs[p.ID]; ok {
+		if _, ok := activePaneIDs[p.ID]; ok && cc.capabilities.PackedPaneHistory {
+			pages, screen, seq := p.PackedHistoryScreenSnapshot()
+			snapshot.historyPages = pages
+			snapshot.screen = []byte(screen)
+			snapshot.outputSeq = seq
+		} else if ok {
 			history, screen, seq, historyVersion, historyCache := p.StyledHistoryScreenSnapshotWithCache()
 			snapshot.styledHistory = history
 			snapshot.historyVersion = historyVersion

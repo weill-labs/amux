@@ -26,6 +26,36 @@ func (r *Renderer) SeedPaneHistory(paneID uint32, lines []proto.StyledLine, repl
 	})
 }
 
+// SeedPaneHistoryPages takes a piece of a pane's whole history in the vt
+// scrollback binary format; more reports that pieces follow. Once the last
+// piece is in, the history replaces the pane emulator's scrollback.
+func (r *Renderer) SeedPaneHistoryPages(paneID uint32, piece []byte, more bool) {
+	r.withActor(func(st *rendererActorState) {
+		if more {
+			if st.pendingHistoryPages == nil {
+				st.pendingHistoryPages = make(map[uint32][]byte)
+			}
+			st.pendingHistoryPages[paneID] = append(st.pendingHistoryPages[paneID], piece...)
+			return
+		}
+		pages := piece
+		if pending, ok := st.pendingHistoryPages[paneID]; ok {
+			pages = append(pending, piece...)
+			delete(st.pendingHistoryPages, paneID)
+		}
+		emu := st.ensurePaneEmulator(paneID)
+		if emu == nil {
+			return
+		}
+		st.warmPaneOutput(paneID, st.emulators)
+		emu.ClearScrollback()
+		// Pages that fail to decode leave the pane without restored
+		// history; the server keeps its own copy.
+		_ = emu.SeedScrollback(pages, nil)
+		r.publishPaneCapture(st, paneID)
+	})
+}
+
 // uvHistoryRows converts history lines to emulator rows. A line without
 // cells (plain-text history) becomes a cell per grapheme of its text.
 func uvHistoryRows(lines []proto.StyledLine) ([]uv.Line, []bool) {

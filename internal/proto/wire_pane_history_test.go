@@ -990,3 +990,33 @@ func TestDecodePaneHistoryPayloadTotalCellLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestWriterWriteMsgSendsPackedHistoryAsGob(t *testing.T) {
+	t.Parallel()
+
+	// The binary pane-history frame has no room for packed history.
+	msg := &Message{
+		Type:             MsgTypePaneHistory,
+		PaneID:           5,
+		HistoryPages:     []byte("AMXH packed history"),
+		HistoryPagesMore: true,
+	}
+
+	var buf bytes.Buffer
+	writer := NewWriter(&buf)
+	enableWriterPaneHistoryBinary(t, writer)
+	if err := writer.WriteMsg(msg); err != nil {
+		t.Fatalf("WriteMsg: %v", err)
+	}
+	if buf.Bytes()[0] == wireFormatPaneHistory {
+		t.Fatal("packed history went out in the binary pane-history frame")
+	}
+
+	got, err := ReadMsg(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("ReadMsg: %v", err)
+	}
+	if got.PaneID != 5 || string(got.HistoryPages) != "AMXH packed history" || !got.HistoryPagesMore {
+		t.Fatalf("round trip = %+v, want %+v", got, msg)
+	}
+}

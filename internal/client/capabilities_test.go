@@ -141,7 +141,17 @@ func TestDetectAttachCapabilitiesFromEnvOverride(t *testing.T) {
 				CursorMetadata:    true,
 				PromptMarkers:     true,
 				BinaryPaneHistory: true,
+				PackedPaneHistory: true,
 			},
+		},
+		{
+			// An old-server-style client: styled history lines only.
+			name: "disable packed pane history",
+			env: map[string]string{
+				"TERM_PROGRAM":             "tmux",
+				"AMUX_CLIENT_CAPABILITIES": "binary_pane_history,-packed_pane_history",
+			},
+			want: proto.ClientCapabilities{BinaryPaneHistory: true},
 		},
 		{
 			name: "ignore unknown token",

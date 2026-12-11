@@ -13,6 +13,9 @@ type ClientCapabilities struct {
 	PromptMarkers       bool `json:"prompt_markers,omitempty"`
 	GraphicsPlaceholder bool `json:"graphics_placeholder,omitempty"`
 	BinaryPaneHistory   bool `json:"binary_pane_history,omitempty"`
+	// PackedPaneHistory: the client takes attach history as HistoryPages,
+	// the whole history in the vt scrollback binary format.
+	PackedPaneHistory bool `json:"packed_pane_history,omitempty"`
 }
 
 // KnownClientCapabilities returns the capability set understood by this build.
@@ -26,6 +29,7 @@ func KnownClientCapabilities() ClientCapabilities {
 		PromptMarkers:       true,
 		GraphicsPlaceholder: true,
 		BinaryPaneHistory:   true,
+		PackedPaneHistory:   true,
 	}
 }
 
@@ -49,6 +53,7 @@ func (c ClientCapabilities) Intersect(other ClientCapabilities) ClientCapabiliti
 		PromptMarkers:       c.PromptMarkers && other.PromptMarkers,
 		GraphicsPlaceholder: c.GraphicsPlaceholder && other.GraphicsPlaceholder,
 		BinaryPaneHistory:   c.BinaryPaneHistory && other.BinaryPaneHistory,
+		PackedPaneHistory:   c.PackedPaneHistory && other.PackedPaneHistory,
 	}
 }
 
@@ -75,6 +80,9 @@ func (c ClientCapabilities) EnabledNames() []string {
 	}
 	if c.BinaryPaneHistory {
 		names = append(names, "binary_pane_history")
+	}
+	if c.PackedPaneHistory {
+		names = append(names, "packed_pane_history")
 	}
 	return names
 }

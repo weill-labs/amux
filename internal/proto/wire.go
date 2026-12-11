@@ -37,7 +37,7 @@ func (w *Writer) WriteMsg(msg *Message) error {
 	if msg.Type == MsgTypePaneOutput {
 		return writePaneOutputBinary(w.dst, msg)
 	}
-	if msg.Type == MsgTypePaneHistory && w.binaryPaneHistory {
+	if msg.Type == MsgTypePaneHistory && w.binaryPaneHistory && msg.HistoryPages == nil {
 		return writePaneHistoryBinary(w.dst, msg)
 	}
 	w.gobBuf.Reset()
@@ -171,6 +171,12 @@ type Message struct {
 	// MsgTypePaneHistory
 	History       []string
 	StyledHistory []StyledLine
+	// HistoryPages is a piece of a pane's whole history in the vt
+	// scrollback binary format, sent in place of History to clients with
+	// the PackedPaneHistory capability. HistoryPagesMore is set on every
+	// piece but the last; the client seeds the joined pieces.
+	HistoryPages     []byte
+	HistoryPagesMore bool
 	// paneHistoryPayloadCache is server-local encode metadata. It is
 	// intentionally unexported so gob and JSON never include it on the wire.
 	paneHistoryPayloadCache   *PaneHistoryPayloadCache

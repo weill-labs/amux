@@ -191,11 +191,32 @@ func (p *Pane) CheckpointSnapshot(packed bool) CheckpointSnapshot {
 	})
 }
 
+// PackedHistory returns the pane's whole history in the vt scrollback
+// binary format.
+func (p *Pane) PackedHistory() []byte {
+	return paneActorValue(p, func() []byte {
+		return p.emulator.ScrollbackBinary()
+	})
+}
+
+// PackedHistoryScreenSnapshot returns the pane's whole history in the vt
+// scrollback binary format, its screen, and the latest live-output sequence
+// included, for a client that takes packed attach history.
+func (p *Pane) PackedHistoryScreenSnapshot() (packed []byte, screen string, seq uint64) {
+	p.withActor(func() {
+		packed = p.emulator.ScrollbackBinary()
+		screen = RenderWithCursor(p.emulator)
+		seq = p.outputSeq.Load()
+	})
+	return packed, screen, seq
+}
+
 // attachHistoryLines caps the styled history sent to a client on attach.
 // Styled lines carry a full cell per column, so the whole byte-limited
 // history (tens of thousands of rows) would be too much to build on the
 // pane actor and to send; the client's own emulator keeps everything
-// printed after it attaches.
+// printed after it attaches. Clients with the PackedPaneHistory capability
+// get the whole history packed instead (PackedHistoryScreenSnapshot).
 const attachHistoryLines = proto.DefaultScrollbackLines
 
 func (p *Pane) styledHistorySnapshot() []proto.StyledLine {

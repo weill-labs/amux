@@ -106,6 +106,21 @@ func (cr *ClientRenderer) AppendPaneHistoryStyled(paneID uint32, lines []proto.S
 	cr.renderer.SeedPaneHistory(paneID, lines, false)
 }
 
+// HandlePaneHistoryMsg applies a pane history message from the server: the
+// first of a bootstrap (or a correction) replaces the pane's scrollback,
+// later chunks append to it. Packed history always replaces it, once all
+// of its pieces are in.
+func (cr *ClientRenderer) HandlePaneHistoryMsg(msg *proto.Message, appendChunk bool) {
+	switch {
+	case msg.HistoryPages != nil:
+		cr.renderer.SeedPaneHistoryPages(msg.PaneID, msg.HistoryPages, msg.HistoryPagesMore)
+	case appendChunk:
+		cr.AppendPaneHistoryMessage(msg.PaneID, msg.History, msg.StyledHistory)
+	default:
+		cr.HandlePaneHistoryMessage(msg.PaneID, msg.History, msg.StyledHistory)
+	}
+}
+
 func (cr *ClientRenderer) HandlePaneHistoryMessage(paneID uint32, history []string, styledHistory []proto.StyledLine) {
 	if len(styledHistory) > 0 {
 		cr.HandlePaneHistoryStyled(paneID, styledHistory)

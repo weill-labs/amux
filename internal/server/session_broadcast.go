@@ -102,8 +102,22 @@ func (s *Session) broadcastPaneOutputNow(paneID uint32, data []byte, seq uint64)
 func (s *Session) broadcastPaneHistoryNow(update paneHistoryUpdate) {
 	clients := s.ensureClientManager().snapshotClients()
 	msg := newPaneHistoryMessageWithCache(update.paneID, update.history, update.historyCache, update.historyVersion)
+	var packed []*Message
+	packedDone := false
 	for _, c := range clients {
-		c.sendPaneMessage(msg)
+		if !c.capabilities.PackedPaneHistory {
+			c.sendPaneMessage(msg)
+			continue
+		}
+		if !packedDone {
+			packedDone = true
+			if pane := s.findPaneByID(update.paneID); pane != nil {
+				packed = packedPaneHistoryMessages(update.paneID, pane.PackedHistory(), paneHistoryChunkThreshold)
+			}
+		}
+		for _, m := range packed {
+			c.sendPaneMessage(m)
+		}
 	}
 
 	s.triggerCrashCheckpoint()

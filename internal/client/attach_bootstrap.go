@@ -175,6 +175,7 @@ func releaseAttachBootstrapMessage(msg *proto.Message) {
 	}
 	msg.History = nil
 	msg.StyledHistory = nil
+	msg.HistoryPages = nil
 	msg.PaneData = nil
 	msg.Layout = nil
 }
@@ -183,7 +184,7 @@ func applyAttachBootstrapReplayMessage(cr *ClientRenderer, msg attachBootstrapMe
 	defer releaseAttachBootstrapMessage(msg.msg)
 	switch msg.msg.Type {
 	case proto.MsgTypePaneHistory:
-		cr.AppendPaneHistoryMessage(msg.msg.PaneID, msg.msg.History, msg.msg.StyledHistory)
+		cr.HandlePaneHistoryMsg(msg.msg, true)
 		return 0
 	case proto.MsgTypePaneOutput:
 		cr.HandlePaneOutput(msg.msg.PaneID, msg.msg.PaneData)
@@ -225,7 +226,7 @@ func applyAttachBootstrapMessage(cr *ClientRenderer, msg attachBootstrapMessage)
 	defer releaseAttachBootstrapMessage(msg.msg)
 	switch msg.msg.Type {
 	case proto.MsgTypePaneHistory:
-		cr.HandlePaneHistoryMessage(msg.msg.PaneID, msg.msg.History, msg.msg.StyledHistory)
+		cr.HandlePaneHistoryMsg(msg.msg, false)
 		return 0
 	case proto.MsgTypePaneOutput:
 		cr.HandlePaneOutput(msg.msg.PaneID, msg.msg.PaneData)

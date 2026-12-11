@@ -137,3 +137,24 @@ func estimatePaneHistoryMessageSize(msg *Message, binaryPaneHistory bool) (int, 
 	}
 	return buf.Len(), nil
 }
+
+// packedPaneHistoryMessages cuts a pane's packed history into pieces of at
+// most maxChunkSize bytes; every piece but the last has HistoryPagesMore
+// set. A history with no rows sends nothing.
+func packedPaneHistoryMessages(paneID uint32, pages []byte, maxChunkSize int) []*Message {
+	if len(pages) == 0 {
+		return nil
+	}
+	maxChunkSize = max(maxChunkSize, 1)
+	msgs := make([]*Message, 0, (len(pages)+maxChunkSize-1)/maxChunkSize)
+	for start := 0; start < len(pages); start += maxChunkSize {
+		end := min(start+maxChunkSize, len(pages))
+		msgs = append(msgs, &Message{
+			Type:             MsgTypePaneHistory,
+			PaneID:           paneID,
+			HistoryPages:     pages[start:end],
+			HistoryPagesMore: end < len(pages),
+		})
+	}
+	return msgs
+}

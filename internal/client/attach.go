@@ -644,7 +644,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 					return
 				}
 			case proto.MsgTypePaneHistory:
-				cr.HandlePaneHistoryMessage(msg.PaneID, msg.History, msg.StyledHistory)
+				cr.HandlePaneHistoryMsg(msg, false)
 			case proto.MsgTypePaneOutput:
 				if !queueRender(&RenderMsg{Typ: RenderMsgPaneOutput, PaneID: msg.PaneID, Data: msg.PaneData}) {
 					return

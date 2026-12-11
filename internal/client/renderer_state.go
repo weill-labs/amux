@@ -165,7 +165,10 @@ type rendererActorState struct {
 	emulators         map[uint32]mux.TerminalEmulator
 	paneCaptureStates map[uint32]paneRenderSnapshotState
 	pendingPaneOutput map[uint32]*paneOutputBuffer
-	compositor        *render.Compositor
+	// pendingHistoryPages joins the pieces of a pane's packed history
+	// until the last one arrives.
+	pendingHistoryPages map[uint32][]byte
+	compositor          *render.Compositor
 }
 
 // paneOutputBuffer keeps raw PTY bytes for hidden panes until a visible or
