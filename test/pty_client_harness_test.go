@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
 	"github.com/creack/pty"
 	"github.com/weill-labs/amux/internal/render"
+	"github.com/weill-labs/amux/internal/vt"
 )
 
 // ptyClientHarness runs a real interactive amux client in a PTY so tests can

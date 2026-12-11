@@ -7,12 +7,12 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/weill-labs/amux/internal/copymode"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 	"github.com/weill-labs/amux/internal/testutil"
+	"github.com/weill-labs/amux/internal/vt"
 )
 
 func newTestVTEmulator(width, height int) mux.TerminalEmulator {

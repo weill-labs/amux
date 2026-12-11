@@ -10,9 +10,9 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/weill-labs/amux/internal/mouse"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/vt"
 )
 
 // TerminalEmulator abstracts a virtual terminal emulator for pane rendering.
@@ -124,7 +124,7 @@ func effectiveScrollbackLines(scrollbackLines int) int {
 	return scrollbackLines
 }
 
-// vtEmulator wraps charmbracelet/x/vt.Emulator.
+// vtEmulator wraps internal/vt.Emulator.
 type vtEmulator struct {
 	emu               *vt.Emulator
 	w                 atomic.Int32

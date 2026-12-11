@@ -1,0 +1,335 @@
+package vt
+
+import uv "github.com/charmbracelet/ultraviolet"
+
+type reflowLine struct {
+	cells []uv.Cell
+}
+
+type reflowPosition struct {
+	logical int
+	offset  int
+}
+
+func (s *Screen) resizeWider(width, height int, cursorPhantom bool) {
+	if s.buf == nil {
+		s.buf = uv.NewRenderBuffer(width, height)
+		s.resetUsed()
+		s.scroll = s.buf.Bounds()
+		return
+	}
+
+	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
+	if width <= oldWidth {
+		s.resizePlain(width, height)
+		return
+	}
+
+	if oldWidth <= 0 || oldHeight <= 0 {
+		s.resizePlain(width, height)
+		return
+	}
+
+	logical, cursorPos, savedPos := captureReflowState(s, oldWidth, oldHeight, cursorPhantom)
+	wrapped, lineWraps, cursor, saved := wrapReflowState(logical, width, cursorPos, savedPos)
+
+	next := uv.NewRenderBuffer(width, height)
+	for y := 0; y < len(wrapped) && y < height; y++ {
+		copy(next.Lines[y], wrapped[y])
+	}
+
+	s.buf = next
+	s.resetUsed()
+	s.replaceLineWraps(lineWraps, 0, height)
+	s.scroll = s.buf.Bounds()
+	s.cur.X, s.cur.Y = clampReflowCursor(cursor, width, height)
+	s.saved.X, s.saved.Y = clampReflowCursor(saved, width, height)
+	s.buf.Touched = nil
+}
+
+func (s *Screen) resizePlain(width, height int) {
+	s.buf.Resize(width, height)
+	s.resizeLineWraps(height)
+	s.clampCursors(width, height)
+	s.buf.Touched = nil
+	s.resetUsed()
+	s.scroll = s.buf.Bounds()
+}
+
+func (s *Screen) resizeNarrow(width, height int, saveTruncated bool, cursorPhantom bool) {
+	if s.buf == nil {
+		s.buf = uv.NewRenderBuffer(width, height)
+		s.resetUsed()
+		s.ensureLineWraps(height)
+		s.scroll = s.buf.Bounds()
+		return
+	}
+
+	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
+	if width >= oldWidth || oldWidth <= 0 || oldHeight <= 0 {
+		s.resizePlain(width, height)
+		return
+	}
+
+	logical, cursorPos, savedPos := captureReflowState(s, oldWidth, oldHeight, cursorPhantom)
+	wrapped, lineWraps, cursor, saved := wrapReflowState(logical, width, cursorPos, savedPos)
+	start := reflowVisibleStart(len(wrapped), height, cursor.Y)
+	if saveTruncated {
+		s.pushReflowScrollback(wrapped[:start], width)
+	}
+
+	next := uv.NewRenderBuffer(width, height)
+	for y := 0; y < height && start+y < len(wrapped); y++ {
+		copy(next.Lines[y], wrapped[start+y])
+	}
+
+	s.buf = next
+	s.resetUsed()
+	s.replaceLineWraps(lineWraps, start, height)
+	s.scroll = s.buf.Bounds()
+	cursor.Y -= start
+	saved.Y -= start
+	s.cur.X, s.cur.Y = clampReflowCursor(cursor, width, height)
+	s.saved.X, s.saved.Y = clampReflowCursor(saved, width, height)
+	s.buf.Touched = nil
+}
+
+func captureReflowState(s *Screen, width, height int, cursorPhantom bool) ([]reflowLine, reflowPosition, reflowPosition) {
+	logical := make([]reflowLine, 0, height)
+	rowLogical := make([]int, height)
+	rowBase := make([]int, height)
+	curRow := clampRow(s.cur.Y, height)
+	savedRow := clampRow(s.saved.Y, height)
+
+	for y := 0; y < height; y++ {
+		preserveCols := make([]int, 0, 2)
+		if y == curRow {
+			col := s.cur.X
+			if cursorPhantom {
+				col = width
+			}
+			preserveCols = append(preserveCols, col)
+		}
+		if y == savedRow {
+			preserveCols = append(preserveCols, s.saved.X)
+		}
+		if y+1 < height && s.lineWrapped(y+1) {
+			preserveCols = append(preserveCols, width-1)
+		}
+
+		line := s.buf.Line(y)
+		cells := captureReflowCells(line, width, preserveCols...)
+		if y == 0 || !s.lineWrapped(y) {
+			logical = append(logical, reflowLine{cells: cells})
+			rowLogical[y] = len(logical) - 1
+			rowBase[y] = 0
+			continue
+		}
+
+		rowLogical[y] = rowLogical[y-1]
+		rowBase[y] = rowBase[y-1] + width
+		logical[rowLogical[y]].cells = append(logical[rowLogical[y]].cells, cells...)
+	}
+
+	cursorCol := s.cur.X
+	if cursorPhantom {
+		cursorCol = width
+	}
+	return logical,
+		reflowPosition{logical: rowLogical[curRow], offset: rowBase[curRow] + max(cursorCol, 0)},
+		reflowPosition{logical: rowLogical[savedRow], offset: rowBase[savedRow] + max(s.saved.X, 0)}
+}
+
+func wrapReflowState(logical []reflowLine, width int, cursorPos, savedPos reflowPosition) ([]uv.Line, []bool, uv.Position, uv.Position) {
+	if width <= 0 {
+		width = 1
+	}
+
+	wrappedCounts := make([]int, len(logical))
+	rows := make([]uv.Line, 0, len(logical))
+	lineWraps := make([]bool, 0, len(logical))
+	for i, line := range logical {
+		wrappedLine := wrapReflowLine(line.cells, width)
+		wrappedCounts[i] = len(wrappedLine)
+		for j, row := range wrappedLine {
+			rows = append(rows, row)
+			lineWraps = append(lineWraps, j > 0)
+		}
+	}
+
+	cursor := reflowWrappedPosition(wrappedCounts, cursorPos, width)
+	saved := reflowWrappedPosition(wrappedCounts, savedPos, width)
+	return rows, lineWraps, cursor, saved
+}
+
+func reflowVisibleStart(rowCount, height, cursorY int) int {
+	if height <= 0 || rowCount <= height {
+		return 0
+	}
+	start := cursorY - height + 1
+	if start < 0 {
+		return 0
+	}
+	return min(start, rowCount-height)
+}
+
+func (s *Screen) pushReflowScrollback(rows []uv.Line, width int) {
+	if len(rows) == 0 || s.scrollback == nil {
+		return
+	}
+	for _, row := range rows {
+		s.scrollback.Push(row)
+	}
+	if s.cb != nil && s.cb.ScrollbackPush != nil {
+		s.cb.ScrollbackPush(len(rows), width)
+	}
+}
+
+func reflowWrappedPosition(wrappedCounts []int, pos reflowPosition, width int) uv.Position {
+	if len(wrappedCounts) == 0 {
+		return uv.Pos(0, 0)
+	}
+
+	row := 0
+	if pos.logical < 0 {
+		pos.logical = 0
+	}
+	if pos.logical >= len(wrappedCounts) {
+		pos.logical = len(wrappedCounts) - 1
+	}
+	for i := 0; i < pos.logical; i++ {
+		row += wrappedCounts[i]
+	}
+	if pos.offset < 0 {
+		pos.offset = 0
+	}
+	return uv.Pos(pos.offset%width, row+pos.offset/width)
+}
+
+func captureReflowCells(line uv.Line, width int, preserveCols ...int) []uv.Cell {
+	if width <= 0 {
+		return nil
+	}
+
+	limit := reflowLineEnd(line, width, preserveCols...)
+	if limit == 0 {
+		return nil
+	}
+
+	cells := make([]uv.Cell, 0, limit)
+	col := 0
+	for col < limit {
+		cell := line.At(col)
+		if cell == nil || cell.Width == 0 {
+			col++
+			continue
+		}
+		cells = append(cells, *cell)
+		col += max(cell.Width, 1)
+	}
+	return cells
+}
+
+func reflowLineEnd(line uv.Line, width int, preserveCols ...int) int {
+	end := 0
+	col := 0
+	for col < width {
+		cell := line.At(col)
+		if cell == nil {
+			col++
+			continue
+		}
+		if cell.Width == 0 {
+			col++
+			continue
+		}
+		cellWidth := max(cell.Width, 1)
+		if reflowCellHasContent(cell) {
+			end = max(end, col+cellWidth)
+		}
+		col += cellWidth
+	}
+	for _, preserve := range preserveCols {
+		if preserve < 0 {
+			continue
+		}
+		end = max(end, min(preserve+1, width))
+	}
+	return end
+}
+
+func reflowCellHasContent(cell *uv.Cell) bool {
+	return cell != nil && !cell.IsZero() && !cell.Equal(&uv.EmptyCell)
+}
+
+func wrapReflowLine(cells []uv.Cell, width int) []uv.Line {
+	row := uv.NewLine(width)
+	rows := make([]uv.Line, 0, 1)
+	col := 0
+
+	appendRow := func() {
+		rows = append(rows, row)
+		row = uv.NewLine(width)
+		col = 0
+	}
+
+	if len(cells) == 0 {
+		appendRow()
+		return rows
+	}
+
+	for _, cell := range cells {
+		cellWidth := max(cell.Width, 1)
+		if col > 0 && col+cellWidth > width {
+			appendRow()
+		}
+		row.Set(col, &cell)
+		col += cellWidth
+		if col >= width {
+			appendRow()
+		}
+	}
+	if col > 0 {
+		appendRow()
+	}
+	return rows
+}
+
+func clampReflowCursor(pos uv.Position, width, height int) (int, int) {
+	if width <= 0 {
+		width = 1
+	}
+	if height <= 0 {
+		height = 1
+	}
+	x := pos.X
+	y := pos.Y
+	if x < 0 {
+		x = 0
+	}
+	if x >= width {
+		x = width - 1
+	}
+	if y < 0 {
+		y = 0
+	}
+	if y >= height {
+		y = height - 1
+	}
+	return x, y
+}
+
+func (s *Screen) clampCursors(width, height int) {
+	s.cur.X, s.cur.Y = clampReflowCursor(s.cur.Position, width, height)
+	s.saved.X, s.saved.Y = clampReflowCursor(s.saved.Position, width, height)
+}
+
+func clampRow(row, height int) int {
+	if row < 0 {
+		return 0
+	}
+	if row >= height {
+		return height - 1
+	}
+	return row
+}

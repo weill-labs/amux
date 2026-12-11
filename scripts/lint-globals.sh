@@ -14,6 +14,7 @@ ALLOWLIST=(
   "source"                           # terminfo/terminfo.go — embedded data
   "AllEvents"                        # hooks/hooks.go — read-only registry
   "hexColorCache"                    # render/compositor.go — read-only after init, pre-computed palette
+  "asciiStrings"                     # vt/utf8.go — read-only lookup table built once at init
 )
 
 allowlist_pattern=$(printf "|%s" "${ALLOWLIST[@]}")

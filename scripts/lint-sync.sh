@@ -21,6 +21,7 @@ ALLOWLIST=(
   "headless_client_test.go"            # test headless client connection bookkeeping
   "server_harness_test.go"             # integration harness diagnostics bookkeeping
   "commands_low_coverage_test.go"      # test command output synchronization
+  "internal/vt/safe_emulator.go"       # vendored x/vt concurrency-safe wrapper (upstream API)
 )
 
 allowlist_pattern=$(printf "|%s" "${ALLOWLIST[@]}")
@@ -29,7 +30,7 @@ allowlist_pattern="${allowlist_pattern:1}"  # strip leading |
 # Choose source: staged content (pre-commit) or working tree (CI / manual)
 if [ "${STAGED_ONLY:-}" = "1" ]; then
   source_content=$(git diff --cached --diff-filter=ACM -U0 -- '*.go' \
-    ':!vendor/' | grep -E '^\+' | grep -vF '+++' || true)
+    ':!vendor/' ':!internal/vt/safe_emulator.go' | grep -E '^\+' | grep -vF '+++' || true)
 else
   source_content=$(grep -rn 'sync\.\(Mutex\|RWMutex\|Map\)\b' --include='*.go' \
     --exclude-dir=vendor \

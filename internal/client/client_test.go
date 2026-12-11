@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 	"github.com/weill-labs/amux/internal/testutil"
+	"github.com/weill-labs/amux/internal/vt"
 )
 
 // twoPane80x23 returns a layout snapshot with two panes in a vertical split
