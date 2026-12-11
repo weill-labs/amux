@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -182,26 +183,18 @@ func shutdownAmuxHarness(tb testing.TB, h *AmuxHarness) {
 	if h == nil || h.inner == "" {
 		return
 	}
+	// Pin the inner server's identity before detaching: the socket's peer
+	// credentials name it, and the exit watch reports its exit without
+	// polling pgrep.
+	watch := h.watchInnerServerExit()
 	if h.outer != nil {
 		_, _ = h.outer.runCmdWithTimeout(2*time.Second, false, "send-keys", "pane-1", "C-a", "d")
 	}
-
-	for _, pid := range h.innerServerPIDs() {
-		if pid != "" {
-			_ = exec.Command("kill", pid).Run()
-		}
-	}
-	h.waitInnerServerGone(5 * time.Second)
-	if pids := h.innerServerPIDs(); len(pids) > 0 {
-		for _, pid := range pids {
-			if pid != "" {
-				_ = exec.Command("kill", "-9", pid).Run()
-			}
-		}
-		h.waitInnerServerGone(2 * time.Second)
-		if remaining := h.innerServerPIDs(); len(remaining) > 0 {
-			tb.Fatalf("inner server still running after cleanup: %v", remaining)
-		}
+	if watch != nil {
+		defer watch.close()
+		stopInnerServer(tb, watch)
+	} else {
+		h.stopInnerServerByName(tb)
 	}
 
 	socketDir := h.innerSocketDirOrDefault()
@@ -221,6 +214,56 @@ func shutdownAmuxHarness(tb testing.TB, h *AmuxHarness) {
 	}
 	h.inner = ""
 	h.session = ""
+}
+
+// watchInnerServerExit returns an exit watch on the inner server, or nil when
+// its socket cannot name it (the server is already gone or never listened).
+func (h *AmuxHarness) watchInnerServerExit() processExitWatch {
+	pid, err := unixSocketPeerPID(h.innerSocketPath())
+	if err != nil || pid <= 0 {
+		return nil
+	}
+	watch, err := watchProcessExit(pid)
+	if err != nil {
+		return nil
+	}
+	return watch
+}
+
+// stopInnerServer sends SIGTERM and waits for the exit, escalating to SIGKILL.
+func stopInnerServer(tb testing.TB, watch processExitWatch) {
+	tb.Helper()
+	_ = watch.signal(syscall.SIGTERM)
+	if watch.waitExit(5 * time.Second) {
+		return
+	}
+	_ = watch.signal(syscall.SIGKILL)
+	if !watch.waitExit(2 * time.Second) {
+		tb.Fatalf("inner server still running after cleanup")
+	}
+}
+
+// stopInnerServerByName is the fallback when the socket cannot name the inner
+// server: find it by command line with pgrep.
+func (h *AmuxHarness) stopInnerServerByName(tb testing.TB) {
+	tb.Helper()
+	for _, pid := range h.innerServerPIDs() {
+		if pid != "" {
+			_ = exec.Command("kill", pid).Run()
+		}
+	}
+	h.waitInnerServerGone(5 * time.Second)
+	if pids := h.innerServerPIDs(); len(pids) > 0 {
+		for _, pid := range pids {
+			if pid != "" {
+				_ = exec.Command("kill", "-9", pid).Run()
+			}
+		}
+		h.waitInnerServerGone(2 * time.Second)
+		if remaining := h.innerServerPIDs(); len(remaining) > 0 {
+			tb.Fatalf("inner server still running after cleanup: %v", remaining)
+		}
+	}
 }
 
 func (h *AmuxHarness) innerServerPIDs() []string {

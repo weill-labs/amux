@@ -344,7 +344,7 @@ func (h *ServerHarness) signalServer(sig os.Signal) error {
 		return fmt.Errorf("server process is not running")
 	}
 	pid := h.cmd.Process.Pid
-	if !serverProcessMatchesSession(pid, h.session) {
+	if !h.serverPIDIsSession(pid) {
 		return fmt.Errorf("server process %d no longer matches session %s", pid, h.session)
 	}
 	return h.cmd.Process.Signal(sig)
@@ -391,7 +391,7 @@ func (h *ServerHarness) cleanup() {
 			_ = h.waitForShutdownSignalWithin(5 * time.Second)
 		}
 	default:
-		if serverProcessMatchesSession(serverPid, h.session) {
+		if h.serverPIDIsSession(serverPid) {
 			_ = h.cmd.Process.Signal(os.Interrupt)
 		}
 		if h.shutdownPipe != nil {
@@ -400,7 +400,7 @@ func (h *ServerHarness) cleanup() {
 	}
 
 	if h.cmd != nil && !h.waitForProcessExit(3*time.Second) {
-		if serverProcessMatchesSession(serverPid, h.session) {
+		if h.serverPIDIsSession(serverPid) {
 			h.killServerProcessTree(serverPid)
 		}
 		if !h.waitForProcessExit(3 * time.Second) {
@@ -1846,6 +1846,22 @@ func TestHiddenWindowReplayMatchesHistoryAfterResizeAndWindowSwitch(t *testing.T
 	if got, want := plain.Cursor, history.Cursor; got != want {
 		t.Fatalf("plain cursor = %+v, want %+v", got, want)
 	}
+}
+
+// serverPIDIsSession reports whether pid is still this harness's server. While
+// the harness's own Wait has not reaped its server child, the kernel keeps that
+// pid reserved, so no other process can hold it and the ps lookup (100ms+
+// under load) is unnecessary.
+func (h *ServerHarness) serverPIDIsSession(pid int) bool {
+	if h.ownsUnreapedServer(pid) {
+		return true
+	}
+	return serverProcessMatchesSession(pid, h.session)
+}
+
+func (h *ServerHarness) ownsUnreapedServer(pid int) bool {
+	return pid > 0 && h.cmd != nil && h.cmd.Process != nil && h.cmd.Process.Pid == pid &&
+		h.waitDone != nil && !h.processWaitComplete()
 }
 
 func serverProcessMatchesSession(pid int, session string) bool {
