@@ -133,7 +133,6 @@ func TestLogPanesSnapshotsExitContext(t *testing.T) {
 	h.splitH()
 	h.waitLayout(gen)
 	h.waitForPaneContent("pane-2", "$", 5*time.Second)
-	h.waitIdle("pane-2")
 
 	tempDir := filepath.Join(h.home, "cwd-target")
 	if err := os.MkdirAll(tempDir, 0o755); err != nil {
@@ -145,8 +144,9 @@ func TestLogPanesSnapshotsExitContext(t *testing.T) {
 	}
 	h.sendKeys("pane-2", fmt.Sprintf("cd %q && pwd -P", tempDir), "Enter")
 	h.waitFor("pane-2", wantCwd)
-	h.waitIdle("pane-2")
 
+	// The cwd refresh runs when pane-2 goes idle after the cd, so polling
+	// list waits for it without a separate idle wait.
 	wantListCwd := listingcmd.FormatListCwd(wantCwd, h.home, listingcmd.ListCwdWidth)
 	listOut := waitForListMetadata(t, h, wantListCwd)
 	if !strings.Contains(listOut, wantListCwd) {
