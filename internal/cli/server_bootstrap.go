@@ -256,7 +256,7 @@ func RunServer(sessionName string, buildVersion string) {
 	triggerReload := make(chan struct{}, 1)
 	execPath, execErr := reload.ResolveExecutable()
 	if execErr == nil && !s.Env.NoWatch {
-		go reload.WatchBinary(execPath, triggerReload, nil)
+		go reload.WatchBinarySince(execPath, s.Env.ReloadBinaryIdentity, triggerReload, nil)
 		go func() {
 			for range triggerReload {
 				_ = s.Reload(execPath)

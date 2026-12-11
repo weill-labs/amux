@@ -224,6 +224,7 @@ func (s *Server) resolveWatchdogRecoveryExecPath() (string, error) {
 }
 
 func (s *Server) execWatchdogRecovery(execPath string, argv []string, env []string) error {
+	env = withExecIdentity(env, execPath)
 	if s != nil && s.watchdogRecoveryExec != nil {
 		return s.watchdogRecoveryExec(execPath, argv, env)
 	}
@@ -351,6 +352,18 @@ func watchdogRecoveryEnvWithoutCheckpoint(base []string, serverEnv []string, sta
 		watchdogRecoveryFirstEnv+"="+strconv.FormatInt(state.first.Unix(), 10),
 	)
 	return replaceEnv(env, serverEnv...)
+}
+
+// withExecIdentity sets reload.ExecIdentityEnv in env to the identity of
+// execPath as it is just before the exec, so the new server's binary watcher
+// can tell whether the binary was replaced before it started watching. An
+// identity inherited from an earlier exec is never passed along.
+func withExecIdentity(env []string, execPath string) []string {
+	env = removeEnv(env, reload.ExecIdentityEnv)
+	if kv := reload.ExecIdentityEnvVar(execPath); kv != "" {
+		env = append(env, kv)
+	}
+	return env
 }
 
 func removeEnv(base []string, keys ...string) []string {

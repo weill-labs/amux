@@ -169,6 +169,7 @@ func (s *Server) stopping() bool {
 }
 
 func (s *Server) execReload(execPath string, argv []string, env []string) error {
+	env = withExecIdentity(env, execPath)
 	if s.reloadExec != nil {
 		return s.reloadExec(execPath, argv, env)
 	}

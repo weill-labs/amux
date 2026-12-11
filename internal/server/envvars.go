@@ -3,6 +3,8 @@ package server
 import (
 	"os"
 	"time"
+
+	"github.com/weill-labs/amux/internal/reload"
 )
 
 // ServerEnv holds server-only environment variables that are read once at
@@ -17,6 +19,12 @@ type ServerEnv struct {
 	// CheckpointDebounce is AMUX_CHECKPOINT_DEBOUNCE (test-only); zero keeps
 	// the crash checkpoint coordinator's default debounce.
 	CheckpointDebounce time.Duration
+
+	// ReloadBinaryIdentity is the identity of the binary the previous
+	// server exec'd into this one (reload.ExecIdentityEnv), or "" on a fresh
+	// start. Unlike the fields above it is not re-exported: each exec sets
+	// its own.
+	ReloadBinaryIdentity string
 }
 
 // ReadServerEnv reads all server-only env vars and unsets them from the
@@ -26,6 +34,8 @@ func ReadServerEnv() ServerEnv {
 		ExitUnattached: os.Getenv("AMUX_EXIT_UNATTACHED") == "1",
 		NoWatch:        os.Getenv("AMUX_NO_WATCH") == "1",
 		LogDir:         os.Getenv("AMUX_LOG_DIR"),
+
+		ReloadBinaryIdentity: os.Getenv(reload.ExecIdentityEnv),
 	}
 	if d, err := time.ParseDuration(os.Getenv("AMUX_IDLE_SETTLE")); err == nil && d > 0 {
 		env.IdleSettle = d
@@ -38,6 +48,7 @@ func ReadServerEnv() ServerEnv {
 	os.Unsetenv("AMUX_LOG_DIR")
 	os.Unsetenv("AMUX_IDLE_SETTLE")
 	os.Unsetenv("AMUX_CHECKPOINT_DEBOUNCE")
+	os.Unsetenv(reload.ExecIdentityEnv)
 	return env
 }
 

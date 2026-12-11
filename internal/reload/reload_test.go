@@ -377,7 +377,7 @@ func TestWatchBinaryDebounce(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	// Write to the file multiple times in quick succession (simulates go build)
@@ -416,7 +416,7 @@ func TestWatchBinaryIgnoresOtherFiles(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	// Write to a different file in the same directory
@@ -445,7 +445,7 @@ func TestWatchBinaryNilReady(t *testing.T) {
 	triggerReload := make(chan struct{}, 1)
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, nil, stop)
+	go watchBinary(binPath, "", triggerReload, nil, stop)
 
 	// Inherent race: cannot use ready channel since we're testing nil.
 	// Generous 2s fallback timeout below handles slow CI.
@@ -490,7 +490,7 @@ func TestWatchBinaryDeleteAndRecreate(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	// Delete and recreate (simulates build tools that replace via rename)
@@ -518,7 +518,7 @@ func TestWatchBinaryWaitsForExecutableReady(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	if err := os.WriteFile(binPath, []byte("not an executable"), 0755); err != nil {
@@ -642,7 +642,7 @@ func TestWatchBinaryInstallScriptSequence(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	toolDir := newInstallScriptToolDir(t, "newbuild")
@@ -692,7 +692,7 @@ func TestWatchBinaryInstallScriptSequenceViaSymlinkPath(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	toolDir := newInstallScriptToolDir(t, "newbuild")
@@ -732,7 +732,7 @@ func TestWatchBinaryViaSymlinkIgnoresLaunchesButNotInstalls(t *testing.T) {
 	ready := make(chan struct{})
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
-	go watchBinary(binPath, triggerReload, ready, stop)
+	go watchBinary(binPath, "", triggerReload, ready, stop)
 	<-ready
 
 	// Running the binary updates its access time, which macOS reports as a
@@ -781,7 +781,11 @@ func TestBinaryChanged(t *testing.T) {
 	accessed := filepath.Join(dir, "accessed")
 	writeFakeVersionedBinary(t, accessed, "v1")
 	accessedBefore := statBinary(accessed)
-	if err := os.Chtimes(accessed, time.Now().Add(time.Hour), accessedBefore.ModTime()); err != nil {
+	accessedInfo, err := os.Stat(accessed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(accessed, time.Now().Add(time.Hour), accessedInfo.ModTime()); err != nil {
 		t.Fatalf("changing access time: %v", err)
 	}
 
@@ -793,7 +797,11 @@ func TestBinaryChanged(t *testing.T) {
 	touched := filepath.Join(dir, "touched")
 	writeFakeVersionedBinary(t, touched, "v1")
 	touchedBefore := statBinary(touched)
-	if err := os.Chtimes(touched, time.Now(), touchedBefore.ModTime().Add(time.Second)); err != nil {
+	touchedInfo, err := os.Stat(touched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(touched, time.Now(), touchedInfo.ModTime().Add(time.Second)); err != nil {
 		t.Fatalf("changing modification time: %v", err)
 	}
 
@@ -802,7 +810,7 @@ func TestBinaryChanged(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		prev, next os.FileInfo
+		prev, next *BinaryIdentity
 		want       bool
 	}{
 		{name: "same file unchanged", prev: original, next: statBinary(path), want: false},
@@ -820,5 +828,151 @@ func TestBinaryChanged(t *testing.T) {
 				t.Fatalf("binaryChanged = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseBinaryIdentity(t *testing.T) {
+	t.Parallel()
+
+	id := BinaryIdentity{Dev: 16777231, Ino: 123456, Size: 2048, ModTimeNanos: 1765450000123456789}
+	tests := []struct {
+		name   string
+		in     string
+		want   BinaryIdentity
+		wantOK bool
+	}{
+		{name: "round trip", in: id.String(), want: id, wantOK: true},
+		{name: "empty", in: "", wantOK: false},
+		{name: "too few fields", in: "1:2:3", wantOK: false},
+		{name: "not numbers", in: "a:b:c:d", wantOK: false},
+		{name: "trailing junk", in: id.String() + "x", wantOK: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ParseBinaryIdentity(tt.in)
+			if ok != tt.wantOK || got != tt.want {
+				t.Fatalf("ParseBinaryIdentity(%q) = %+v, %v; want %+v, %v", tt.in, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestExecIdentityEnvVar(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	binPath := filepath.Join(dir, "amux")
+	writeFakeVersionedBinary(t, binPath, "v1")
+
+	got := ExecIdentityEnvVar(binPath)
+	want := ExecIdentityEnv + "=" + statBinary(binPath).String()
+	if got != want {
+		t.Fatalf("ExecIdentityEnvVar = %q, want %q", got, want)
+	}
+	if got := ExecIdentityEnvVar(filepath.Join(dir, "missing")); got != "" {
+		t.Fatalf("ExecIdentityEnvVar(missing) = %q, want empty", got)
+	}
+}
+
+// startWatcherSince starts a watcher on binPath that inherited since, and
+// returns its trigger channel once the watcher is registered.
+func startWatcherSince(t *testing.T, binPath, since string) <-chan struct{} {
+	t.Helper()
+	triggerReload := make(chan struct{}, 1)
+	ready := make(chan struct{})
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go watchBinary(binPath, since, triggerReload, ready, stop)
+	<-ready
+	return triggerReload
+}
+
+func installOver(t *testing.T, binPath, build string) {
+	t.Helper()
+	tmp := filepath.Join(filepath.Dir(binPath), ".amux.tmp."+build)
+	writeFakeVersionedBinary(t, tmp, build)
+	if err := os.Rename(tmp, binPath); err != nil {
+		t.Fatalf("installing %s: %v", build, err)
+	}
+}
+
+func TestWatchBinarySinceReloadsWhenReplacedBeforeWatching(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		inherit    bool
+		wantReload bool
+	}{
+		{name: "identity inherited from the exec", inherit: true, wantReload: true},
+		{name: "no identity, as on a fresh start", inherit: false, wantReload: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			binPath := filepath.Join(t.TempDir(), "amux")
+			writeFakeVersionedBinary(t, binPath, "oldbuild")
+			since := ""
+			if tt.inherit {
+				since = statBinary(binPath).String()
+			}
+
+			// Installed after the old process exec'd, before the new one
+			// started watching: no event will ever report it.
+			installOver(t, binPath, "newbuild")
+
+			triggerReload := startWatcherSince(t, binPath, since)
+			select {
+			case <-triggerReload:
+				if !tt.wantReload {
+					t.Fatal("unexpected reload")
+				}
+			case <-time.After(time.Second):
+				if tt.wantReload {
+					t.Fatal("expected a reload for a binary replaced before watching began, got none")
+				}
+			}
+		})
+	}
+}
+
+func TestWatchBinarySinceUnchangedBinaryDoesNotReload(t *testing.T) {
+	t.Parallel()
+
+	binPath := filepath.Join(t.TempDir(), "amux")
+	writeFakeVersionedBinary(t, binPath, "v1")
+
+	triggerReload := startWatcherSince(t, binPath, statBinary(binPath).String())
+	select {
+	case <-triggerReload:
+		t.Fatal("reload triggered for the binary that was exec'd")
+	case <-time.After(600 * time.Millisecond):
+	}
+}
+
+func TestWatchBinarySinceWaitsForReplacementToBeExecutable(t *testing.T) {
+	t.Parallel()
+
+	binPath := filepath.Join(t.TempDir(), "amux")
+	writeFakeVersionedBinary(t, binPath, "v1")
+	since := statBinary(binPath).String()
+
+	// The replacement is still being written when the watcher starts.
+	if err := os.WriteFile(binPath, []byte("partial"), 0755); err != nil {
+		t.Fatalf("writing partial replacement: %v", err)
+	}
+	triggerReload := startWatcherSince(t, binPath, since)
+	select {
+	case <-triggerReload:
+		t.Fatal("reload triggered before the replacement was executable")
+	case <-time.After(400 * time.Millisecond):
+	}
+
+	writeFakeVersionedBinary(t, binPath, "v2")
+	select {
+	case <-triggerReload:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected a reload once the replacement became executable, got none")
 	}
 }

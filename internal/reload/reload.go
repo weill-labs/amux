@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -152,37 +153,95 @@ func executablePathReady(execPath string) bool {
 	return executablePrefixLooksValid(prefix[:n])
 }
 
-// statBinary returns the file execPath names, following symlinks, or nil
-// when it cannot be read.
-func statBinary(execPath string) os.FileInfo {
+// ExecIdentityEnv names the environment variable through which a process
+// that re-execs into its binary passes that binary's identity to the new
+// process, so the new process's watcher can tell whether the binary was
+// replaced in between.
+const ExecIdentityEnv = "AMUX_RELOAD_BINARY_IDENTITY"
+
+// BinaryIdentity identifies a binary's file and contents: which file it is
+// (device and inode) and its size and modification time. Metadata-only
+// changes, such as the access time a launch updates, leave it unchanged.
+type BinaryIdentity struct {
+	Dev          uint64
+	Ino          uint64
+	Size         int64
+	ModTimeNanos int64
+}
+
+// String encodes the identity for ExecIdentityEnv.
+func (id BinaryIdentity) String() string {
+	return fmt.Sprintf("%d:%d:%d:%d", id.Dev, id.Ino, id.Size, id.ModTimeNanos)
+}
+
+// ParseBinaryIdentity decodes an identity written by BinaryIdentity.String.
+func ParseBinaryIdentity(s string) (BinaryIdentity, bool) {
+	var id BinaryIdentity
+	if s == "" {
+		return id, false
+	}
+	n, err := fmt.Sscanf(s, "%d:%d:%d:%d", &id.Dev, &id.Ino, &id.Size, &id.ModTimeNanos)
+	if err != nil || n != 4 || id.String() != s {
+		return BinaryIdentity{}, false
+	}
+	return id, true
+}
+
+// ExecIdentityEnvVar returns ExecIdentityEnv=<identity of execPath> for the
+// environment of a re-exec, or "" when execPath cannot be read. Call it just
+// before the exec, so the identity is that of the binary being run.
+func ExecIdentityEnvVar(execPath string) string {
+	id := statBinary(execPath)
+	if id == nil {
+		return ""
+	}
+	return ExecIdentityEnv + "=" + id.String()
+}
+
+// statBinary returns the identity of the file execPath names, following
+// symlinks, or nil when it cannot be read.
+func statBinary(execPath string) *BinaryIdentity {
 	info, err := os.Stat(execPath)
 	if err != nil {
 		return nil
 	}
-	return info
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	return &BinaryIdentity{
+		Dev:          uint64(st.Dev),
+		Ino:          st.Ino,
+		Size:         info.Size(),
+		ModTimeNanos: info.ModTime().UnixNano(),
+	}
 }
 
 // binaryChanged reports whether the binary is now a different file, or the
-// same file with new contents. Metadata-only changes, such as the access
-// time a launch updates, do not count. When either side is unknown it
-// reports a change, so a reload is never lost.
-func binaryChanged(prev, next os.FileInfo) bool {
-	if prev == nil || next == nil {
-		return true
-	}
-	return !os.SameFile(prev, next) ||
-		!prev.ModTime().Equal(next.ModTime()) ||
-		prev.Size() != next.Size()
+// same file with new contents. When either side is unknown it reports a
+// change, so a reload is never lost.
+func binaryChanged(prev, next *BinaryIdentity) bool {
+	return prev == nil || next == nil || *prev != *next
 }
 
 // WatchBinary watches for changes to the binary at execPath and sends on
 // triggerReload when a change is detected (with 200ms debounce).
 // If ready is non-nil, it is closed after the file watcher is registered.
 func WatchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- struct{}) {
-	watchBinary(execPath, triggerReload, ready, nil)
+	watchBinary(execPath, "", triggerReload, ready, nil)
 }
 
-func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- struct{}, stop <-chan struct{}) {
+// WatchBinarySince is WatchBinary for a process started by a re-exec. since
+// is the identity of the binary the old process exec'd, from
+// ExecIdentityEnv. If the binary was replaced after that exec but before
+// this watcher was registered, no event will ever report it, so the watcher
+// compares the binary with since once it is registered and reloads if it
+// differs. An empty or unparsable since behaves like WatchBinary.
+func WatchBinarySince(execPath, since string, triggerReload chan<- struct{}, ready chan<- struct{}) {
+	watchBinary(execPath, since, triggerReload, ready, nil)
+}
+
+func watchBinary(execPath, since string, triggerReload chan<- struct{}, ready chan<- struct{}, stop <-chan struct{}) {
 	dir := filepath.Dir(execPath)
 	base := filepath.Base(execPath)
 	matchChmod := false
@@ -211,11 +270,29 @@ func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- st
 
 	closeReady()
 
-	// The binary as it stood when watching began. A change event only counts
-	// once the file itself differs: on macOS, running the binary updates its
-	// access time, which kqueue reports as a Chmod on the symlinked launch
-	// path, and that must not look like an install.
+	trigger := func() {
+		select {
+		case triggerReload <- struct{}{}:
+		default:
+		}
+	}
+
+	// The binary as it stood when watching began, or when the old process
+	// exec'd it. A change event only counts once the file itself differs: on
+	// macOS, running the binary updates its access time, which kqueue
+	// reports as a Chmod on the symlinked launch path, and that must not
+	// look like an install.
 	last := statBinary(execPath)
+	if inherited, ok := ParseBinaryIdentity(since); ok && binaryChanged(&inherited, last) {
+		if executablePathReady(execPath) {
+			// Replaced between the exec and this watcher's registration.
+			trigger()
+		} else {
+			// Still being written: the write's own events will follow, and
+			// must be compared with the binary actually running.
+			last = &inherited
+		}
+	}
 
 	var debounce *time.Timer
 	var debounceC <-chan time.Time
@@ -252,10 +329,7 @@ func watchBinary(execPath string, triggerReload chan<- struct{}, ready chan<- st
 				continue
 			}
 			last = current
-			select {
-			case triggerReload <- struct{}{}:
-			default:
-			}
+			trigger()
 
 		case _, ok := <-watcher.Errors:
 			if !ok {
