@@ -3,6 +3,7 @@ package server
 import (
 	"time"
 
+	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/mux"
 )
 
@@ -13,17 +14,9 @@ const (
 	paneLogEventExit   = "exit"
 )
 
-// PaneLogEntry records a pane lifecycle event.
-type PaneLogEntry struct {
-	Timestamp  time.Time
-	Event      string
-	PaneID     uint32
-	PaneName   string
-	Host       string
-	Cwd        string
-	GitBranch  string
-	ExitReason string
-}
+// PaneLogEntry records a pane lifecycle event. It is the checkpoint type, so
+// the log can be saved across hot reloads and crash recovery as is.
+type PaneLogEntry = checkpoint.PaneLogEntry
 
 // PaneLog is a circular buffer of pane lifecycle events.
 type PaneLog struct {
@@ -103,4 +96,13 @@ func (s *Session) appendPaneLog(event string, pane *mux.Pane, reason string) {
 		entry.GitBranch = pane.Meta.GitBranch
 	}
 	s.ensurePaneLog().Append(entry)
+}
+
+// restorePaneLog refills the log from a checkpoint, oldest entry first, so a
+// hot reload or crash recovery does not forget earlier creates and exits.
+func (s *Session) restorePaneLog(entries []PaneLogEntry) {
+	log := s.ensurePaneLog()
+	for _, entry := range entries {
+		log.Append(entry)
+	}
 }

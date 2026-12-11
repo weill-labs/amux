@@ -306,6 +306,7 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 			Generation:    s.generation.Load(),
 			Layout:        *layout,
 			Timestamp:     time.Now(),
+			PaneLog:       s.ensurePaneLog().Snapshot(),
 		}
 
 		return crashCheckpointWork{
@@ -575,6 +576,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 	sess.counter.Store(cp.Counter)
 	sess.windowCounter.Store(cp.WindowCounter)
 	sess.generation.Store(cp.Generation)
+	sess.restorePaneLog(cp.PaneLog)
 
 	s := &Server{
 		listener:     listener,

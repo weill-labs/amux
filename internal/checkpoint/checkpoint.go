@@ -57,6 +57,21 @@ type ServerCheckpoint struct {
 	SessionLockFd int
 	Layout        proto.LayoutSnapshot
 	Panes         []PaneCheckpoint
+	// PaneLog carries the session's pane lifecycle log (amux log panes)
+	// across the reload. Older checkpoints decode with it empty.
+	PaneLog []PaneLogEntry
+}
+
+// PaneLogEntry records a pane lifecycle event (create or exit).
+type PaneLogEntry struct {
+	Timestamp  time.Time `json:"timestamp"`
+	Event      string    `json:"event"`
+	PaneID     uint32    `json:"pane_id"`
+	PaneName   string    `json:"pane_name"`
+	Host       string    `json:"host,omitempty"`
+	Cwd        string    `json:"cwd,omitempty"`
+	GitBranch  string    `json:"git_branch,omitempty"`
+	ExitReason string    `json:"exit_reason,omitempty"`
 }
 
 // Write gob-encodes the checkpoint to a temp file and returns the path.

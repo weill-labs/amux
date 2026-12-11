@@ -33,6 +33,7 @@ type CrashCheckpoint struct {
 	Layout        proto.LayoutSnapshot `json:"layout"`
 	PaneStates    []CrashPaneState     `json:"pane_states"`
 	Timestamp     time.Time            `json:"timestamp"`
+	PaneLog       []PaneLogEntry       `json:"pane_log,omitempty"`
 }
 
 // CrashPaneState captures one pane's state for crash recovery.

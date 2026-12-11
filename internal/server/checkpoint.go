@@ -233,6 +233,7 @@ func (s *Session) buildReloadCheckpointWithSnapshot(snapshot paneHistoryScreenSn
 			WindowCounter: sess.windowCounter.Load(),
 			Generation:    sess.generation.Load(),
 			Layout:        *snap,
+			PaneLog:       sess.ensurePaneLog().Snapshot(),
 		}
 
 		return reloadCheckpointWork{
@@ -314,6 +315,7 @@ func NewServerFromCheckpointWithScrollbackConfigLogger(cp *checkpoint.ServerChec
 	sess.counter.Store(cp.Counter)
 	sess.windowCounter.Store(cp.WindowCounter)
 	sess.generation.Store(cp.Generation)
+	sess.restorePaneLog(cp.PaneLog)
 
 	s := &Server{
 		listener:     listener,
