@@ -66,6 +66,25 @@ func IsolateSocketDirForTestProcess(prefix string) (func(), error) {
 	return func() { _ = os.RemoveAll(socketDir) }, nil
 }
 
+// StateHomeEnv is the variable amux reads for its state dir, where servers
+// write crash checkpoints (see checkpoint.CrashCheckpointDir).
+const StateHomeEnv = "XDG_STATE_HOME"
+
+// IsolateStateDirForTestProcess points XDG_STATE_HOME at a fresh temp dir for
+// the rest of the test process, so servers that tests run in-process write
+// their crash checkpoints there instead of into the user's ~/.local/state.
+func IsolateStateDirForTestProcess(prefix string) (func(), error) {
+	stateDir, err := os.MkdirTemp("", sanitizeSocketDirPrefix(prefix)+"-state-")
+	if err != nil {
+		return nil, fmt.Errorf("creating isolated state dir: %w", err)
+	}
+	if err := os.Setenv(StateHomeEnv, stateDir); err != nil {
+		_ = os.RemoveAll(stateDir)
+		return nil, fmt.Errorf("setting %s: %w", StateHomeEnv, err)
+	}
+	return func() { _ = os.RemoveAll(stateDir) }, nil
+}
+
 // ShortTempDir returns a fresh directory, removed at test cleanup, whose path
 // is short enough to hold Unix sockets. t.TempDir() lives under $TMPDIR, which
 // on macOS is a /var/folders/... path long enough that a socket inside it can

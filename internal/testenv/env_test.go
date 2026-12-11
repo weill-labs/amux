@@ -179,3 +179,25 @@ func TestUpsertEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestIsolateStateDirForTestProcess(t *testing.T) {
+	// Not parallel: the helper sets XDG_STATE_HOME for the whole process;
+	// t.Setenv restores the original value afterwards.
+	t.Setenv(StateHomeEnv, "/original-state-home")
+
+	cleanup, err := IsolateStateDirForTestProcess("state/test")
+	if err != nil {
+		t.Fatalf("IsolateStateDirForTestProcess: %v", err)
+	}
+	dir := os.Getenv(StateHomeEnv)
+	if dir == "/original-state-home" || dir == "" {
+		t.Fatalf("%s = %q, want a fresh temp dir", StateHomeEnv, dir)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("isolated state dir %q not created: %v", dir, err)
+	}
+	cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("cleanup left %q behind (stat err %v)", dir, err)
+	}
+}

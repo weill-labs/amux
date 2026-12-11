@@ -8,10 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/testenv"
 )
 
 const serverSplitCountChildEnv = "AMUX_SERVER_SPLIT_COUNT_CHILD"
+
+// userCrashCheckpointDir is where crash checkpoints would go without
+// TestMain's isolation: the user's real state dir.
+var userCrashCheckpointDir string
 
 func TestMain(m *testing.M) {
 	flag.Parse()
@@ -30,8 +35,16 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "isolating socket dir: %v\n", err)
 		os.Exit(1)
 	}
+	userCrashCheckpointDir = checkpoint.CrashCheckpointDir()
+	cleanupState, err := testenv.IsolateStateDirForTestProcess("internal-server")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "isolating state dir: %v\n", err)
+		cleanup()
+		os.Exit(1)
+	}
 
 	code := m.Run()
+	cleanupState()
 	cleanup()
 	os.Exit(code)
 }

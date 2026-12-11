@@ -205,6 +205,9 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 		env = removeEnv(env, key)
 	}
 	env = upsertEnv(env, "HOME", home)
+	// Pin the state dir under the test home too: an XDG_STATE_HOME inherited
+	// from the user's shell would otherwise send crash checkpoints there.
+	env = upsertEnv(env, "XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 	env = upsertEnv(env, "AMUX_LOG_DIR", logDir)
 	env = applyTestSocketDirEnv(env)
 	env = upsertEnv(env, "AMUX_COLOR_PROFILE", "TrueColor")
