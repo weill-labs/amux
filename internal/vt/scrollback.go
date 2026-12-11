@@ -32,6 +32,15 @@ type Scrollback struct {
 	firstRow int
 	endRow   int
 	maxLines int
+	// maxBytes caps Bytes(); 0 means no cap. Like Ghostty's
+	// scrollback-limit, it is enforced by dropping whole pages, oldest
+	// first, and always keeps the newest page.
+	maxBytes uint64
+	// bytes is the memory held by pages and their line records.
+	bytes int
+	// tablesCompacted is tables.bytes after the last compaction; the tables
+	// are compacted again once they double.
+	tablesCompacted int
 	// spare is the last page dropped, kept to hold new rows instead of
 	// allocating a page (Ghostty reuses the pruned page the same way).
 	spare *histPage
@@ -248,7 +257,7 @@ func (s *Scrollback) PushWrapped(line uv.Line, wrapped bool) {
 // line (LAB-1803), but not from a soft-wrapped row: its blanks are part of
 // the text that continues on the next row.
 func (s *Scrollback) pushRow(line uv.Line, used int, wrapped bool) {
-	if s == nil || s.maxLines <= 0 {
+	if s == nil {
 		return
 	}
 	width := len(line)
@@ -260,9 +269,46 @@ func (s *Scrollback) pushRow(line uv.Line, used int, wrapped bool) {
 		}
 	}
 	s.appendRow(line[:n], width, wrapped)
-	if over := s.Len() - s.maxLines; over > 0 {
+	s.enforceLimits()
+}
+
+// enforceLimits drops the oldest rows until the buffer is within its line
+// and byte limits.
+func (s *Scrollback) enforceLimits() {
+	if over := s.Len() - s.maxLines; s.maxLines > 0 && over > 0 {
 		s.evictRows(over)
 	}
+	if s.maxBytes == 0 {
+		return
+	}
+	for len(s.pages) > 1 && s.Bytes() > s.maxBytes {
+		s.firstRow = s.pageAbs[1]
+		s.dropFirstPage()
+	}
+	if s.tables.bytes > max(2*s.tablesCompacted, histTablesCompactMin) {
+		s.compactTables()
+	}
+}
+
+// histTablesCompactMin is the table size below which the tables are never
+// compacted.
+const histTablesCompactMin = 64 << 10
+
+// compactTables rebuilds the style, hyperlink, and grapheme tables from the
+// cells still held, dropping the entries only evicted rows used.
+func (s *Scrollback) compactTables() {
+	old := s.tables
+	s.tables = histTables{}
+	for _, pg := range s.pages {
+		for i, v := range pg.cells {
+			if v&cellSpacerFlag != 0 {
+				continue
+			}
+			c := old.unpack(v)
+			pg.cells[i] = s.tables.pack(&c)
+		}
+	}
+	s.tablesCompacted = s.tables.bytes
 }
 
 // appendRow stores one row, extending the newest line when the row before
@@ -284,6 +330,7 @@ func (s *Scrollback) appendRow(cells uv.Line, width int, wrapped bool) {
 	if ln == nil {
 		pg.lines = append(pg.lines, histLine{start: uint32(len(pg.cells)), width: uint16(min(width, 1<<16-1))})
 		pg.rowStart = append(pg.rowStart, pg.rowStart[len(pg.rowStart)-1])
+		s.bytes += histLineBytes
 		ln = &pg.lines[len(pg.lines)-1]
 	}
 	rowCols := 0
@@ -338,6 +385,7 @@ func (s *Scrollback) tailPage(n int) *histPage {
 	if len(s.pages) == 0 {
 		s.firstRow = s.endRow
 	}
+	s.bytes += pageBaseBytes(pg)
 	s.pages = append(s.pages, pg)
 	s.pageAbs = append(s.pageAbs, s.endRow)
 	return pg
@@ -356,6 +404,7 @@ func (s *Scrollback) evictRows(n int) {
 }
 
 func (s *Scrollback) dropFirstPage() {
+	s.bytes -= pageBaseBytes(s.pages[0]) + len(s.pages[0].lines)*histLineBytes
 	if pg := s.pages[0]; cap(pg.cells) == histPageCells {
 		pg.cells = pg.cells[:0]
 		pg.lines = pg.lines[:0]
@@ -372,6 +421,8 @@ func (s *Scrollback) dropFirstPage() {
 
 func (s *Scrollback) reset() {
 	s.spare = nil
+	s.bytes = 0
+	s.tablesCompacted = 0
 	s.pages = nil
 	s.pageAbs = nil
 	s.firstRow, s.endRow = 0, 0
@@ -530,9 +581,11 @@ func (s *Scrollback) dropNewestRow() {
 	if ln.rows == 0 {
 		pg.lines = pg.lines[:k]
 		pg.rowStart = pg.rowStart[:k+1]
+		s.bytes -= histLineBytes
 	}
 	s.endRow--
 	if len(pg.lines) == 0 || s.endRow <= s.pageAbs[len(s.pages)-1] {
+		s.bytes -= pageBaseBytes(pg) + len(pg.lines)*histLineBytes
 		s.pages[len(s.pages)-1] = nil
 		s.pages = s.pages[:len(s.pages)-1]
 		s.pageAbs = s.pageAbs[:len(s.pageAbs)-1]
@@ -568,9 +621,28 @@ func (s *Scrollback) SetMaxLines(maxLines int) {
 		return
 	}
 	s.maxLines = maxLines
-	if over := s.Len() - maxLines; over > 0 {
-		s.evictRows(over)
+	s.enforceLimits()
+}
+
+// SetLimits sets both limits: at most maxLines rows (0 means no line
+// limit) and at most maxBytes of memory (0 means no byte limit). The byte
+// limit evicts whole pages, oldest first, and always keeps the newest page,
+// so a limit smaller than a page keeps one page of history.
+func (s *Scrollback) SetLimits(maxLines int, maxBytes uint64) {
+	if s == nil {
+		return
 	}
+	s.maxLines = max(maxLines, 0)
+	s.maxBytes = maxBytes
+	s.enforceLimits()
+}
+
+// MaxBytes returns the byte limit; 0 means none.
+func (s *Scrollback) MaxBytes() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.maxBytes
 }
 
 // Clear removes all lines from the scrollback buffer.
@@ -628,15 +700,19 @@ func (s *Scrollback) Bytes() uint64 {
 	if s == nil {
 		return 0
 	}
-	total := s.tables.bytes
-	for _, pg := range s.pages {
-		total += cap(pg.cells)*8 +
-			cap(pg.lines)*int(unsafe.Sizeof(histLine{})) +
-			cap(pg.rowStart)*int(unsafe.Sizeof(0)) +
-			int(unsafe.Sizeof(histPage{}))
-	}
-	total += cap(s.pages)*int(unsafe.Sizeof((*histPage)(nil))) + cap(s.pageAbs)*int(unsafe.Sizeof(0))
-	return uint64(total)
+	return uint64(s.bytes + s.tables.bytes + len(s.pages)*histPageRefBytes)
+}
+
+// Memory accounting sizes.
+const (
+	// histLineBytes is a line record and its rowStart entry.
+	histLineBytes = int(unsafe.Sizeof(histLine{}) + unsafe.Sizeof(0))
+	// histPageRefBytes is a page's entries in pages and pageAbs.
+	histPageRefBytes = int(unsafe.Sizeof((*histPage)(nil)) + unsafe.Sizeof(0))
+)
+
+func pageBaseBytes(pg *histPage) int {
+	return cap(pg.cells)*8 + int(unsafe.Sizeof(histPage{}))
 }
 
 // isBlank reports whether c is a zero cell or equal to [uv.EmptyCell]. It is

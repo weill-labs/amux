@@ -210,3 +210,105 @@ func BenchmarkScrollbackLine(b *testing.B) {
 		i++
 	}
 }
+
+func TestScrollbackByteLimitEvictsWholePagesOldestFirst(t *testing.T) {
+	t.Parallel()
+
+	const width = 100
+	tests := []struct {
+		name      string
+		maxBytes  uint64
+		wantPages int
+	}{
+		{name: "three pages", maxBytes: 3 * histPageCells * 8 * 105 / 100, wantPages: 3},
+		{name: "smaller than a page keeps the newest page", maxBytes: 1024, wantPages: 1},
+		{name: "no limit", maxBytes: 0, wantPages: 1000 * width / histPageCells},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sb := NewScrollback(0)
+			sb.SetLimits(0, tt.maxBytes)
+			for i := range 1000 {
+				sb.Push(testLine(fmt.Sprintf("%04d%s", i, strings.Repeat("x", width-4)), width))
+			}
+
+			if got := len(sb.pages); got < tt.wantPages || got > tt.wantPages+1 {
+				t.Fatalf("pages = %d, want %d (or one more, partly filled)", got, tt.wantPages)
+			}
+			if tt.maxBytes > 0 && len(sb.pages) > 1 && sb.Bytes() > tt.maxBytes {
+				t.Fatalf("Bytes() = %d, over the %d limit", sb.Bytes(), tt.maxBytes)
+			}
+			if got := lineText(sb.Line(sb.Len() - 1))[:4]; got != "0999" {
+				t.Fatalf("newest line = %q..., want 0999", got)
+			}
+			// What is left starts where a page started: whole pages went.
+			if got := sb.firstRow; got != sb.pageAbs[0] {
+				t.Fatalf("first row %d is not the start of the oldest page (%d)", got, sb.pageAbs[0])
+			}
+		})
+	}
+}
+
+func TestScrollbackLineLimitStillAppliesUnderAByteLimit(t *testing.T) {
+	t.Parallel()
+
+	sb := NewScrollback(0)
+	sb.SetLimits(10, 1<<30)
+	for i := range 100 {
+		sb.Push(testLine(fmt.Sprint(i), 10))
+	}
+
+	if got := scrollbackText(sb); !slices.Equal(got, []string{"90", "91", "92", "93", "94", "95", "96", "97", "98", "99"}) {
+		t.Fatalf("lines = %q, want the 10 newest", got)
+	}
+}
+
+func TestScrollbackCompactsTablesOfEvictedStyles(t *testing.T) {
+	t.Parallel()
+
+	sb := NewScrollback(0)
+	sb.SetLimits(0, 4*histPageCells*8)
+	// Every row has its own truecolor style, as a gradient or a log with
+	// colored timestamps would.
+	for i := range 20000 {
+		line := testLine("row", 80)
+		for x := range 3 {
+			line[x].Style = uv.Style{Fg: color.RGBA{R: uint8(i), G: uint8(i >> 8), B: uint8(i >> 16), A: 255}}
+		}
+		sb.Push(line)
+	}
+
+	if got, limit := len(sb.tables.styles), 2*sb.Len()+histTablesCompactMin; got > limit {
+		t.Fatalf("style table holds %d entries for %d rows, want compaction to keep it under %d", got, sb.Len(), limit)
+	}
+	newest := sb.Line(sb.Len() - 1)
+	i := 19999
+	want := uv.Style{Fg: color.RGBA{R: uint8(i), G: uint8(i >> 8), B: uint8(i >> 16), A: 255}}
+	if !newest[0].Style.Equal(&want) {
+		t.Fatalf("newest row style = %#v after compaction, want %#v", newest[0].Style, want)
+	}
+}
+
+func TestScrollbackBytesTracksPopsAndClears(t *testing.T) {
+	t.Parallel()
+
+	sb := NewScrollback(0)
+	sb.SetLimits(0, 0)
+	empty := sb.Bytes()
+	for i := range 5000 {
+		sb.Push(testLine(fmt.Sprint(i), 80))
+	}
+	full := sb.Bytes()
+	sb.PopNewest(4000)
+	popped := sb.Bytes()
+	sb.Clear()
+
+	if !(empty < popped && popped < full) {
+		t.Fatalf("Bytes() empty=%d popped=%d full=%d, want empty < popped < full", empty, popped, full)
+	}
+	if got := sb.Bytes(); got != empty {
+		t.Fatalf("Bytes() after Clear = %d, want %d", got, empty)
+	}
+}
