@@ -190,10 +190,12 @@ func TestWaitExited_DoesNotTreatQuietBusyPaneAsExited(t *testing.T) {
 	h.startLongSleep("pane-1")
 
 	// Wait until the busy pane is quiet enough to count as idle, then check
-	// that quiet is still not mistaken for exited.
+	// that quiet is still not mistaken for exited. wait exited decides from
+	// the foreground process as soon as it starts, and the pane went quiet
+	// before that, so a short window is enough to catch a false "exited".
 	h.waitIdle("pane-1")
 
-	out := h.runCmd("wait", "exited", "pane-1", "--timeout", "1s")
+	out := h.runCmd("wait", "exited", "pane-1", "--timeout", "250ms")
 	if !strings.Contains(out, "timeout") {
 		t.Fatalf("quiet busy pane should not be treated as exited, got: %s", strings.TrimSpace(out))
 	}
