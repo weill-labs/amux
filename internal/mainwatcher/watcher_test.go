@@ -24,10 +24,81 @@ type fakeRepo struct {
 	suite    []string // top-level tests in the suite
 	buildErr bool     // the suite fails to build at newest
 
+	// Coverage: the unit run's profile (unitErr fails it and writes none),
+	// the integration profile covdata writes (also makes the suite run
+	// leave coverage data in GOCOVERDIR), and the diff the watcher analyzes.
+	unitProfile  string
+	unitErr      bool
+	unitFailKeep bool   // unit run fails but still writes its profile
+	unitOutput   string // the unit run's output when it fails
+	integProfile string
+	covdataErr   bool
+	diff         string
+	diffErr      bool
+	noGoMod      bool
+
 	worktree string
 	current  string
 	runs     map[string]int
 	calls    []string
+}
+
+// goArgs strips a leading `env VAR=... go` or `lockf -k LOCK env VAR=... go`
+// and returns the go arguments and the env assignments.
+func goArgs(name string, args []string) (goArgs, env []string) {
+	if name == "go" {
+		return args, nil
+	}
+	for i, a := range args {
+		if a == "go" {
+			return args[i+1:], env
+		}
+		if strings.Contains(a, "=") {
+			env = append(env, a)
+		}
+	}
+	return nil, env
+}
+
+func flagValue(args []string, prefix string) string {
+	for _, a := range args {
+		if v, ok := strings.CutPrefix(a, prefix); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func (f *fakeRepo) goCommand(name string, args []string) ([]byte, error) {
+	goargs, env := goArgs(name, args)
+	switch {
+	case len(goargs) > 1 && goargs[0] == "test" && flagValue(goargs, "-coverprofile=") != "":
+		if f.unitErr {
+			return []byte("FAIL\nbuild failed"), errors.New("exit status 1")
+		}
+		if err := os.WriteFile(flagValue(goargs, "-coverprofile="), []byte(f.unitProfile), 0o644); err != nil {
+			f.t.Fatal(err)
+		}
+		if f.unitFailKeep {
+			return []byte(f.unitOutput), errors.New("exit status 1")
+		}
+		return nil, nil
+	case len(goargs) > 1 && goargs[0] == "tool" && goargs[1] == "covdata":
+		if f.covdataErr {
+			return []byte("covdata: bad file"), errors.New("exit status 1")
+		}
+		return nil, os.WriteFile(flagValue(goargs, "-o="), []byte(f.integProfile), 0o644)
+	}
+	if dir := flagValue(env, "GOCOVERDIR="); dir != "" && f.integProfile != "" {
+		perTest := filepath.Join(dir, "TestA")
+		if err := os.MkdirAll(perTest, 0o755); err != nil {
+			f.t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(perTest, "covcounters.1"), []byte("x"), 0o644); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	return f.goTest(goargs), nil
 }
 
 func (f *fakeRepo) run(_ context.Context, dir, name string, args ...string) ([]byte, error) {
@@ -52,6 +123,11 @@ func (f *fakeRepo) run(_ context.Context, dir, name string, args ...string) ([]b
 		if err := os.MkdirAll(f.worktree, 0o755); err != nil {
 			f.t.Fatal(err)
 		}
+		if !f.noGoMod {
+			if err := os.WriteFile(filepath.Join(f.worktree, "go.mod"), []byte("module example.com/m\n\ngo 1.26\n"), 0o644); err != nil {
+				f.t.Fatal(err)
+			}
+		}
 		return nil, os.WriteFile(filepath.Join(f.worktree, ".git"), []byte("gitdir: x\n"), 0o644)
 	case name == "git" && args[0] == "checkout":
 		if dir != f.worktree {
@@ -61,8 +137,13 @@ func (f *fakeRepo) run(_ context.Context, dir, name string, args ...string) ([]b
 		return nil, nil
 	case name == "git" && args[0] == "clean":
 		return nil, nil
-	case name == "lockf" || name == "go":
-		return f.goTest(args), nil
+	case name == "git" && args[0] == "diff":
+		if f.diffErr {
+			return []byte("fatal: bad revision"), errors.New("exit status 128")
+		}
+		return []byte(f.diff), nil
+	case name == "lockf" || name == "go" || name == "env":
+		return f.goCommand(name, args)
 	case name == "amux":
 		return nil, nil
 	}

@@ -36,6 +36,18 @@ type Config struct {
 	SuiteArgs []string
 	// Reruns is how many times each failing test reruns alone.
 	Reruns int
+	// Coverage turns on diff coverage: the suite runs with GOCOVERDIR, the
+	// unit tests run with -coverprofile, and the report gives the merged
+	// coverage of the changed lines. It only reports; it never fails a run.
+	Coverage bool
+	// CoverageTarget is the diff coverage percentage reports flag commits
+	// under (default DefaultCoverageTarget).
+	CoverageTarget float64
+	// GoPath, when set, is PATH for the unit coverage run and coverage
+	// tools. Packages without test files fail to build under -coverprofile
+	// when the go on PATH is older than the toolchain go.mod selects, so
+	// the caller puts that toolchain's bin first.
+	GoPath string
 }
 
 // Watcher tests new origin/main commits. Its fields are its dependencies.
@@ -57,6 +69,10 @@ type Report struct {
 	FirstBad        string
 	FirstBadSubject string
 	Duration        time.Duration
+	// Coverage is the diff coverage, nil when coverage is off.
+	Coverage *CoverageResult
+	// CoverageTarget is the percentage Coverage is checked against.
+	CoverageTarget float64
 }
 
 // Status is the one-word state shown in amux: green, flaky or red.
@@ -77,6 +93,14 @@ func (r Report) buildFailed() bool {
 
 // Task is the short line shown as the pane's task in `amux list`.
 func (r Report) Task() string {
+	task := r.suiteTask()
+	if r.Coverage != nil {
+		task += r.Coverage.taskSuffix(r.CoverageTarget)
+	}
+	return task
+}
+
+func (r Report) suiteTask() string {
 	short := shortSHA(r.Commit)
 	switch r.Status() {
 	case "green":
@@ -108,6 +132,9 @@ func (r Report) Lines() []string {
 	if r.FirstBad != "" {
 		lines = append(lines, fmt.Sprintf("  first bad commit: %s %s", r.FirstBad, r.FirstBadSubject))
 	}
+	if r.Coverage != nil {
+		lines = append(lines, r.Coverage.lines(r.CoverageTarget)...)
+	}
 	return lines
 }
 
@@ -138,7 +165,11 @@ func (w *Watcher) Tick(ctx context.Context) (*Report, error) {
 		return nil, err
 	}
 
-	report, err := w.testCommit(ctx, newest, w.landedSince(ctx, last, newest))
+	base := last
+	if base == "" {
+		base = newest + "^"
+	}
+	report, err := w.testCommit(ctx, newest, base, w.landedSince(ctx, last, newest))
 	if err != nil {
 		return nil, err
 	}
@@ -169,18 +200,31 @@ func (w *Watcher) landedSince(ctx context.Context, last, newest string) []string
 	return commits
 }
 
-func (w *Watcher) testCommit(ctx context.Context, sha string, landed []string) (Report, error) {
+// testCommit tests sha. base is where its diff coverage starts.
+func (w *Watcher) testCommit(ctx context.Context, sha, base string, landed []string) (Report, error) {
 	start := w.Now()
-	report := Report{Commit: sha, Subject: w.subject(ctx, sha)}
+	report := Report{Commit: sha, Subject: w.subject(ctx, sha), CoverageTarget: w.coverageTarget()}
 	if err := w.checkout(ctx, sha); err != nil {
 		return report, err
 	}
 	w.logf("testing %s %s (%d new commits)", shortSHA(sha), report.Subject, len(landed))
 
 	args := append([]string{"test", "-json"}, w.SuiteArgs...)
-	out, _ := w.goTest(ctx, append(args, "./test")...)
+	var env []string
+	if w.Coverage {
+		coverDir := w.coverDir(sha)
+		defer os.RemoveAll(coverDir)
+		if err := os.MkdirAll(coverDir, 0o755); err != nil {
+			return report, fmt.Errorf("creating coverage dir: %w", err)
+		}
+		env = []string{"GOCOVERDIR=" + coverDir}
+	}
+	out, _ := w.goTestEnv(ctx, env, append(args, "./test")...)
 	report.Suite = ParseTestJSON(out)
 	w.saveOutput(sha, out)
+	if w.Coverage {
+		report.Coverage = w.measureCoverage(ctx, sha, base, w.coverDir(sha))
+	}
 
 	if !report.Suite.OK() {
 		report.Verdicts = w.classify(ctx, report.Suite.Suspects())
@@ -228,11 +272,27 @@ func (w *Watcher) breaksAt(ctx context.Context, sha string, tests []string) (boo
 
 // goTest runs go in the worktree, holding the integration-test lock.
 func (w *Watcher) goTest(ctx context.Context, args ...string) ([]byte, error) {
+	return w.goTestEnv(ctx, nil, args...)
+}
+
+// goTestEnv is goTest with extra environment variables.
+func (w *Watcher) goTestEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	if w.LockHeld {
-		return w.Run(ctx, w.WorktreeDir, "go", args...)
+		if len(env) == 0 {
+			return w.Run(ctx, w.WorktreeDir, "go", args...)
+		}
+		return w.Run(ctx, w.WorktreeDir, "env", append(append(env, "go"), args...)...)
 	}
-	lockArgs := append([]string{"-k", w.LockPath, "env", "AMUX_ITEST_LOCK_HELD=1", "go"}, args...)
+	lockArgs := append([]string{"-k", w.LockPath, "env", "AMUX_ITEST_LOCK_HELD=1"}, env...)
+	lockArgs = append(append(lockArgs, "go"), args...)
 	return w.Run(ctx, w.WorktreeDir, "lockf", lockArgs...)
+}
+
+func (w *Watcher) coverageTarget() float64 {
+	if w.CoverageTarget <= 0 {
+		return DefaultCoverageTarget
+	}
+	return w.CoverageTarget
 }
 
 func (w *Watcher) ensureWorktree(ctx context.Context) error {
@@ -279,8 +339,15 @@ func (w *Watcher) notify(ctx context.Context, r Report) {
 	if w.Pane == "" {
 		return
 	}
-	if out, err := w.Run(ctx, w.RepoDir, "amux", "meta", "set", w.Pane,
-		"task="+r.Task(), "watcher_status="+r.Status(), "watcher_commit="+r.Commit); err != nil {
+	args := []string{"meta", "set", w.Pane, "task=" + r.Task(), "watcher_status=" + r.Status(), "watcher_commit=" + r.Commit}
+	if r.Coverage != nil {
+		unit := "pass"
+		if len(r.Coverage.UnitFailures) > 0 {
+			unit = "fail"
+		}
+		args = append(args, "watcher_diff_coverage="+r.Coverage.metaValue(), "watcher_coverage_base="+r.Coverage.Base, "watcher_unit_tests="+unit)
+	}
+	if out, err := w.Run(ctx, w.RepoDir, "amux", args...); err != nil {
 		w.logf("amux meta set failed: %v %s", err, strings.TrimSpace(string(out)))
 	}
 }

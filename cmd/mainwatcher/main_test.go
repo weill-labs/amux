@@ -45,6 +45,54 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if o.cfg.Reruns != 3 || o.interval != time.Minute || o.once || o.cfg.LockHeld {
 		t.Errorf("options = %+v, want reruns 3, 1m interval, not once, lock not held", o)
 	}
+	if !o.cfg.Coverage || o.cfg.CoverageTarget != 70 {
+		t.Errorf("coverage = %v target %v, want on at 70", o.cfg.Coverage, o.cfg.CoverageTarget)
+	}
+}
+
+func TestParseOptionsCoverageFlags(t *testing.T) {
+	t.Parallel()
+
+	o, err := parseOptions([]string{"-repo", "/r", "-coverage=false", "-coverage-target", "85"},
+		&bytes.Buffer{}, envFunc(nil), func() (string, error) { return "/r", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.cfg.Coverage || o.cfg.CoverageTarget != 85 {
+		t.Fatalf("coverage = %v target %v, want off at 85", o.cfg.Coverage, o.cfg.CoverageTarget)
+	}
+}
+
+func TestToolchainPath(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		out  string
+		err  error
+		want string
+	}{
+		{name: "toolchain bin first", out: "/sdk/go1.26.0\n", want: "/sdk/go1.26.0/bin:/usr/bin"},
+		{name: "go env fails", err: errors.New("exit status 1"), want: "/usr/bin"},
+		{name: "empty GOROOT", out: "\n", want: "/usr/bin"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var call string
+			got := toolchainPath(context.Background(), func(_ context.Context, dir, name string, args ...string) ([]byte, error) {
+				call = dir + ": " + name + " " + strings.Join(args, " ")
+				return []byte(tt.out), tt.err
+			}, "/repo", "/usr/bin")
+			if got != tt.want {
+				t.Fatalf("toolchainPath = %q, want %q", got, tt.want)
+			}
+			if call != "/repo: go env GOROOT" {
+				t.Fatalf("ran %q, want go env GOROOT in /repo", call)
+			}
+		})
+	}
 }
 
 func TestParseOptionsOverrides(t *testing.T) {

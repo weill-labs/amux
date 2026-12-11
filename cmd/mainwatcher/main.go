@@ -57,6 +57,8 @@ func parseOptions(args []string, stderr io.Writer, getenv func(string) string, r
 	fs.StringVar(&o.cfg.Pane, "pane", getenv("AMUX_PANE"), "amux pane to show status on (default: $AMUX_PANE)")
 	fs.StringVar(&suiteArgs, "suite-args", "-parallel 8 -timeout 20m", "extra go test flags for the full suite run")
 	fs.IntVar(&o.cfg.Reruns, "reruns", 3, "times each failing test reruns alone")
+	fs.BoolVar(&o.cfg.Coverage, "coverage", true, "report each run's diff coverage from unit + integration tests (report only)")
+	fs.Float64Var(&o.cfg.CoverageTarget, "coverage-target", mainwatcher.DefaultCoverageTarget, "diff coverage percentage to flag commits under")
 	fs.DurationVar(&o.interval, "interval", time.Minute, "how often to fetch origin/main")
 	fs.BoolVar(&o.once, "once", false, "test the newest commit once, if new, and exit")
 	if err := fs.Parse(args); err != nil {
@@ -100,6 +102,10 @@ func run(ctx context.Context, args []string, stderr io.Writer, getenv func(strin
 	}
 	defer logFile.Close()
 
+	if o.cfg.Coverage {
+		o.cfg.GoPath = toolchainPath(ctx, runCmd, o.cfg.RepoDir, getenv("PATH"))
+	}
+
 	w := &mainwatcher.Watcher{
 		Config: o.cfg,
 		Run:    runCmd,
@@ -119,6 +125,19 @@ func run(ctx context.Context, args []string, stderr io.Writer, getenv func(strin
 		return 1
 	}
 	return 0
+}
+
+// toolchainPath returns path with the bin directory of the toolchain go.mod
+// selects first, so coverage runs never pair an older go on PATH with that
+// toolchain (see scripts/coverage.sh). It returns path unchanged when the
+// toolchain cannot be found.
+func toolchainPath(ctx context.Context, runCmd mainwatcher.RunFunc, repoDir, path string) string {
+	out, err := runCmd(ctx, repoDir, "go", "env", "GOROOT")
+	goroot := strings.TrimSpace(string(out))
+	if err != nil || goroot == "" {
+		return path
+	}
+	return filepath.Join(goroot, "bin") + string(os.PathListSeparator) + path
 }
 
 // mainCheckout returns the repository's main checkout (the parent of the
