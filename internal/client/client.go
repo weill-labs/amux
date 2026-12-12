@@ -761,12 +761,15 @@ func (cr *ClientRenderer) splitPriorityPaneOutputBatch(msgs []*RenderMsg) (prior
 	return priority, background, len(priority) != 0 && len(background) != 0
 }
 
-func (cr *ClientRenderer) executePaneOutputBatch(state *clientRenderLoopState, batch []*RenderMsg, write func(string)) bool {
+// executePaneOutputBatch applies a batch of pane output and draws or
+// schedules its frame. Pane output never asks the loop to exit, so there is
+// nothing to report back.
+func (cr *ClientRenderer) executePaneOutputBatch(state *clientRenderLoopState, batch []*RenderMsg, write func(string)) {
 	effects, bytes := cr.handlePaneOutputBatch(batch)
 	if len(effects) != 0 && state.recordPaneOutput(bytes, cr.renderOverflowThreshold()) {
 		cr.RequestFullRedraw()
 	}
-	return cr.executeRenderEffects(state, effects, write)
+	cr.executeRenderEffects(state, effects, write)
 }
 
 func (cr *ClientRenderer) handleLocalRenderMsg(state *clientRenderLoopState, msg *RenderMsg, write func(string)) bool {
@@ -1088,14 +1091,10 @@ func (cr *ClientRenderer) processRenderMsg(state *clientRenderLoopState, msg *Re
 			cr.recordRenderMsgQueueLatency(queued, pickup)
 		}
 		if priority, background, ok := cr.splitPriorityPaneOutputBatch(batch); ok {
-			if cr.executePaneOutputBatch(state, priority, write) {
-				return nil, true
-			}
-			if cr.executePaneOutputBatch(state, background, write) {
-				return nil, true
-			}
-		} else if cr.executePaneOutputBatch(state, batch, write) {
-			return nil, true
+			cr.executePaneOutputBatch(state, priority, write)
+			cr.executePaneOutputBatch(state, background, write)
+		} else {
+			cr.executePaneOutputBatch(state, batch, write)
 		}
 		return next, closed
 	}
