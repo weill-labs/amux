@@ -110,6 +110,24 @@ type ThemeConfig struct {
 	Icons       *string `toml:"icons"`
 }
 
+// RenderConfig controls how the client draws to the terminal.
+//
+// Example:
+//
+//	[render]
+//	scroll_regions = "auto" # auto | off
+type RenderConfig struct {
+	// ScrollRegions lets the client scroll full-width panes in the terminal
+	// (DECSTBM + SU) instead of redrawing rows that only moved. "off"
+	// redraws them, for terminals that mishandle scroll regions.
+	ScrollRegions string `toml:"scroll_regions"`
+}
+
+const (
+	ScrollRegionsAuto = "auto"
+	ScrollRegionsOff  = "off"
+)
+
 // Config is the top-level amux configuration.
 type Config struct {
 	ScrollbackLines *int `toml:"scrollback_lines"`
@@ -118,6 +136,7 @@ type Config struct {
 	ScrollbackLimitBytes *ScrollbackBytes `toml:"scrollback_limit_bytes"`
 	Debug                DebugConfig      `toml:"debug"`
 	Theme                ThemeConfig      `toml:"theme"`
+	Render               RenderConfig     `toml:"render"`
 }
 
 // DefaultPath returns the default config file path.
@@ -169,6 +188,9 @@ func parseConfig(data []byte) (*Config, error) {
 		return nil, err
 	}
 	if _, err := ResolveThemeIcons(cfg.Theme.Icons); err != nil {
+		return nil, err
+	}
+	if _, err := ResolveScrollRegions(cfg.Render.ScrollRegions); err != nil {
 		return nil, err
 	}
 
@@ -268,6 +290,29 @@ func (c *Config) EffectiveStatusStyle() string {
 		return StatusStyleCompact
 	}
 	return style
+}
+
+// ResolveScrollRegions reports whether a scroll_regions setting turns scroll
+// regions on. Unset means "auto".
+func ResolveScrollRegions(value string) (bool, error) {
+	switch value {
+	case "", ScrollRegionsAuto:
+		return true, nil
+	case ScrollRegionsOff:
+		return false, nil
+	default:
+		return false, fmt.Errorf(`scroll_regions must be "auto" or "off"`)
+	}
+}
+
+// ScrollRegionsEnabled reports whether the client may scroll full-width
+// panes with terminal scroll regions.
+func (c *Config) ScrollRegionsEnabled() bool {
+	if c == nil {
+		return true
+	}
+	enabled, err := ResolveScrollRegions(c.Render.ScrollRegions)
+	return err != nil || enabled
 }
 
 func ResolveThemeIcons(icons *string) (string, error) {

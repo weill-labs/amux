@@ -52,9 +52,15 @@ type Compositor struct {
 	prevGridSnap      atomic.Pointer[ScreenGrid]
 	prevGridLayoutKey string
 	prevCursor        cursorRenderState
-	colorProfile      termenv.Profile
-	iconSet           IconSet
-	statusStyle       string
+	// scrollRegions lets diff frames scroll full-width bands of the outer
+	// terminal (DECSTBM + SU) instead of rewriting rows that only moved.
+	scrollRegions bool
+	// scrollPushed holds each pane's ScrollbackPushed count as of the frame
+	// that last composed it, for the scroll hint of the next one.
+	scrollPushed map[uint32]uint64
+	colorProfile termenv.Profile
+	iconSet      IconSet
+	statusStyle  string
 }
 
 type cursorRenderState struct {
@@ -85,6 +91,8 @@ func NewCompositor(width, height int, sessionName string) *Compositor {
 		colorProfile: defaultColorProfile,
 		iconSet:      DefaultIconSet(),
 		statusStyle:  config.StatusStyleCompact,
+		// The config default ("auto"); clients apply the user's setting.
+		scrollRegions: true,
 	}
 }
 
@@ -288,8 +296,14 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 ) (string, RenderStats) {
 	layoutHeight := c.layoutHeightForHelpBar(overlay.HelpBar)
 	layoutKey := c.layoutReuseKey(root, activePaneID, layoutHeight)
+	fullBuild := c.needsFullBuild(layoutKey, fullRedraw)
 	newGrid, panesComposited := c.buildGridWithOverlayDirty(root, activePaneID, lookup, overlay, dirtyPanes, fullRedraw)
-	changes := DiffGrid(c.prevGrid, newGrid)
+	var scrollOps []scrollOp
+	if c.scrollRegions && !fullBuild && !overlayCoversPanes(overlay) {
+		scrollOps = planScrollOps(c.prevGrid, newGrid, c.scrollCandidates(root, lookup, dirtyPanes, layoutHeight))
+	}
+	c.recordScrollPushes(root, lookup, dirtyPanes, fullBuild)
+	changes := DiffGrid(applyScrollOps(c.prevGrid, scrollOps), newGrid)
 	c.prevGrid = newGrid
 	c.publishPrevGridSnapshot(newGrid)
 	c.prevGridLayoutKey = layoutKey
@@ -297,7 +311,8 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	cursorChanged := !c.prevCursor.equal(nextCursor)
 	c.prevCursor = nextCursor
 
-	if len(changes) == 0 && !cursorChanged {
+	drawing := len(changes) > 0 || len(scrollOps) > 0
+	if !drawing && !cursorChanged {
 		return "", RenderStats{
 			CellsDiffed:     0,
 			PanesComposited: panesComposited,
@@ -307,26 +322,39 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	var buf strings.Builder
 	buf.Grow(c.width * c.height) // rough estimate
 
-	if len(changes) > 0 || !nextCursor.visible {
+	if drawing || !nextCursor.visible {
 		buf.WriteString(HideCursor)
 	}
 	// Reset all styles before emitting diffs. The terminal retains the
 	// "current style" from the previous frame's last cell write (typically
 	// the global bar with bg=surface0). Without a reset, EmitDiff's first
 	// StyleDiff(nil → cell) only sets the needed attributes, leaving stale
-	// bg/fg from the prior frame to bleed into content cells.
-	if len(changes) > 0 {
+	// bg/fg from the prior frame to bleed into content cells. Scroll ops
+	// need it too: the rows they vacate are filled with the current
+	// background. No hyperlink is open here: every frame closes its own.
+	if drawing {
 		buf.WriteString(Reset)
 	}
+	writeScrollOps(&buf, scrollOps)
 	buf.WriteString(emitDiffWithProfile(changes, c.colorProfile))
 
 	// Position cursor.
-	c.renderCursorTransition(&buf, nextCursor, len(changes) > 0)
+	c.renderCursorTransition(&buf, nextCursor, drawing)
 
 	return buf.String(), RenderStats{
 		CellsDiffed:     len(changes),
 		PanesComposited: panesComposited,
 	}
+}
+
+// SetScrollRegions turns scroll ops in diff frames on or off.
+func (c *Compositor) SetScrollRegions(enabled bool) {
+	c.scrollRegions = enabled
+}
+
+// ScrollRegions reports whether diff frames may use scroll ops.
+func (c *Compositor) ScrollRegions() bool {
+	return c.scrollRegions
 }
 
 // ClearPrevGrid forces a full repaint on the next RenderDiff call.
@@ -336,6 +364,7 @@ func (c *Compositor) ClearPrevGrid() {
 
 func (c *Compositor) clearPrevGrid() {
 	c.prevGrid = nil
+	c.scrollPushed = nil
 	c.prevGridSnap.Store(nil)
 	c.prevGridLayoutKey = ""
 	c.prevCursor = cursorRenderState{}

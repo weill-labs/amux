@@ -454,6 +454,9 @@ func terminalExitSequence(caps proto.ClientCapabilities) string {
 	}
 	b.WriteString(render.FocusDisable)
 	b.WriteString(render.MouseDisable)
+	// Frames reset the scroll region they set, but a client killed mid-frame
+	// must not leave one behind.
+	b.WriteString(render.ResetScrollRegion)
 	b.WriteString(render.AltScreenExit)
 	b.WriteString(render.ResetTitle)
 	return b.String()
@@ -549,6 +552,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	cr := newAttachClientRenderer(cols, rows, scrollback, stdout, processEnviron{}, termenv.WithTTY(true))
 	cr.SetCapabilities(negotiatedAttachCaps)
 	cr.SetStatusStyle(cfg.EffectiveStatusStyle())
+	cr.SetScrollRegions(cfg.ScrollRegionsEnabled())
 	cr.ConfigureTheme(cfg)
 	cr.OnUIEvent = func(name string) {
 		_ = sender.Send(&proto.Message{

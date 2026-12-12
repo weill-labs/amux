@@ -400,6 +400,18 @@ scrollback_limit_bytes = 20000000  # optional: memory each pane's history may ho
 scrollback_lines = 5000            # optional: also cap history at this many lines (default: no line cap, must be >= 1)
 ```
 
+### Rendering
+
+```toml
+[render]
+scroll_regions = "auto"    # optional: auto | off (default: auto)
+```
+
+With `auto`, when a full-width or zoomed pane scrolls, the client asks the
+terminal to scroll those rows (DECSTBM + SU) and redraws only the new lines,
+instead of redrawing every row. Set `off` if a terminal draws scrolling panes
+wrongly; every row is then redrawn as before.
+
 ### Debugging
 
 ```toml

@@ -139,6 +139,55 @@ func TestEffectiveStatusStyleDefaultsToCompact(t *testing.T) {
 	}
 }
 
+func TestRenderScrollRegions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		want    bool
+		wantErr string
+	}{
+		{name: "unset", content: "", want: true},
+		{name: "auto", content: "[render]\nscroll_regions = \"auto\"\n", want: true},
+		{name: "off", content: "[render]\nscroll_regions = \"off\"\n", want: false},
+		{name: "invalid", content: "[render]\nscroll_regions = \"sometimes\"\n", wantErr: `scroll_regions must be "auto" or "off"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := parseConfig([]byte(tt.content))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("parseConfig() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseConfig: %v", err)
+			}
+			if got := cfg.ScrollRegionsEnabled(); got != tt.want {
+				t.Fatalf("ScrollRegionsEnabled() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestScrollRegionsEnabledWithoutAValidConfig(t *testing.T) {
+	t.Parallel()
+
+	var nilCfg *Config
+	if !nilCfg.ScrollRegionsEnabled() {
+		t.Fatal("nil config ScrollRegionsEnabled() = false, want the auto default")
+	}
+	// Load rejects bad values, so this only arises for a hand-built Config.
+	bad := &Config{Render: RenderConfig{ScrollRegions: "sometimes"}}
+	if !bad.ScrollRegionsEnabled() {
+		t.Fatal("ScrollRegionsEnabled() with an invalid value = false, want the auto default")
+	}
+}
+
 func TestLoadRejectsInvalidThemeStatusStyle(t *testing.T) {
 	t.Parallel()
 

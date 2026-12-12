@@ -78,3 +78,25 @@ func TestClientRendererSetStatusStyleUpdatesCompositor(t *testing.T) {
 		t.Fatalf("StatusStyle() = %q, want %q", got, config.StatusStylePowerline)
 	}
 }
+
+func TestClientRendererSetScrollRegions(t *testing.T) {
+	t.Parallel()
+
+	var nilClient *ClientRenderer
+	nilClient.SetScrollRegions(false)
+	(&ClientRenderer{}).SetScrollRegions(false)
+
+	cr := buildTestRenderer(t)
+	enabled := func() bool {
+		return withRendererActorValue(cr.renderer, func(st *rendererActorState) bool {
+			return st.compositor.ScrollRegions()
+		})
+	}
+	if !enabled() {
+		t.Fatal("scroll regions off by default, want on (auto)")
+	}
+	cr.SetScrollRegions(false)
+	if enabled() {
+		t.Fatal("scroll regions still on after SetScrollRegions(false)")
+	}
+}

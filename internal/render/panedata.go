@@ -47,6 +47,14 @@ type PaneCellReader interface {
 	CellFieldsAt(col, row int, active bool) (char string, link uv.Link, style uv.Style, width int)
 }
 
+// ScrollbackPushCounter is an optional PaneData method: the cumulative count
+// of rows the pane's terminal has scrolled off its top into scrollback. The
+// compositor reads it as a hint for how far a pane scrolled between frames;
+// every hint is verified against the grids before it is used.
+type ScrollbackPushCounter interface {
+	ScrollbackPushed() uint64
+}
+
 // PaneMeta implements PaneData's metadata methods (ID through IsLead) from a
 // pane snapshot. Embed it in a PaneData implementation.
 type PaneMeta struct {

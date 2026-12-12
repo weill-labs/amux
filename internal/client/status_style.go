@@ -7,6 +7,17 @@ func (cr *ClientRenderer) SetStatusStyle(style string) {
 	cr.renderer.SetStatusStyle(style)
 }
 
+// SetScrollRegions turns scroll-region frames (config [render]
+// scroll_regions) on or off.
+func (cr *ClientRenderer) SetScrollRegions(enabled bool) {
+	if cr == nil || cr.renderer == nil {
+		return
+	}
+	cr.renderer.withActor(func(st *rendererActorState) {
+		st.compositor.SetScrollRegions(enabled)
+	})
+}
+
 func (r *Renderer) SetStatusStyle(style string) {
 	r.withActor(func(st *rendererActorState) {
 		st.compositor.SetStatusStyle(style)

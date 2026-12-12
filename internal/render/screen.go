@@ -522,9 +522,7 @@ func (c *Compositor) buildGridWithOverlayDirty(
 	fullRedraw bool,
 ) (*ScreenGrid, int) {
 	layoutHeight := c.layoutHeightForHelpBar(overlay.HelpBar)
-	layoutKey := c.layoutReuseKey(root, activePaneID, layoutHeight)
-	layoutChanged := c.prevGridLayoutKey != "" && c.prevGridLayoutKey != layoutKey
-	if fullRedraw || c.prevGrid == nil || layoutChanged {
+	if c.needsFullBuild(c.layoutReuseKey(root, activePaneID, layoutHeight), fullRedraw) {
 		return c.buildGridWithOverlay(root, activePaneID, lookup, overlay)
 	}
 
@@ -583,6 +581,13 @@ func (c *Compositor) buildGridWithOverlayDirty(
 	}
 
 	return g, compositedPanes
+}
+
+// needsFullBuild reports whether the next grid must be composed from scratch
+// rather than from prevGrid plus the dirty panes.
+func (c *Compositor) needsFullBuild(layoutKey string, fullRedraw bool) bool {
+	layoutChanged := c.prevGridLayoutKey != "" && c.prevGridLayoutKey != layoutKey
+	return fullRedraw || c.prevGrid == nil || layoutChanged
 }
 
 func markDirtyRow(rows []bool, y int) {

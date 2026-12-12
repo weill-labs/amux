@@ -188,12 +188,12 @@ func TestTerminalExitSequence(t *testing.T) {
 	}{
 		{
 			name: "legacy",
-			want: render.FocusDisable + render.MouseDisable + render.AltScreenExit + render.ResetTitle,
+			want: render.FocusDisable + render.MouseDisable + render.ResetScrollRegion + render.AltScreenExit + render.ResetTitle,
 		},
 		{
 			name: "kitty keyboard",
 			caps: proto.ClientCapabilities{KittyKeyboard: true},
-			want: render.KittyKeyboardDisable + render.FocusDisable + render.MouseDisable + render.AltScreenExit + render.ResetTitle,
+			want: render.KittyKeyboardDisable + render.FocusDisable + render.MouseDisable + render.ResetScrollRegion + render.AltScreenExit + render.ResetTitle,
 		},
 	}
 
