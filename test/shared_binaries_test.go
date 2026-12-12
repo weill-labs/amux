@@ -16,6 +16,20 @@ func TestPrivateAmuxBinIsHardLinkToSharedBinary(t *testing.T) {
 	assertSameFile(t, private, amuxBin)
 }
 
+// A private link is a name of the shared binary, which other tests are still
+// executing. It must outlive its test: once a deleted name is the one macOS
+// scans at exec, the scan fails and the launch is SIGKILLed.
+func TestPrivateAmuxBinOutlivesItsTest(t *testing.T) {
+	t.Parallel()
+
+	var private string
+	t.Run("owner", func(t *testing.T) {
+		private = privateAmuxBin(t)
+	})
+	// The subtest and its cleanups have finished here.
+	assertSameFile(t, private, amuxBin)
+}
+
 // The shared binary is read-only, so writing into a private link in place
 // fails loudly instead of corrupting every other test's binary.
 func TestPrivateAmuxBinRejectsInPlaceWrites(t *testing.T) {

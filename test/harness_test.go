@@ -129,11 +129,30 @@ func prepareSharedBinaries(bin string) (string, error) {
 func privateAmuxBin(tb testing.TB) string {
 	tb.Helper()
 
-	dstPath := filepath.Join(tb.TempDir(), "amux")
+	dstPath := filepath.Join(privateBinDir(tb), "amux")
 	if err := os.Link(amuxBin, dstPath); err != nil {
 		tb.Fatalf("linking private amux binary: %v", err)
 	}
 	return dstPath
+}
+
+// privateBinDir returns a new directory for hard links to the shared
+// binaries. It lives until the end of the run, not the end of the test.
+//
+// Hard links share one vnode, and macOS's exec-time malware scan opens that
+// vnode by whichever of its names the kernel last cached, which may be
+// another test's link. If that name was already deleted, syspolicyd cannot
+// read the file and SIGKILLs the new process as a malware rejection
+// ("Killed: 9" at launch, about 1 in 6000 execs under parallel load). So no
+// name of a shared binary may be deleted while the run can still exec it.
+func privateBinDir(tb testing.TB) string {
+	tb.Helper()
+
+	dir, err := os.MkdirTemp(filepath.Dir(amuxBin), "private-")
+	if err != nil {
+		tb.Fatalf("creating private binary dir: %v", err)
+	}
+	return dir
 }
 
 // gitLocalEnvVars matches `git rev-parse --local-env-vars` (git 2.5x).

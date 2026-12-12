@@ -105,10 +105,10 @@ func buildWarmReadOnlyAmux(path, marker string) error {
 }
 
 // privateMarkedAmuxBin hard-links src, one of the markedAmuxBinaries, to name
-// in a test-owned directory.
+// in a new run-scoped directory (see privateBinDir).
 func privateMarkedAmuxBin(tb testing.TB, src, name string) string {
 	tb.Helper()
-	dst := filepath.Join(tb.TempDir(), name)
+	dst := filepath.Join(privateBinDir(tb), name)
 	if err := os.Link(src, dst); err != nil {
 		tb.Fatalf("linking %s: %v", src, err)
 	}
