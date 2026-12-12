@@ -199,6 +199,9 @@ type paneOutputRenderInfo struct {
 	// scrollbackCleared reports that the emulator erased its scrollback
 	// (ED 3, RIS) while applying this output.
 	scrollbackCleared bool
+	// rowsPushed is how many rows this output scrolled off the top of a
+	// visible pane: streaming output scrolls, a keystroke's echo seldom does.
+	rowsPushed uint64
 }
 
 type paneOutputBatchItem struct {
@@ -281,9 +284,11 @@ func (r *Renderer) handlePaneOutputBatchInfo(st *rendererActorState, items []pan
 		}
 
 		clearsBefore := emu.ScrollbackClears()
+		pushedBefore := emu.ScrollbackPushed()
 		_, _ = emu.Write(item.data)
 		info := infos[paneID]
 		info.paneVisible = true
+		info.rowsPushed += emu.ScrollbackPushed() - pushedBefore
 		info.scrollbackLen = emu.ScrollbackLen()
 		info.hasScrollback = true
 		info.scrollbackCleared = info.scrollbackCleared || emu.ScrollbackClears() != clearsBefore

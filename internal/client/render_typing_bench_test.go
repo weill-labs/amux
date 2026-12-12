@@ -163,6 +163,7 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 				backgroundFrames  int
 				backgroundBytes   int
 				totalBytes        int
+				totalFrames       int
 			)
 			// Warm the stream pane to a full screen so every scroll is a
 			// full-pane repaint, as in a long-running stream.
@@ -174,18 +175,21 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 				b.StopTimer()
 				events := sc.events(layout.typingPane, 2, &streamLine, &typed)
 				cr.frameStats = clientFrameStats{}
+				start := d.clock.Now()
 				b.StartTimer()
 
 				sc.run(d, events)
 
 				b.StopTimer()
-				for _, sample := range cr.frameStats.snapshot().samples {
+				samples := cr.frameStats.snapshot().samples
+				totalFrames += len(samples)
+				echoLatencyNanos = append(echoLatencyNanos, keystrokeEchoLatencies(start, events, sc.echoDelay, samples)...)
+				for _, sample := range samples {
 					totalBytes += sample.ansiBytes
 					switch sample.lane {
 					case frameLaneEcho:
 						echoBytes = append(echoBytes, sample.ansiBytes)
 						echoNanos = append(echoNanos, sample.frameDuration.Nanoseconds())
-						echoLatencyNanos = append(echoLatencyNanos, sample.echoLatency.Nanoseconds())
 					case frameLaneBackground:
 						backgroundFrames++
 						backgroundBytes += sample.ansiBytes
@@ -197,6 +201,7 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 
 			seconds := float64(b.N * sc.scenarioSeconds)
 			b.ReportMetric(float64(totalBytes)/seconds, "B/s")
+			b.ReportMetric(float64(totalFrames)/seconds, "frames/s")
 			b.ReportMetric(float64(backgroundBytes)/seconds, "bg-B/s")
 			b.ReportMetric(float64(backgroundFrames)/seconds, "bg-frames/s")
 			b.ReportMetric(float64(backgroundBytes)/float64(max(backgroundFrames, 1)), "bg-B/frame")
@@ -205,9 +210,32 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 			b.ReportMetric(float64(percentileInt(echoBytes, 99)), "echo-B-p99")
 			b.ReportMetric(float64(percentileInt64(echoNanos, 50)), "echo-frame-ns-p50")
 			b.ReportMetric(float64(percentileInt64(echoNanos, 99)), "echo-frame-ns-p99")
+			b.ReportMetric(float64(percentileInt64(echoLatencyNanos, 50)), "echo-latency-ns-p50")
 			b.ReportMetric(float64(percentileInt64(echoLatencyNanos, 99)), "echo-latency-ns-p99")
 		})
 	}
+}
+
+// keystrokeEchoLatencies returns, for each keystroke in events (run from
+// start), the time from the keystroke to the first frame written once its
+// echo had arrived, whatever lane drew it. Samples are in time order.
+func keystrokeEchoLatencies(start time.Time, events []typingEvent, echoDelay time.Duration, samples []clientFrameSample) []int64 {
+	var latencies []int64
+	next := 0
+	for _, ev := range events {
+		if !ev.key {
+			continue
+		}
+		keyAt := start.Add(ev.at)
+		echoAt := keyAt.Add(echoDelay)
+		for next < len(samples) && samples[next].at.Before(echoAt) {
+			next++
+		}
+		if next < len(samples) {
+			latencies = append(latencies, samples[next].at.Sub(keyAt).Nanoseconds())
+		}
+	}
+	return latencies
 }
 
 // stackedBenchLayout is two full-width panes, pane 1 above pane 2.

@@ -187,6 +187,15 @@ func paneOutputCursorVisible(state *clientSnapshot, activePaneID, paneID uint32)
 		!paneDragHidesCursor(state, activePaneID, paneID)
 }
 
+// streamingPaneOutput reports whether output scrolled its pane by more than
+// a row. Such output is a stream (a build log, an agent's reply), not the
+// echo of a keystroke, so it is drawn at the frame limit even when it comes
+// from the focused pane while the user types; a keystroke's echo (Enter's
+// newline included) scrolls a row at most and still gets an echo frame.
+func streamingPaneOutput(info paneOutputRenderInfo) bool {
+	return info.rowsPushed > 1
+}
+
 func paneOutputNeedsRender(info paneOutputRenderInfo, copyModeVisible bool) bool {
 	return info.cursorChanged || (info.paneVisible && !copyModeVisible && info.screenChanged)
 }
@@ -628,10 +637,11 @@ func (cr *ClientRenderer) handleRenderMsg(msg *RenderMsg) []clientEffect {
 		}
 		return appendStopAndRenderNow(effects)
 	case RenderMsgPaneOutput:
-		if !cr.HandlePaneOutput(msg.PaneID, msg.Data) {
+		info := cr.handlePaneOutputRenderInfo(msg.PaneID, msg.Data)
+		if !info.screenChanged && !info.cursorChanged {
 			return nil
 		}
-		if cr.shouldPrioritizePaneOutput(msg.PaneID) {
+		if cr.shouldPrioritizePaneOutput(msg.PaneID) && !streamingPaneOutput(info) {
 			return appendRenderPriority(nil)
 		}
 		return []clientEffect{{kind: clientEffectScheduleRender}}
@@ -711,7 +721,7 @@ func (cr *ClientRenderer) handlePaneOutputBatch(msgs []*RenderMsg) ([]clientEffe
 
 	prioritize := false
 	for _, paneID := range dirtyPaneIDs {
-		if cr.shouldPrioritizePaneOutput(paneID) {
+		if cr.shouldPrioritizePaneOutput(paneID) && !streamingPaneOutput(infos[paneID]) {
 			prioritize = true
 			break
 		}
