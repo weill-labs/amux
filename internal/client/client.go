@@ -1376,6 +1376,13 @@ func (c *clientPaneData) cellFieldsAt(col, row int, active bool) (string, uv.Lin
 	return sc.Char, sc.Link, sc.Style, sc.Width
 }
 
+// ScrollbackPushed is the pane's count of rows scrolled off the top of its
+// screen. The compositor uses the change between frames as a hint for how
+// far the pane scrolled, and verifies it against the grids.
+func (c *clientPaneData) ScrollbackPushed() uint64 {
+	return c.emu.ScrollbackPushed()
+}
+
 func (c *clientPaneData) CursorPos() (col, row int) {
 	if c.cm != nil {
 		return c.cm.CursorPos()

@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // typingBesideStreamScenario is one virtual second of typing into the
@@ -35,7 +38,7 @@ type typingEvent struct {
 
 // events returns the scenario's keystrokes, echoes and stream chunks in time
 // order. streamLine numbers keep successive runs distinct.
-func (sc typingBesideStreamScenario) events(streamPaneID uint32, streamLine *int, typed *int) []typingEvent {
+func (sc typingBesideStreamScenario) events(typingPaneID, streamPaneID uint32, streamLine *int, typed *int) []typingEvent {
 	span := time.Duration(sc.scenarioSeconds) * time.Second
 	var events []typingEvent
 	for at := time.Duration(0); at < span; at += sc.streamEvery {
@@ -54,7 +57,7 @@ func (sc typingBesideStreamScenario) events(streamPaneID uint32, streamLine *int
 		}
 		events = append(events,
 			typingEvent{at: at, key: true},
-			typingEvent{at: at + sc.echoDelay, paneID: 1, data: echo},
+			typingEvent{at: at + sc.echoDelay, paneID: typingPaneID, data: echo},
 		)
 	}
 	slices.SortStableFunc(events, func(a, b typingEvent) int {
@@ -121,27 +124,36 @@ func (sc typingBesideStreamScenario) run(d *renderLoopDriver, events []typingEve
 // BenchmarkTypingBesideStream measures what typing into one pane costs while
 // a neighbour streams output, per virtual second of activity: one op is one
 // second. It reports echo-frame size and CPU time, background frames and
-// bytes per second, and echo latency on the loop's (virtual) clock.
+// bytes per second and per frame, and echo latency on the loop's (virtual)
+// clock. Layouts with full-width panes run with scroll regions on (auto)
+// and off. In "zoomed" the streaming pane is zoomed and typed into.
 func BenchmarkTypingBesideStream(b *testing.B) {
 	const (
 		width        = 326
 		layoutHeight = 121
 	)
 	layouts := []struct {
-		name  string
-		panes int
+		name          string
+		layout        func() *proto.LayoutSnapshot
+		typingPane    uint32
+		scrollRegions bool
 	}{
-		{name: "vsplit", panes: 2},
-		{name: "three-columns", panes: 3},
+		{name: "vsplit", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(2, width, layoutHeight) }, typingPane: 1, scrollRegions: true},
+		{name: "three-columns", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(3, width, layoutHeight) }, typingPane: 1, scrollRegions: true},
+		{name: "stacked/scroll-regions-auto", layout: func() *proto.LayoutSnapshot { return stackedBenchLayout(width, layoutHeight) }, typingPane: 1, scrollRegions: true},
+		{name: "stacked/scroll-regions-off", layout: func() *proto.LayoutSnapshot { return stackedBenchLayout(width, layoutHeight) }, typingPane: 1},
+		{name: "zoomed/scroll-regions-auto", layout: func() *proto.LayoutSnapshot { return zoomedBenchLayout(width, layoutHeight) }, typingPane: 2, scrollRegions: true},
+		{name: "zoomed/scroll-regions-off", layout: func() *proto.LayoutSnapshot { return zoomedBenchLayout(width, layoutHeight) }, typingPane: 2},
 	}
 	for _, layout := range layouts {
 		b.Run(layout.name, func(b *testing.B) {
 			sc := defaultTypingBesideStream
 			cr := NewClientRenderer(width, layoutHeight+1)
 			defer cr.renderer.Close()
-			cr.HandleLayout(benchLayoutSnapshot(layout.panes, width, layoutHeight))
+			cr.SetScrollRegions(layout.scrollRegions)
+			cr.HandleLayout(layout.layout())
 			d := newRenderLoopDriver(b, cr)
-			d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: benchLayoutSnapshot(layout.panes, width, layoutHeight)})
+			d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: layout.layout()})
 
 			var (
 				streamLine, typed int
@@ -154,13 +166,13 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 			)
 			// Warm the stream pane to a full screen so every scroll is a
 			// full-pane repaint, as in a long-running stream.
-			sc.run(d, sc.events(2, &streamLine, &typed))
+			sc.run(d, sc.events(layout.typingPane, 2, &streamLine, &typed))
 
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				b.StopTimer()
-				events := sc.events(2, &streamLine, &typed)
+				events := sc.events(layout.typingPane, 2, &streamLine, &typed)
 				cr.frameStats = clientFrameStats{}
 				b.StartTimer()
 
@@ -187,6 +199,7 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 			b.ReportMetric(float64(totalBytes)/seconds, "B/s")
 			b.ReportMetric(float64(backgroundBytes)/seconds, "bg-B/s")
 			b.ReportMetric(float64(backgroundFrames)/seconds, "bg-frames/s")
+			b.ReportMetric(float64(backgroundBytes)/float64(max(backgroundFrames, 1)), "bg-B/frame")
 			b.ReportMetric(float64(len(echoBytes))/seconds, "echo-frames/s")
 			b.ReportMetric(float64(percentileInt(echoBytes, 50)), "echo-B-p50")
 			b.ReportMetric(float64(percentileInt(echoBytes, 99)), "echo-B-p99")
@@ -195,6 +208,32 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 			b.ReportMetric(float64(percentileInt64(echoLatencyNanos, 99)), "echo-latency-ns-p99")
 		})
 	}
+}
+
+// stackedBenchLayout is two full-width panes, pane 1 above pane 2.
+func stackedBenchLayout(width, height int) *proto.LayoutSnapshot {
+	snap := benchLayoutSnapshot(2, width, height)
+	topH := (height - 1) / 2
+	snap.Root = proto.CellSnapshot{
+		X: 0, Y: 0, W: width, H: height,
+		Dir: int(mux.SplitHorizontal),
+		Children: []proto.CellSnapshot{
+			{X: 0, Y: 0, W: width, H: topH, IsLeaf: true, Dir: -1, PaneID: 1},
+			{X: 0, Y: topH + 1, W: width, H: height - topH - 1, IsLeaf: true, Dir: -1, PaneID: 2},
+		},
+	}
+	snap.Windows[0].Root = snap.Root
+	return snap
+}
+
+// zoomedBenchLayout is the two-pane split with pane 2 zoomed and focused.
+func zoomedBenchLayout(width, height int) *proto.LayoutSnapshot {
+	snap := benchLayoutSnapshot(2, width, height)
+	snap.ActivePaneID = 2
+	snap.ZoomedPaneID = 2
+	snap.Windows[0].ActivePaneID = 2
+	snap.Windows[0].ZoomedPaneID = 2
+	return snap
 }
 
 func percentileInt64(values []int64, percentile int) int64 {
@@ -225,7 +264,7 @@ func TestTypingBesideStreamScenarioRunsInVirtualTime(t *testing.T) {
 	sc := defaultTypingBesideStream
 	var streamLine, typed int
 	start := d.clock.Now()
-	sc.run(d, sc.events(2, &streamLine, &typed))
+	sc.run(d, sc.events(1, 2, &streamLine, &typed))
 
 	if got, want := d.clock.Now().Sub(start), time.Second; got != want {
 		t.Fatalf("virtual time advanced %v, want %v", got, want)

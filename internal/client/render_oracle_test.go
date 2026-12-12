@@ -9,7 +9,9 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/render"
 	"github.com/weill-labs/amux/internal/vt"
 )
 
@@ -252,6 +254,25 @@ func oraclePaneOutput(rng *rand.Rand) string {
 	}
 }
 
+// stackedPane80x23 is twoPane80x23 split top and bottom, so both panes are
+// full width and can scroll with scroll regions.
+func stackedPane80x23() *proto.LayoutSnapshot {
+	snap := twoPane80x23()
+	snap.Root.Dir = int(mux.SplitHorizontal)
+	snap.Root.Children[0] = proto.CellSnapshot{X: 0, Y: 0, W: 80, H: 11, IsLeaf: true, Dir: -1, PaneID: 1}
+	snap.Root.Children[1] = proto.CellSnapshot{X: 0, Y: 12, W: 80, H: 11, IsLeaf: true, Dir: -1, PaneID: 2}
+	snap.Windows[0].Root = snap.Root
+	return snap
+}
+
+// zoomedPane80x23 is twoPane80x23 with pane 2 zoomed to the whole window.
+func zoomedPane80x23() *proto.LayoutSnapshot {
+	snap := oracleFocusPane(twoPane80x23(), 2)
+	snap.ZoomedPaneID = 2
+	snap.Windows[0].ZoomedPaneID = 2
+	return snap
+}
+
 func oracleFocusPane(snap *proto.LayoutSnapshot, paneID uint32) *proto.LayoutSnapshot {
 	snap.ActivePaneID = paneID
 	for i := range snap.Windows {
@@ -270,36 +291,77 @@ func TestRenderOracleFramesMatchFullRender(t *testing.T) {
 		name   string
 		layout func() *proto.LayoutSnapshot
 		panes  []uint32
+		// scrolls: full-width panes, so some frames must use scroll ops.
+		scrolls bool
 	}{
 		{name: "two panes", layout: twoPane80x23, panes: []uint32{1, 2}},
 		{name: "three panes", layout: threePane80x23, panes: []uint32{1, 2, 3}},
+		{name: "stacked panes", layout: stackedPane80x23, panes: []uint32{1, 2}, scrolls: true},
+		{name: "zoomed pane", layout: zoomedPane80x23, panes: []uint32{2}, scrolls: true},
 	}
 	for _, layout := range layouts {
-		for seed := int64(1); seed <= 8; seed++ {
-			t.Run(fmt.Sprintf("%s seed %d", layout.name, seed), func(t *testing.T) {
-				t.Parallel()
+		t.Run(layout.name, func(t *testing.T) {
+			t.Parallel()
 
-				rng := rand.New(rand.NewSource(seed))
-				o := newScreenOracle(t, 80, 24, layout.layout())
-				for range 150 {
-					switch r := rng.Intn(20); {
-					case r < 9:
-						o.output(layout.panes[rng.Intn(len(layout.panes))], oraclePaneOutput(rng))
-					case r < 15:
-						o.typeKey(string(rune('a' + rng.Intn(26))))
-					case r < 16:
-						o.layout(oracleFocusPane(layout.layout(), layout.panes[rng.Intn(len(layout.panes))]))
-					default:
-						o.advance(time.Duration(rng.Intn(40)) * time.Millisecond)
-					}
-				}
-				o.settle()
-				if o.checks < 10 {
-					t.Fatalf("only %d settled screens checked, want at least 10", o.checks)
+			// Each seed writes only its own slot, and the "seeds" group
+			// returns only after all of its parallel seeds finish.
+			var scrollOps [8]int
+			t.Run("seeds", func(t *testing.T) {
+				for seed := int64(1); seed <= int64(len(scrollOps)); seed++ {
+					t.Run(fmt.Sprintf("%d", seed), func(t *testing.T) {
+						t.Parallel()
+
+						o := runOracleScenario(t, rand.New(rand.NewSource(seed)), layout.layout, layout.panes)
+						for _, frame := range o.d.frames {
+							scrollOps[seed-1] += strings.Count(frame, "S"+render.ResetScrollRegion)
+						}
+					})
 				}
 			})
+			total := 0
+			for _, n := range scrollOps {
+				total += n
+			}
+			if layout.scrolls && total == 0 {
+				t.Fatal("no frame scrolled a full-width pane with a scroll region")
+			}
+			if !layout.scrolls && total > 0 {
+				t.Fatalf("%d scroll ops with only split panes, want none", total)
+			}
+		})
+	}
+}
+
+// runOracleScenario plays 150 random steps (pane output, bursts of log
+// lines, keystrokes, focus changes, time passing), checking every settled
+// screen, and returns the oracle with its frames.
+func runOracleScenario(t *testing.T, rng *rand.Rand, layout func() *proto.LayoutSnapshot, panes []uint32) *screenOracle {
+	t.Helper()
+	o := newScreenOracle(t, 80, 24, layout())
+	for range 150 {
+		switch r := rng.Intn(22); {
+		case r < 9:
+			o.output(panes[rng.Intn(len(panes))], oraclePaneOutput(rng))
+		case r < 11:
+			// A burst of long log lines, as a stream scrolls.
+			var burst strings.Builder
+			for n := 1 + rng.Intn(8); n > 0; n-- {
+				burst.WriteString(streamLogLine(rng.Intn(1 << 20)))
+			}
+			o.output(panes[rng.Intn(len(panes))], burst.String())
+		case r < 17:
+			o.typeKey(string(rune('a' + rng.Intn(26))))
+		case r < 18:
+			o.layout(oracleFocusPane(layout(), panes[rng.Intn(len(panes))]))
+		default:
+			o.advance(time.Duration(rng.Intn(40)) * time.Millisecond)
 		}
 	}
+	o.settle()
+	if o.checks < 10 {
+		t.Fatalf("only %d settled screens checked, want at least 10", o.checks)
+	}
+	return o
 }
 
 // TestRenderOracleDetectsAWrongFrame guards the oracle itself: a frame
