@@ -1,7 +1,7 @@
 package test
 
 import (
-	"os"
+	"net"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -42,32 +42,44 @@ func closePane2(t *testing.T, h *ServerHarness) {
 	}
 }
 
+// newReloadGate listens on a Unix socket for a harness server started with
+// harnessServerOptions{reloadGate: gate.Addr().String()}. After each hot
+// reload exec, that server dials the gate and reads to EOF before it
+// restores its checkpoint.
+func newReloadGate(t *testing.T) *net.UnixListener {
+	t.Helper()
+	path := filepath.Join(testenv.ShortTempDir(t), "gate")
+	gate, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatalf("listening on reload gate %s: %v", path, err)
+	}
+	t.Cleanup(func() { gate.Close() })
+	return gate
+}
+
+// awaitReloadGate returns the exec'd server's connection once that server
+// is held at the gate. Closing the connection lets its restore go on.
+func awaitReloadGate(t *testing.T, gate *net.UnixListener) net.Conn {
+	t.Helper()
+	if err := gate.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatalf("setting reload gate deadline: %v", err)
+	}
+	conn, err := gate.Accept()
+	if err != nil {
+		t.Fatalf("exec'd server never reached the reload gate: %v", err)
+	}
+	return conn
+}
+
 // reloadThroughGate hot-reloads the server and returns once the exec'd server
-// has started: it opens the reload gate (which blocks until that server is
-// waiting on it) and closes it to let the restore go on. Commands sent after
-// this are answered by the restored server, since it inherits the listening
-// socket and accepts nothing before its restore is done.
-func reloadThroughGate(t *testing.T, h *ServerHarness, gate string) {
+// has started: it waits for that server at the reload gate, then lets its
+// restore go on. Commands sent after this are answered by the restored
+// server, since it inherits the listening socket and accepts nothing before
+// its restore is done.
+func reloadThroughGate(t *testing.T, h *ServerHarness, gate *net.UnixListener) {
 	t.Helper()
 	go func() { _, _ = h.runCmdWithTimeout(10*time.Second, false, "reload-server") }()
-
-	opened := make(chan *os.File, 1)
-	go func() {
-		f, err := os.OpenFile(gate, os.O_WRONLY, 0)
-		if err != nil {
-			t.Errorf("opening reload gate: %v", err)
-		}
-		opened <- f
-	}()
-	select {
-	case f := <-opened:
-		if f == nil {
-			t.FailNow()
-		}
-		f.Close()
-	case <-time.After(10 * time.Second):
-		t.Fatal("exec'd server never reached the reload gate")
-	}
+	awaitReloadGate(t, gate).Close()
 }
 
 // The pane lifecycle log must survive a hot reload: before, it lived only in
@@ -75,11 +87,8 @@ func reloadThroughGate(t *testing.T, h *ServerHarness, gate string) {
 func TestLogPanesSurvivesHotReload(t *testing.T) {
 	t.Parallel()
 
-	gate := filepath.Join(testenv.ShortTempDir(t), "gate")
-	if err := syscall.Mkfifo(gate, 0o600); err != nil {
-		t.Fatalf("Mkfifo(%s): %v", gate, err)
-	}
-	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate})
+	gate := newReloadGate(t)
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate.Addr().String()})
 	closePane2(t, h)
 
 	reloadThroughGate(t, h, gate)

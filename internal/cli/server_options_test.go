@@ -1,11 +1,12 @@
 package cli
 
 import (
-	"os"
+	"net"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/weill-labs/amux/internal/testenv"
 )
 
 func TestParseServerArgs(t *testing.T) {
@@ -62,39 +63,40 @@ func TestWaitReloadGate(t *testing.T) {
 		waitReloadGate("")
 	})
 
-	t.Run("missing gate returns at once", func(t *testing.T) {
+	t.Run("gate nobody listens on returns at once", func(t *testing.T) {
 		t.Parallel()
-		waitReloadGate(filepath.Join(t.TempDir(), "absent"))
+		waitReloadGate(filepath.Join(testenv.ShortTempDir(t), "absent"))
 	})
 
-	t.Run("holds until the writer closes", func(t *testing.T) {
+	t.Run("holds until the listener closes the connection", func(t *testing.T) {
 		t.Parallel()
 
-		gate := filepath.Join(t.TempDir(), "gate")
-		if err := syscall.Mkfifo(gate, 0o600); err != nil {
-			t.Fatalf("Mkfifo: %v", err)
+		ln, err := net.Listen("unix", filepath.Join(testenv.ShortTempDir(t), "gate"))
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
 		}
+		defer ln.Close()
 
 		done := make(chan struct{})
 		go func() {
-			waitReloadGate(gate)
+			waitReloadGate(ln.Addr().String())
 			close(done)
 		}()
 
-		w, err := os.OpenFile(gate, os.O_WRONLY, 0)
+		conn, err := ln.Accept()
 		if err != nil {
-			t.Fatalf("opening gate for writing: %v", err)
+			t.Fatalf("Accept: %v", err)
 		}
 		select {
 		case <-done:
-			t.Fatal("gate opened before the writer closed")
+			t.Fatal("gate opened before the connection closed")
 		default:
 		}
-		w.Close()
+		conn.Close()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
-			t.Fatal("gate still held after the writer closed")
+			t.Fatal("gate still held after the connection closed")
 		}
 	})
 }

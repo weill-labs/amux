@@ -4,7 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
+	"net"
 	"time"
 )
 
@@ -27,9 +27,10 @@ type ServerOptions struct {
 	CheckpointDebounce time.Duration
 	// NoMetaRefresh turns off the background cwd/git refresh on idle.
 	NoMetaRefresh bool
-	// ReloadGate names a FIFO that a reload-restored server opens and reads
-	// to EOF before it restores its checkpoint. Tests open it for writing to
-	// learn that the exec'd server is running, then close it to let it go on.
+	// ReloadGate names a Unix socket that a reload-restored server dials
+	// and reads to EOF before it restores its checkpoint. Tests accept the
+	// connection to learn that the exec'd server is running, then close it
+	// to let the restore go on.
 	ReloadGate string
 }
 
@@ -56,7 +57,7 @@ func parseServerOptions(args []string) (ServerOptions, error) {
 	fs.DurationVar(&opts.IdleSettle, "idle-settle", 0, "vt-idle settle window")
 	fs.DurationVar(&opts.CheckpointDebounce, "checkpoint-debounce", 0, "crash checkpoint debounce")
 	fs.BoolVar(&opts.NoMetaRefresh, "no-meta-refresh", false, "turn off the background cwd/git refresh")
-	fs.StringVar(&opts.ReloadGate, "reload-gate", "", "FIFO a reload-restored server reads to EOF first")
+	fs.StringVar(&opts.ReloadGate, "reload-gate", "", "Unix socket a reload-restored server reads to EOF first")
 	if err := fs.Parse(args); err != nil {
 		return ServerOptions{}, err
 	}
@@ -72,16 +73,21 @@ func parseServerOptions(args []string) (ServerOptions, error) {
 	return opts, nil
 }
 
-// waitReloadGate blocks until the writer of the FIFO at path closes it. An
-// empty path or a gate that cannot be opened returns at once.
+// waitReloadGate dials the Unix socket at path and blocks until the other
+// end closes the connection. An empty path or a gate nobody listens on
+// returns at once.
+//
+// The gate was a FIFO, but on macOS a FIFO reader now and then misses the
+// close of a writer that opens and closes quickly, and then reads forever.
+// A socket's close always ends the read.
 func waitReloadGate(path string) {
 	if path == "" {
 		return
 	}
-	f, err := os.Open(path)
+	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	_, _ = io.Copy(io.Discard, f)
+	defer conn.Close()
+	_, _ = io.Copy(io.Discard, conn)
 }

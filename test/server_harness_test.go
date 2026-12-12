@@ -121,8 +121,8 @@ type harnessServerOptions struct {
 	// metaRefresh keeps the background cwd/git refresh on idle, which the
 	// harness otherwise turns off.
 	metaRefresh bool
-	// reloadGate is a FIFO the server reads to EOF after each hot reload
-	// exec, before it restores the checkpoint.
+	// reloadGate is a Unix socket the server dials and reads to EOF after
+	// each hot reload exec, before it restores the checkpoint.
 	reloadGate string
 }
 

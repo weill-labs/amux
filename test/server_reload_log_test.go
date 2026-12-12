@@ -7,8 +7,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/weill-labs/amux/internal/testenv"
 )
 
 // waitForServerLog waits until the session's server log contains want.
@@ -40,11 +38,8 @@ func waitForServerLog(t *testing.T, logPath, want string, timeout time.Duration)
 func TestServerLogContinuesAfterHotReload(t *testing.T) {
 	t.Parallel()
 
-	gate := filepath.Join(testenv.ShortTempDir(t), "gate")
-	if err := syscall.Mkfifo(gate, 0o600); err != nil {
-		t.Fatalf("Mkfifo(%s): %v", gate, err)
-	}
-	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate})
+	gate := newReloadGate(t)
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate.Addr().String()})
 
 	reloadThroughGate(t, h, gate)
 	waitForServerLog(t, h.logPath, `"msg":"checkpoint restored"`, 10*time.Second)
