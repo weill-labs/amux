@@ -72,14 +72,15 @@ func planScrollOp(prev, next *ScreenGrid, cand scrollCandidate) (scrollOp, bool)
 	}
 
 	op := scrollOp{Top: cand.Y + top, Bottom: cand.Y + top + run + n, N: n}
+	// Cells the plain diff would emit for the band, less what is left after
+	// the op: nothing for the verified run, the new rows against blanks.
+	blank := blankScreenRow(next.Width)
 	saved := 0
 	for y := op.Top; y < op.Bottom; y++ {
-		without := prev.rowForRead(y)
-		with := blankScreenRow(next.Width)
-		if y < op.Bottom-n {
-			with = prev.rowForRead(y + n)
+		saved += changedSpan(prev.rowForRead(y), next.rowForRead(y), next.Width)
+		if y >= op.Bottom-n {
+			saved -= changedSpan(blank, next.rowForRead(y), next.Width)
 		}
-		saved += changedSpan(without, next.rowForRead(y), next.Width) - changedSpan(with, next.rowForRead(y), next.Width)
 	}
 	if saved < scrollMinSavedCells {
 		return scrollOp{}, false
