@@ -304,7 +304,7 @@ type debounceRecordingCoordinator struct {
 
 func (c *debounceRecordingCoordinator) SetDebounce(d time.Duration) { c.debounce = d }
 
-func TestServerRunAppliesCheckpointDebounceFromEnv(t *testing.T) {
+func TestServerRunAppliesCheckpointDebounce(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -321,9 +321,9 @@ func TestServerRunAppliesCheckpointDebounceFromEnv(t *testing.T) {
 
 			coord := &debounceRecordingCoordinator{}
 			srv := &Server{
-				listener: closedListener{}, // Run returns as soon as Accept fails
-				sessions: map[string]*Session{"s": {checkpointCoordinator: coord}},
-				Env:      ServerEnv{CheckpointDebounce: tt.debounce},
+				listener:           closedListener{}, // Run returns as soon as Accept fails
+				sessions:           map[string]*Session{"s": {checkpointCoordinator: coord}},
+				CheckpointDebounce: tt.debounce,
 			}
 			if err := srv.Run(); err == nil {
 				t.Fatal("Run() on a closed listener = nil, want error")

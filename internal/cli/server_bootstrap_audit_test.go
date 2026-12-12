@@ -88,7 +88,7 @@ func TestServerBootstrapLogsServerStart(t *testing.T) {
 	}
 	defer shutdownRead.Close()
 
-	cmdArgs := []string{"-test.run=TestMainCLISubprocessHelper", "--", "_server", session}
+	cmdArgs := []string{"-test.run=TestMainCLISubprocessHelper", "--", "_server", session, "--no-meta-refresh"}
 	cmd := testenv.NewCommandContext(ctx, os.Args[0], cmdArgs...)
 	cmd.ExtraFiles = []*os.File{readyWrite, shutdownWrite}
 	cmd.Env = append(hermeticMainEnv(),
@@ -96,7 +96,6 @@ func TestServerBootstrapLogsServerStart(t *testing.T) {
 		"AMUX_READY_FD=3",
 		"AMUX_SHUTDOWN_FD=4",
 		"AMUX_NO_WATCH=1",
-		"AMUX_DISABLE_META_REFRESH=1",
 	)
 	var out bytes.Buffer
 	cmd.Stdout = &out

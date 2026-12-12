@@ -44,7 +44,7 @@ func TestServerLogContinuesAfterHotReload(t *testing.T) {
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatalf("Mkfifo(%s): %v", gate, err)
 	}
-	h := newServerHarnessWithOptions(t, 80, 24, "", false, false, "AMUX_TEST_RELOAD_GATE="+gate)
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate})
 
 	reloadThroughGate(t, h, gate)
 	waitForServerLog(t, h.logPath, `"msg":"checkpoint restored"`, 10*time.Second)

@@ -22,7 +22,7 @@ func TestServerReloadStopsCleanlyOnSignalBeforeRestore(t *testing.T) {
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatalf("Mkfifo(%s): %v", gate, err)
 	}
-	h := newServerHarnessWithOptions(t, 80, 24, "", false, false, "AMUX_TEST_RELOAD_GATE="+gate)
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{reloadGate: gate})
 
 	go func() { _, _ = h.runCmdWithTimeout(10*time.Second, false, "reload-server") }()
 

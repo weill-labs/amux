@@ -489,13 +489,13 @@ func startServerForSession(t *testing.T, session, home string) *ServerHarness {
 		t.Fatalf("creating shutdown pipe: %v", err)
 	}
 
-	cmd := newHermeticAmuxCommand(t, "_server", session)
+	cmd := newHermeticAmuxCommand(t, "_server", session, "--no-meta-refresh", harnessCheckpointDebounceFlag)
 	cmd.ExtraFiles = []*os.File{writePipe, shutdownWritePipe}
 	logDir := testLogDir(home)
 	env := upsertEnv(cmd.Env, "HOME", home)
 	env = upsertEnv(env, "AMUX_LOG_DIR", logDir)
 	env = applyTestSocketDirEnv(env)
-	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_EXIT_UNATTACHED=1", "AMUX_DISABLE_META_REFRESH=1", harnessCheckpointDebounceEnv)
+	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_EXIT_UNATTACHED=1")
 	env = applyHarnessShellEnv(t, env)
 
 	// Per-test cover dir

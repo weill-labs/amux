@@ -405,13 +405,17 @@ var BuildVersion string
 
 // Server listens on a Unix socket and manages sessions.
 type Server struct {
-	Env         ServerEnv
-	listener    net.Listener
-	sessions    map[string]*Session
-	sockPath    string
-	sessionLock *os.File
-	pprof       *pprofsock.Endpoint
-	logger      *charmlog.Logger
+	Env ServerEnv
+	// CheckpointDebounce overrides every session's crash checkpoint
+	// debounce when Run starts (the `_server --checkpoint-debounce` flag);
+	// zero keeps the default.
+	CheckpointDebounce time.Duration
+	listener           net.Listener
+	sessions           map[string]*Session
+	sockPath           string
+	sessionLock        *os.File
+	pprof              *pprofsock.Endpoint
+	logger             *charmlog.Logger
 
 	// Shutdown is serialized with atomics so concurrent callers all observe
 	// one cleanup pass and later callers can wait for completion.
@@ -685,10 +689,10 @@ func NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(ses
 
 // Run accepts client connections in a loop.
 func (s *Server) Run() error {
-	// Env is set before Run starts and no client can trigger a checkpoint
-	// until Accept, so applying env-derived settings here needs no extra
-	// call from the bootstrap.
-	s.applyCheckpointDebounce(s.Env.CheckpointDebounce)
+	// CheckpointDebounce is set before Run starts and no client can trigger
+	// a checkpoint until Accept, so applying it here needs no extra call
+	// from the bootstrap.
+	s.applyCheckpointDebounce(s.CheckpointDebounce)
 	for {
 		conn, err := s.listener.Accept()
 		if err != nil {

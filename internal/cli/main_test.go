@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weill-labs/amux/internal/checkpoint"
 )
@@ -673,6 +674,33 @@ func TestRunMainDispatchesCommands(t *testing.T) {
 			},
 		},
 		{
+			name:     "_server passes its test flags to the server",
+			args:     []string{"_server", "work", "--idle-settle", "500ms", "--checkpoint-debounce=50ms", "--no-meta-refresh", "--reload-gate", "/tmp/gate"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "run-server", session: "work", serverOpts: ServerOptions{
+					IdleSettle:         500 * time.Millisecond,
+					CheckpointDebounce: 50 * time.Millisecond,
+					NoMetaRefresh:      true,
+					ReloadGate:         "/tmp/gate",
+				}},
+			},
+		},
+		{
+			name:     "_server without a name runs the resolved session",
+			args:     []string{"_server", "--no-meta-refresh"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "run-server", session: resolvedSessionMarker, serverOpts: ServerOptions{NoMetaRefresh: true}},
+			},
+		},
+		{
+			name:       "_server rejects an unknown flag",
+			args:       []string{"_server", "work", "--bogus"},
+			wantExit:   1,
+			wantStderr: "amux _server: flag provided but not defined: -bogus\n",
+		},
+		{
 			name:     "send-keys forwards -h and -s inside the key payload",
 			args:     []string{"send-keys", "pane-1", "ls", "Space", "-h", "-s", "Enter"},
 			wantExit: 0,
@@ -884,10 +912,11 @@ func TestRunMainHelpAndUsageErrors(t *testing.T) {
 }
 
 type cliCall struct {
-	kind    string
-	session string
-	cmd     string
-	args    []string
+	kind       string
+	session    string
+	cmd        string
+	args       []string
+	serverOpts ServerOptions
 }
 
 const resolvedSessionMarker = "__resolved_session__"
@@ -942,8 +971,8 @@ func (h *cliRuntimeHarness) runtime() Runtime {
 				args:    append([]string(nil), args...),
 			})
 		},
-		RunServer: func(sessionName string) {
-			h.calls = append(h.calls, cliCall{kind: "run-server", session: sessionName})
+		RunServer: func(sessionName string, opts ServerOptions) {
+			h.calls = append(h.calls, cliCall{kind: "run-server", session: sessionName, serverOpts: opts})
 		},
 		RunServerCommand: func(sessionName, cmdName string, args []string) {
 			h.calls = append(h.calls, cliCall{

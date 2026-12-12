@@ -194,6 +194,22 @@ func TestParseAmuxServerProcessLineRequiresFullCommand(t *testing.T) {
 	}
 }
 
+func TestParseAmuxServerProcessLineTakesSessionBeforeServerFlags(t *testing.T) {
+	t.Parallel()
+
+	pid, session, ok := parseAmuxServerProcessLine("498495 /tmp/amux-test/amux _server t-0123456789abcdef --idle-settle=500ms --no-meta-refresh", isTestSession)
+	if !ok {
+		t.Fatal("parseAmuxServerProcessLine rejected a server started with _server flags")
+	}
+	if pid != "498495" || session != "t-0123456789abcdef" {
+		t.Fatalf("parseAmuxServerProcessLine() = (%q, %q), want (498495, t-0123456789abcdef)", pid, session)
+	}
+
+	if _, _, ok := parseAmuxServerProcessLine("498495 /tmp/amux-test/amux list t-0123456789abcdef", isTestSession); ok {
+		t.Fatal("parseAmuxServerProcessLine accepted a command that is not _server")
+	}
+}
+
 func TestParseAmuxServerProcessLineAcceptsRemoteSessionSuffix(t *testing.T) {
 	t.Parallel()
 

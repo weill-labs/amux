@@ -33,7 +33,7 @@ func waitForListMetadata(t *testing.T, h *ServerHarness, want ...string) string 
 func TestIdleRefreshUpdatesPaneCwdAndBranch(t *testing.T) {
 	t.Parallel()
 
-	h := newServerHarnessWithOptions(t, 80, 24, "", false, false, "AMUX_DISABLE_META_REFRESH=0")
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{metaRefresh: true})
 
 	repoDir := filepath.Join(h.home, "refresh-meta-repo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {
@@ -128,7 +128,7 @@ func TestLogPanesShowsExitReason(t *testing.T) {
 func TestLogPanesSnapshotsExitContext(t *testing.T) {
 	t.Parallel()
 
-	h := newServerHarnessWithOptions(t, 80, 24, "", false, false, "AMUX_DISABLE_META_REFRESH=0")
+	h := newServerHarnessWithServerOptions(t, harnessServerOptions{metaRefresh: true})
 	gen := h.generation()
 	h.splitH()
 	h.waitLayout(gen)

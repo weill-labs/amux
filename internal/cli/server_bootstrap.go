@@ -54,25 +54,6 @@ func exitBootstrapError(logger *charmlog.Logger, sessionName, msg string, err er
 	os.Exit(1)
 }
 
-// reloadStartGateEnv names a FIFO that a reload-restored server opens and
-// reads to EOF before restoring its checkpoint (test-only). Tests use it to
-// hold the exec'd server at a known point, for example to signal it there.
-const reloadStartGateEnv = "AMUX_TEST_RELOAD_GATE"
-
-func waitReloadStartGate() {
-	path := os.Getenv(reloadStartGateEnv)
-	if path == "" {
-		return
-	}
-	os.Unsetenv(reloadStartGateEnv)
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = io.Copy(io.Discard, f)
-}
-
 func openSignalFD(envVar, name string) *os.File {
 	fdStr := os.Getenv(envVar)
 	if fdStr == "" {
@@ -138,7 +119,7 @@ func restoreServerFromReloadCheckpointWithScrollbackConfigLogger(sessionName, cp
 	return server.NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(restoreSessionName, cp.ListenerFd, cp.SessionLockFd, crashCP, crashPath, scrollback, logger)
 }
 
-func RunServer(sessionName string, buildVersion string) {
+func RunServer(sessionName string, buildVersion string, opts ServerOptions) {
 	// Catch SIGTERM/SIGINT before anything else. Until the handler below
 	// starts, a signal waits in the channel; uncaught, it would kill the
 	// process outright, leaving the socket a reload-restored server inherited.
@@ -179,7 +160,7 @@ func RunServer(sessionName string, buildVersion string) {
 
 	if cpPath := os.Getenv("AMUX_CHECKPOINT"); cpPath != "" {
 		os.Unsetenv("AMUX_CHECKPOINT")
-		waitReloadStartGate()
+		waitReloadGate(opts.ReloadGate)
 		s, err = restoreServerFromReloadCheckpointWithScrollbackConfigLogger(sessionName, cpPath, scrollback, logger)
 		if err != nil {
 			logger.Error("reading reload checkpoint failed",
@@ -244,9 +225,9 @@ func RunServer(sessionName string, buildVersion string) {
 	defer writeSignalFD(&readySignal, "")
 	defer writeSignalFD(&shutdownSignal, "")
 
-	metaRefreshEnabled := os.Getenv("AMUX_DISABLE_META_REFRESH") != "1"
-	s.SetPaneMetaAutoRefresh(metaRefreshEnabled)
-	s.SetIdleSettle(s.Env.IdleSettle)
+	s.SetPaneMetaAutoRefresh(!opts.NoMetaRefresh)
+	s.SetIdleSettle(opts.IdleSettle)
+	s.CheckpointDebounce = opts.CheckpointDebounce
 
 	go func() {
 		<-sigCh

@@ -38,14 +38,13 @@ func runDuplicateServerProbe(t *testing.T, h *AmuxHarness) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, h.innerBin, "_server", h.inner)
+	cmd := exec.CommandContext(ctx, h.innerBin, "_server", h.inner, "--no-meta-refresh")
 	env := removeEnv(os.Environ(), "AMUX_SESSION")
 	env = removeEnv(env, "TMUX")
 	env = applyTestSocketDirEnv(env)
 	env = append(env,
 		"HOME="+h.outer.home,
 		"AMUX_NO_WATCH=1",
-		"AMUX_DISABLE_META_REFRESH=1",
 	)
 	if h.innerSocketDir != "" {
 		env = upsertEnv(env, proto.SocketDirEnv, h.innerSocketDir)

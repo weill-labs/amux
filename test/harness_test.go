@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -479,7 +480,13 @@ func parseAmuxServerProcessLine(line string, matchSession func(string) bool) (pi
 	if parsedPID, err := strconv.Atoi(fields[0]); err != nil || parsedPID <= 0 {
 		return "", "", false
 	}
-	session = fields[len(fields)-1]
+	// The session is the argument after "_server"; test servers add flags
+	// after it.
+	i := slices.Index(fields, "_server")
+	if i < 0 || i+1 >= len(fields) {
+		return "", "", false
+	}
+	session = fields[i+1]
 	if at := strings.Index(session, "@"); at >= 0 {
 		session = session[:at]
 	}

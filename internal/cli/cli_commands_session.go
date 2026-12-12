@@ -23,11 +23,16 @@ func sessionCLICommands() map[string]commandHandler {
 			return 0
 		},
 		"_server": func(inv invocation, args []string) int {
-			name, ok := inv.sessionNameArg(args)
-			if !ok {
+			name, opts, err := parseServerArgs(inv.sessionName, args)
+			if err != nil {
+				fmt.Fprintf(inv.runtime.Stderr, "amux _server: %v\n", err)
 				return 1
 			}
-			inv.runtime.RunServer(name)
+			if err := ValidateSessionName(name); err != nil {
+				fmt.Fprintf(inv.runtime.Stderr, "amux: %v\n", err)
+				return 1
+			}
+			inv.runtime.RunServer(name, opts)
 			return 0
 		},
 		"new": func(inv invocation, args []string) int {

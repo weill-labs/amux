@@ -110,10 +110,34 @@ exec %q --noprofile --norc -i "$@"
 	return scriptPath, nil
 }
 
-// harnessCheckpointDebounceEnv shortens the server's 500ms crash checkpoint
+// harnessCheckpointDebounceFlag shortens the server's 500ms crash checkpoint
 // debounce: crash-recovery tests wait for a checkpoint after every change.
 // Coalescing still happens, just over a shorter window.
-const harnessCheckpointDebounceEnv = "AMUX_CHECKPOINT_DEBOUNCE=50ms"
+const harnessCheckpointDebounceFlag = "--checkpoint-debounce=50ms"
+
+// harnessServerOptions picks the hidden `_server` flags a harness server
+// gets. The zero value is the harness default.
+type harnessServerOptions struct {
+	// metaRefresh keeps the background cwd/git refresh on idle, which the
+	// harness otherwise turns off.
+	metaRefresh bool
+	// reloadGate is a FIFO the server reads to EOF after each hot reload
+	// exec, before it restores the checkpoint.
+	reloadGate string
+}
+
+func (o harnessServerOptions) args() []string {
+	// A 500ms vt-idle settle instead of the 2s default: every idle wait and
+	// idle event pays the settle, and 500ms still needs real output quiet.
+	args := []string{"--idle-settle=500ms", harnessCheckpointDebounceFlag}
+	if !o.metaRefresh {
+		args = append(args, "--no-meta-refresh")
+	}
+	if o.reloadGate != "" {
+		args = append(args, "--reload-gate="+o.reloadGate)
+	}
+	return args
+}
 
 func applyHarnessShellEnv(tb testing.TB, env []string) []string {
 	tb.Helper()
@@ -170,10 +194,17 @@ func newServerHarnessWithConfig(tb testing.TB, cols, rows int, configContent str
 // is true the server self-terminates after all clients disconnect.
 func newServerHarnessWithOptions(tb testing.TB, cols, rows int, configContent string, exitUnattached, keepalive bool, extraEnv ...string) *ServerHarness {
 	tb.Helper()
-	return newServerHarnessForSession(tb, "", "", cols, rows, configContent, exitUnattached, keepalive, extraEnv...)
+	return newServerHarnessForSession(tb, "", "", cols, rows, configContent, exitUnattached, keepalive, harnessServerOptions{}, extraEnv...)
 }
 
-func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows int, configContent string, exitUnattached, keepalive bool, extraEnv ...string) *ServerHarness {
+// newServerHarnessWithServerOptions starts a default 80x24 harness whose
+// server gets the `_server` flags opts picks.
+func newServerHarnessWithServerOptions(tb testing.TB, opts harnessServerOptions) *ServerHarness {
+	tb.Helper()
+	return newServerHarnessForSession(tb, "", "", 80, 24, "", false, false, opts)
+}
+
+func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows int, configContent string, exitUnattached, keepalive bool, serverOpts harnessServerOptions, extraEnv ...string) *ServerHarness {
 	tb.Helper()
 	var b [8]byte
 	if session == "" {
@@ -193,7 +224,7 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 		tb.Fatalf("creating shutdown pipe: %v", err)
 	}
 
-	cmd := newHermeticAmuxCommand(tb, "_server", session)
+	cmd := newHermeticAmuxCommand(tb, append([]string{"_server", session}, serverOpts.args()...)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.ExtraFiles = []*os.File{writePipe, shutdownWritePipe} // fds 3 and 4 in child
 	if home == "" {
@@ -211,9 +242,7 @@ func newServerHarnessForSession(tb testing.TB, session, home string, cols, rows 
 	env = upsertEnv(env, "AMUX_LOG_DIR", logDir)
 	env = applyTestSocketDirEnv(env)
 	env = upsertEnv(env, "AMUX_COLOR_PROFILE", "TrueColor")
-	// A 500ms vt-idle settle instead of the 2s default: every idle wait and
-	// idle event pays the settle, and 500ms still needs real output quiet.
-	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_DISABLE_META_REFRESH=1", "AMUX_IDLE_SETTLE=500ms", harnessCheckpointDebounceEnv)
+	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1")
 	if exitUnattached {
 		env = append(env, "AMUX_EXIT_UNATTACHED=1")
 	}

@@ -42,7 +42,7 @@ func TestPTYClientTextInputEchoesWithLoginProfileNoise(t *testing.T) {
 		t.Fatalf("writing .bash_profile: %v", err)
 	}
 
-	h := newServerHarnessForSession(t, "", home, 80, 24, "", false, false)
+	h := newServerHarnessForSession(t, "", home, 80, 24, "", false, false, harnessServerOptions{})
 	client := newPTYClientHarness(t, h)
 
 	token := fmt.Sprintf("ci-%d", time.Now().UnixNano()%1_000_000)

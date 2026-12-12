@@ -16,7 +16,7 @@ type Runtime struct {
 	WriteVersionOutput func(io.Writer, []string) error
 	InstallTerminfo    func() error
 	RunDebugCommand    func(string, []string)
-	RunServer          func(string)
+	RunServer          func(string, ServerOptions)
 	RunServerCommand   func(string, string, []string)
 	RunEventsCommand   func(string, []string)
 	CheckNesting       func(string)
@@ -73,7 +73,7 @@ func runCLI(runtime Runtime, rawArgs []string) int {
 	// so the server runs as <name>: RunServer takes its log file from that
 	// name, and this shortcut would hand it the default session instead.
 	if os.Getenv("AMUX_CHECKPOINT") != "" && (len(args) == 0 || args[0] != "_server") {
-		runtime.RunServer(sessionName)
+		runtime.RunServer(sessionName, ServerOptions{})
 		return 0
 	}
 	if len(args) == 0 {

@@ -46,7 +46,7 @@ func newServerHarnessPair(tb testing.TB) (local, remote *ServerHarness) {
 
 func newServerHarnessPairMember(tb testing.TB, label string) *ServerHarness {
 	tb.Helper()
-	return newServerHarnessForSession(tb, newServerHarnessPairSession(tb, label), "", 80, 24, "", false, false)
+	return newServerHarnessForSession(tb, newServerHarnessPairSession(tb, label), "", 80, 24, "", false, false, harnessServerOptions{})
 }
 
 func newServerHarnessPairSession(tb testing.TB, label string) string {
