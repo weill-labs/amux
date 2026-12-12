@@ -69,7 +69,9 @@ func TestKittyKeyboardChooserEscape(t *testing.T) {
 	if !strings.Contains(out, proto.UIEventChooseTreeHidden) {
 		t.Fatalf("expected chooser hidden event after kitty escape, got: %s\nOutput:\n%s", out, client.outputString())
 	}
-	if strings.Contains(client.screen(80, 24), "choose-tree") {
+	// The hidden event fires before the redraw reaches the PTY, so wait for
+	// the replayed screen instead of reading it once.
+	if !client.waitForScreen(func(screen string) bool { return !strings.Contains(screen, "choose-tree") }, 5*time.Second) {
 		t.Fatalf("expected chooser hidden after kitty escape.\nScreen:\n%s", client.screen(80, 24))
 	}
 }

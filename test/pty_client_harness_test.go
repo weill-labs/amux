@@ -33,12 +33,12 @@ type ptyClientHarness struct {
 
 func newPTYClientHarness(tb testing.TB, server *ServerHarness, envVars ...string) *ptyClientHarness {
 	tb.Helper()
-	return newPTYClientHarnessWithReadyOutput(tb, server, "[pane-1]", envVars...)
+	return newPTYClientHarnessWithReadyScreen(tb, server, "[pane-1]", envVars...)
 }
 
-func newPTYClientHarnessWithReadyOutput(tb testing.TB, server *ServerHarness, readySubstr string, envVars ...string) *ptyClientHarness {
+func newPTYClientHarnessWithReadyScreen(tb testing.TB, server *ServerHarness, readyText string, envVars ...string) *ptyClientHarness {
 	tb.Helper()
-	return newPTYClientHarnessForSessionWithReadyOutput(tb, server.session, server.home, server.coverDir, readySubstr, envVars...)
+	return newPTYClientHarnessForSessionWithReadyScreen(tb, server.session, server.home, server.coverDir, readyText, envVars...)
 }
 
 func newPTYClientHarnessForSession(tb testing.TB, session, home, coverDir string, envVars ...string) *ptyClientHarness {
@@ -103,16 +103,27 @@ func newPTYClientHarnessForSession(tb testing.TB, session, home, coverDir string
 	return h
 }
 
-func newPTYClientHarnessForSessionWithReadyOutput(tb testing.TB, session, home, coverDir, readySubstr string, envVars ...string) *ptyClientHarness {
+func newPTYClientHarnessForSessionWithReadyScreen(tb testing.TB, session, home, coverDir, readyText string, envVars ...string) *ptyClientHarness {
 	tb.Helper()
 
 	h := newPTYClientHarnessForSession(tb, session, home, coverDir, envVars...)
 
-	if !h.waitForOutput(readySubstr, 10*time.Second) {
-		tb.Fatalf("PTY client did not render ready output %q\nOutput:\n%s", readySubstr, h.outputString())
+	if !h.waitReady(readyText, 10*time.Second) {
+		tb.Fatalf("PTY client did not render ready text %q\nScreen:\n%s\nOutput:\n%s", readyText, h.screen(80, 24), h.outputString())
 	}
 
 	return h
+}
+
+// waitReady reports whether readyText is visible on the replayed screen.
+// Matching the raw bytes is not enough: the client wraps each frame in a
+// synchronized update (?2026h ... ?2026l), and the emulator holds the whole
+// frame back until the closing sequence arrives. A frame bigger than one PTY
+// read can put "[pane-N]" in the raw output while screen() still replays the
+// previous (often blank) frame.
+func (h *ptyClientHarness) waitReady(readyText string, timeout time.Duration) bool {
+	h.tb.Helper()
+	return h.waitForScreenText(readyText, timeout)
 }
 
 func (h *ptyClientHarness) cleanup() {
@@ -134,17 +145,21 @@ func (h *ptyClientHarness) readLoop() {
 	for {
 		n, err := h.ptmx.Read(buf)
 		if n > 0 {
-			h.mu.Lock()
-			h.output = append(h.output, buf[:n]...)
-			h.mu.Unlock()
-			select {
-			case h.updateCh <- struct{}{}:
-			default:
-			}
+			h.appendOutput(buf[:n])
 		}
 		if err != nil {
 			return
 		}
+	}
+}
+
+func (h *ptyClientHarness) appendOutput(p []byte) {
+	h.mu.Lock()
+	h.output = append(h.output, p...)
+	h.mu.Unlock()
+	select {
+	case h.updateCh <- struct{}{}:
+	default:
 	}
 }
 
@@ -199,10 +214,16 @@ func (h *ptyClientHarness) waitForOutput(substr string, timeout time.Duration) b
 
 func (h *ptyClientHarness) waitForScreenText(substr string, timeout time.Duration) bool {
 	h.tb.Helper()
+	return h.waitForScreen(func(screen string) bool { return strings.Contains(screen, substr) }, timeout)
+}
+
+// waitForScreen waits until the 80x24 replayed screen satisfies ok.
+func (h *ptyClientHarness) waitForScreen(ok func(screen string) bool, timeout time.Duration) bool {
+	h.tb.Helper()
 
 	deadline := time.Now().Add(timeout)
 	for {
-		if strings.Contains(h.screen(80, 24), substr) {
+		if ok(h.screen(80, 24)) {
 			return true
 		}
 		wait := time.Until(deadline)
@@ -215,7 +236,7 @@ func (h *ptyClientHarness) waitForScreenText(substr string, timeout time.Duratio
 		select {
 		case <-h.updateCh:
 		case <-h.readDone:
-			return strings.Contains(h.screen(80, 24), substr)
+			return ok(h.screen(80, 24))
 		case <-time.After(wait):
 		}
 	}

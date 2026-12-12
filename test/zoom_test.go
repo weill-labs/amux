@@ -582,10 +582,9 @@ func TestZoomedPaneReattachUsesZoomWidthOnSecondClient(t *testing.T) {
 	h.client.close()
 	h.client = nil
 
-	client := newPTYClientHarnessWithReadyOutput(t, h, "[pane-2]")
-	secondScreen := client.screen(80, 24)
-	if !strings.Contains(secondScreen, wideLine) {
-		t.Fatalf("second client did not preserve zoom width for replayed content %q\nscreen:\n%s", wideLine, secondScreen)
+	client := newPTYClientHarnessWithReadyScreen(t, h, "[pane-2]")
+	if !client.waitForScreenText(wideLine, 5*time.Second) {
+		t.Fatalf("second client did not preserve zoom width for replayed content %q\nscreen:\n%s", wideLine, client.screen(80, 24))
 	}
 }
 
