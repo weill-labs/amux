@@ -85,6 +85,10 @@ type Session struct {
 	// DisablePaneMetaAutoRefresh skips background cwd/git refresh on idle
 	// transitions.
 	DisablePaneMetaAutoRefresh bool
+	// pendingAgentResume holds, per pane, the agent resume that crash
+	// recovery planned; it runs when the pane first goes idle. Owned by the
+	// event loop once the restored panes start.
+	pendingAgentResume map[uint32]pendingAgentResume
 
 	// Internal capture timing overrides. Zero values use defaults.
 	// Tests inject short timings here instead of mutating package globals.
@@ -337,7 +341,10 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 		cwd     string
 		wasIdle bool
 		command string
+		agent   *checkpoint.PaneAgent
 	}
+	home, _ := os.UserHomeDir()
+	detector := agentsession.NewDetector(os.Getenv, home)
 	ch := make(chan cwdResult, len(cwdWork))
 	for _, w := range cwdWork {
 		go func(w pidEntry) {
@@ -348,6 +355,7 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 				cwd:     mux.PaneCwd(w.pid),
 				wasIdle: jobState.Idle,
 				command: status.CurrentCommand,
+				agent:   checkpointPaneAgent(jobState, detector),
 			}
 		}(w)
 	}
@@ -356,6 +364,7 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 		snap.cp.PaneStates[r.index].Cwd = r.cwd
 		snap.cp.PaneStates[r.index].WasIdle = r.wasIdle
 		snap.cp.PaneStates[r.index].Command = r.command
+		snap.cp.PaneStates[r.index].Agent = r.agent
 	}
 
 	return snap.cp
@@ -570,7 +579,7 @@ func NewServerWithScrollbackConfigLogger(sessionName string, scrollback Scrollba
 	return s, nil
 }
 
-func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName string, listener net.Listener, sockPath string, sessionLock *os.File, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
+func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName string, listener net.Listener, sockPath string, sessionLock *os.File, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, restore CrashRestoreOptions, logger *charmlog.Logger) (*Server, error) {
 	if logger == nil {
 		logger = auditlog.Discard()
 	}
@@ -624,6 +633,7 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 		}
 		sess.seedPaneHistory(pane, nil, restoreCrashHistory(ps))
 		replayCrashRecoveredScreen(pane, ps)
+		sess.planAgentResume(ps.ID, ps, restore)
 
 		paneMap[ps.ID] = pane
 		sess.Panes = append(sess.Panes, pane)
@@ -664,14 +674,16 @@ func newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName 
 }
 
 // NewServerFromCrashCheckpointWithScrollbackConfigLogger restores a server
-// from a crash checkpoint with explicit retained scrollback limits.
-func NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName string, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
+// from a crash checkpoint with explicit retained scrollback limits. The
+// crash took the panes' processes with it, so restore may resume the
+// coding agents they ran.
+func NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName string, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, restore CrashRestoreOptions, logger *charmlog.Logger) (*Server, error) {
 	listener, sockPath, sessionLock, err := listenForSession(sessionName)
 	if err != nil {
 		return nil, err
 	}
 
-	return newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName, listener, sockPath, sessionLock, cp, crashPath, scrollback, logger)
+	return newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName, listener, sockPath, sessionLock, cp, crashPath, scrollback, restore, logger)
 }
 
 func NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(sessionName string, listenerFd, sessionLockFd int, cp *checkpoint.CrashCheckpoint, crashPath string, scrollback ScrollbackConfig, logger *charmlog.Logger) (*Server, error) {
@@ -684,7 +696,10 @@ func NewServerFromCrashCheckpointWithScrollbackConfigListenerAndLockFdLogger(ses
 		listener.Close()
 		return nil, err
 	}
-	return newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName, listener, SocketPath(sessionName), sessionLock, cp, crashPath, scrollback, logger)
+	// This restores an exec'd server (a reload whose checkpoint it cannot
+	// read, or watchdog recovery). The old panes' agents may still be
+	// running, so it never starts a second copy of them.
+	return newServerFromCrashCheckpointWithScrollbackConfigListenerLogger(sessionName, listener, SocketPath(sessionName), sessionLock, cp, crashPath, scrollback, CrashRestoreOptions{}, logger)
 }
 
 // Run accepts client connections in a loop.

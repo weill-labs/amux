@@ -49,6 +49,19 @@ type CrashPaneState struct {
 	Command      string         `json:"current_command,omitempty"`
 	CreatedAt    time.Time      `json:"created_at"`
 	Cwd          string         `json:"cwd,omitempty"`
+	// Agent is the coding agent that led the pane's foreground job, so
+	// crash recovery can resume its session. Older checkpoints decode with
+	// it nil.
+	Agent *PaneAgent `json:"agent,omitempty"`
+}
+
+// PaneAgent records a coding agent running in a pane.
+type PaneAgent struct {
+	Kind      string `json:"kind"`                 // agentsession.KindClaude or KindCodex
+	SessionID string `json:"session_id,omitempty"` // empty when the agent's session is unknown
+	// Flags are the launch flags a resumed session keeps, such as --model:
+	// no prompt, and nothing that picks a session (--resume, --continue).
+	Flags []string `json:"flags,omitempty"`
 }
 
 // CrashCheckpointDir returns the directory for crash checkpoint files.

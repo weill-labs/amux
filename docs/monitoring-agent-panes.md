@@ -39,6 +39,10 @@ Codex keeps no per-process session record, so Codex panes report only
 pane's output settles, so they can lag a `/clear` or `/resume` until the
 pane's next output.
 
+Crash checkpoints record the same agent session for each pane, so that with
+`[restore] resume_agents = true` crash recovery can resume it (see
+[Crash Recovery](../README.md#crash-recovery)).
+
 Watch these as a stream rather than polling:
 
 ```bash

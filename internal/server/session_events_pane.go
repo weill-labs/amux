@@ -90,6 +90,9 @@ type idleTimeoutEvent struct {
 
 func (e idleTimeoutEvent) handle(_ context.Context, s *Session) {
 	s.ensureIdleTracker().HandleIdleTimeout(e.paneID)
+	if p := s.findPaneByID(e.paneID); p != nil {
+		s.startPendingAgentResume(p, p.ForegroundJobState)
+	}
 
 	// Refresh CWD/branch off the event loop to avoid blocking on lsof/git.
 	// Tests can disable this background path to keep integration timing

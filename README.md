@@ -412,6 +412,27 @@ terminal to scroll those rows (DECSTBM + SU) and redraws only the new lines,
 instead of redrawing every row. Set `off` if a terminal draws scrolling panes
 wrongly; every row is then redrawn as before.
 
+### Crash Recovery
+
+```toml
+[restore]
+resume_agents = true       # optional: resume each pane's Claude Code session after a crash or reboot (default: false)
+```
+
+When the server crashes or the machine reboots, amux restores each session
+from its crash checkpoint with fresh shells. With `resume_agents = true`, a
+pane that was running Claude Code also gets `claude --resume <session>` typed
+into its shell once the prompt is up. The command keeps the original launch
+flags (such as `--model` or `--dangerously-skip-permissions`) but not the
+prompt, and runs in the pane's directory. The resumed session waits at its
+prompt: amux sends it no input. A hot reload never does this, because the
+panes' processes keep running through it.
+
+amux skips the resume, logs the reason in the server log (`"event":"agent_resume"`)
+and leaves the plain shell when the session ID is unknown or its transcript no
+longer exists. Codex panes are not resumed: Codex records no session ID per
+process, so amux cannot tell which session a pane was in.
+
 ### Debugging
 
 ```toml

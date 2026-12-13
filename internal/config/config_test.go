@@ -102,6 +102,37 @@ func TestLoadDebugPprof(t *testing.T) {
 	}
 }
 
+func TestResumeAgentsEnabled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		want    bool
+	}{
+		{name: "default off", content: "", want: false},
+		{name: "on", content: "[restore]\nresume_agents = true\n", want: true},
+		{name: "off", content: "[restore]\nresume_agents = false\n", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := parseConfig([]byte(tt.content))
+			if err != nil {
+				t.Fatalf("parseConfig: %v", err)
+			}
+			if got := cfg.ResumeAgentsEnabled(); got != tt.want {
+				t.Fatalf("ResumeAgentsEnabled() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	var nilConfig *Config
+	if nilConfig.ResumeAgentsEnabled() {
+		t.Fatal("nil config ResumeAgentsEnabled() = true, want false")
+	}
+}
+
 func TestLoadThemeStatusStyle(t *testing.T) {
 	t.Parallel()
 

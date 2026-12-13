@@ -73,10 +73,15 @@ type Process struct {
 // Detector identifies agent sessions. Construct it with NewDetector in
 // production; tests fill the fields with fakes.
 type Detector struct {
+	// ClaudeConfigDir is Claude Code's config directory, which holds its
+	// session transcripts under projects/.
+	ClaudeConfigDir string
 	// ClaudeSessionsDir holds Claude Code's per-process <pid>.json files.
 	ClaudeSessionsDir string
 	ReadFile          func(name string) ([]byte, error)
 	Lookup            func(pid int) (Process, bool)
+	// Args reports a process's argv; nil or a false result means unknown.
+	Args func(pid int) ([]string, bool)
 }
 
 // NewDetector returns a Detector reading Claude Code's sessions directory
@@ -91,9 +96,11 @@ func NewDetector(getenv func(string) string, home string) Detector {
 		sessionsDir = filepath.Join(configDir, "sessions")
 	}
 	return Detector{
+		ClaudeConfigDir:   configDir,
 		ClaudeSessionsDir: sessionsDir,
 		ReadFile:          os.ReadFile,
 		Lookup:            LookupProcess,
+		Args:              LookupArgs,
 	}
 }
 

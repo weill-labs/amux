@@ -194,7 +194,8 @@ func RunServer(sessionName string, buildVersion string, opts ServerOptions) {
 				"checkpoint_kind", "crash",
 				"path", crashPath,
 			)
-			s, err = server.NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName, crashCP, crashPath, scrollback, logger)
+			restore := server.CrashRestoreOptions{ResumeAgents: cfg.ResumeAgentsEnabled()}
+			s, err = server.NewServerFromCrashCheckpointWithScrollbackConfigLogger(sessionName, crashCP, crashPath, scrollback, restore, logger)
 			if err != nil {
 				logger.Error("crash recovery failed",
 					"event", "checkpoint_restore",

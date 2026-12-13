@@ -473,8 +473,9 @@ func waitForFreshCrashCheckpoint(t *testing.T, h *ServerHarness, afterGen uint64
 
 // startServerForSession starts a new server process for an existing session
 // (used after crash to test recovery). Returns a harness connected to the
-// recovered server.
-func startServerForSession(t *testing.T, session, home string) *ServerHarness {
+// recovered server. extraEnv entries (KEY=VALUE) override the server's
+// environment, which its pane shells inherit.
+func startServerForSession(t *testing.T, session, home string, extraEnv ...string) *ServerHarness {
 	t.Helper()
 
 	// Create pipes for deterministic startup and clean-shutdown signals.
@@ -496,6 +497,7 @@ func startServerForSession(t *testing.T, session, home string) *ServerHarness {
 	env = upsertEnv(env, "AMUX_LOG_DIR", logDir)
 	env = applyTestSocketDirEnv(env)
 	env = append(env, "AMUX_READY_FD=3", "AMUX_SHUTDOWN_FD=4", "AMUX_NO_WATCH=1", "AMUX_EXIT_UNATTACHED=1")
+	env = appendHarnessExtraEnv(env, extraEnv)
 	env = applyHarnessShellEnv(t, env)
 
 	// Per-test cover dir

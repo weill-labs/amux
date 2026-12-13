@@ -411,3 +411,43 @@ func TestReadCrashDoesNotDelete(t *testing.T) {
 		t.Fatalf("second ReadCrash should succeed (file not deleted): %v", err)
 	}
 }
+
+// A crash checkpoint written before panes recorded their agent restores
+// with no agent, and one that records it round-trips.
+func TestReadCrashPaneAgent(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		pane string
+		want *PaneAgent
+	}{
+		{
+			name: "checkpoint from before the field",
+			pane: `{"id":1,"meta":{"name":"pane-1"},"cols":80,"rows":23,"screen":"","created_at":"2026-01-02T03:04:05Z","cwd":"/repo"}`,
+		},
+		{
+			name: "claude session",
+			pane: `{"id":1,"meta":{"name":"pane-1"},"cols":80,"rows":23,"screen":"","created_at":"2026-01-02T03:04:05Z","cwd":"/repo",` +
+				`"agent":{"kind":"claude","session_id":"e30397f9-656d-4f79-b56d-69e92f6672b7","flags":["--model","opus"]}}`,
+			want: &PaneAgent{Kind: "claude", SessionID: "e30397f9-656d-4f79-b56d-69e92f6672b7", Flags: []string{"--model", "opus"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "crash.json")
+			data := `{"version":2,"session_name":"s","counter":1,"window_counter":1,"generation":1,"layout":{},"timestamp":"2026-01-02T03:04:05Z","pane_states":[` + tt.pane + `]}`
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cp, err := ReadCrash(path)
+			if err != nil {
+				t.Fatalf("ReadCrash: %v", err)
+			}
+			if got := cp.PaneStates[0].Agent; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Agent = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}

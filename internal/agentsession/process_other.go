@@ -6,3 +6,8 @@ package agentsession
 func LookupProcess(int) (Process, bool) {
 	return Process{}, false
 }
+
+// LookupArgs is unsupported on this platform.
+func LookupArgs(int) ([]string, bool) {
+	return nil, false
+}

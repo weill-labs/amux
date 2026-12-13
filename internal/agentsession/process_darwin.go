@@ -25,3 +25,15 @@ func LookupProcess(pid int) (Process, bool) {
 		Start: time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)),
 	}, true
 }
+
+// LookupArgs reports the argv of pid via the kern.procargs2 sysctl.
+func LookupArgs(pid int) ([]string, bool) {
+	if pid <= 0 {
+		return nil, false
+	}
+	raw, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, false
+	}
+	return parseProcArgs2(raw)
+}

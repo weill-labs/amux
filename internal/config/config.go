@@ -123,6 +123,18 @@ type RenderConfig struct {
 	ScrollRegions string `toml:"scroll_regions"`
 }
 
+// RestoreConfig controls what crash recovery brings back.
+//
+// Example:
+//
+//	[restore]
+//	resume_agents = true
+type RestoreConfig struct {
+	// ResumeAgents restarts, after a crash or reboot, the Claude Code
+	// session each pane was running, in its resume form.
+	ResumeAgents bool `toml:"resume_agents"`
+}
+
 const (
 	ScrollRegionsAuto = "auto"
 	ScrollRegionsOff  = "off"
@@ -137,6 +149,7 @@ type Config struct {
 	Debug                DebugConfig      `toml:"debug"`
 	Theme                ThemeConfig      `toml:"theme"`
 	Render               RenderConfig     `toml:"render"`
+	Restore              RestoreConfig    `toml:"restore"`
 }
 
 // DefaultPath returns the default config file path.
@@ -268,6 +281,12 @@ func (c *Config) EffectiveScrollbackLimit() proto.ScrollbackLimit {
 
 func (c *Config) PprofEnabled() bool {
 	return c != nil && c.Debug.Pprof
+}
+
+// ResumeAgentsEnabled reports whether crash recovery resumes the coding
+// agents panes were running ([restore] resume_agents, default false).
+func (c *Config) ResumeAgentsEnabled() bool {
+	return c != nil && c.Restore.ResumeAgents
 }
 
 func ResolveStatusStyle(style string) (string, error) {
