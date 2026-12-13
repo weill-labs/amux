@@ -177,7 +177,62 @@ exit 1
 	for name := range tools {
 		_ = exec.Command(filepath.Join(dir, name), "version", "--json").Run()
 	}
+	// realBuildToolDir: only the fake id, so go, codesign and xattr are real.
+	// A symlink, not a copy, so it is the id launched above.
+	if err := os.MkdirAll(filepath.Join(dir, "real-build"), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Symlink(filepath.Join(dir, "id"), filepath.Join(dir, "real-build", "id")); err != nil {
+		return "", err
+	}
 	return dir, nil
+}
+
+// TestBuildInstallRealBuild is the one install.sh test that runs the real
+// go build, xattr and codesign, then launches the result: every other
+// install test fakes them for speed. Only `id -u` is faked, so the
+// live-session probe sees an empty socket dir instead of the user's
+// sessions, and HOME is temporary, so install-terminfo stays out of the
+// real one.
+func TestBuildInstallRealBuild(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	head, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("git rev-parse HEAD: %v", err)
+	}
+	commit := strings.TrimSpace(string(head))[:7]
+
+	// The temporary HOME would otherwise give go an empty build and module
+	// cache, and a cold build (~4s more under load).
+	caches, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE").Output()
+	if err != nil {
+		t.Fatalf("go env: %v", err)
+	}
+	cacheDirs := strings.Fields(string(caches))
+	if len(cacheDirs) != 2 {
+		t.Fatalf("go env GOCACHE GOMODCACHE = %q, want two paths", caches)
+	}
+
+	dest := filepath.Join(t.TempDir(), "amux")
+	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
+	cmd.Dir = root
+	cmd.Env = prependPath(envWithHome(t.TempDir()), filepath.Join(installToolDir(t), "real-build"))
+	cmd.Env = upsertEnv(cmd.Env, "GOCACHE", cacheDirs[0])
+	cmd.Env = upsertEnv(cmd.Env, "GOMODCACHE", cacheDirs[1])
+	cmd.Env = upsertEnv(cmd.Env, "FAKE_ID_U", "999999999")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("install.sh with a real build failed: %v\n%s", err, out)
+	}
+
+	out, err := exec.Command(dest, "version").CombinedOutput()
+	if err != nil {
+		t.Fatalf("installed amux version: %v\n%s", err, out)
+	}
+	if want := "build: " + commit; !strings.Contains(string(out), want) {
+		t.Fatalf("installed amux version = %q, want it to contain %q", out, want)
+	}
 }
 
 func TestBuildInstallInstallsTerminfo(t *testing.T) {
