@@ -87,6 +87,8 @@ func writeInstallTools(dir string) (string, error) {
 		// executable. Not a hard link: install.sh moves it to dest, which the
 		// test deletes, and deleting a name of a shared executable lets
 		// macOS SIGKILL other launches of it (see privateBinDir).
+		// FAKE_GO_BUILD_LINK instead hard-links an already-launched real
+		// build, for a dest that lives until the end of the run.
 		"go": fmt.Sprintf(`#!/usr/bin/env bash
 set -euo pipefail
 if [[ "${1:-}" != "build" ]]; then
@@ -105,6 +107,10 @@ done
 if [[ -z "$out" ]]; then
 	echo "fake go build: missing -o" >&2
 	exit 1
+fi
+if [[ -n "${FAKE_GO_BUILD_LINK:-}" ]]; then
+	ln -f "$FAKE_GO_BUILD_LINK" "$out"
+	exit 0
 fi
 ln -sf %q "$out"
 `, realTools["go"], newAmux),

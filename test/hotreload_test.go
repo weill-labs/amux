@@ -385,7 +385,7 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 		t.Skip("symlinked launch-path auto-reload reproduces on macOS")
 	}
 
-	oldBin, _ := markedAmuxBinaries(t)
+	oldBin, newBin := markedAmuxBinaries(t)
 	realPath := privateMarkedAmuxBin(t, oldBin, "amux-real")
 
 	linkPath := filepath.Join(filepath.Dir(realPath), "amux")
@@ -410,8 +410,12 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 	}
 	repoRoot := filepath.Clean(filepath.Join(cwd, ".."))
 
+	// install.sh "builds" the new binary by hard-linking the warmed newbuild
+	// (FAKE_GO_BUILD_LINK), then moves that regular file over the symlink.
+	// The fake uid points its live-session probe at an empty socket dir.
 	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "install.sh"), linkPath)
 	cmd.Dir = repoRoot
+	cmd.Env = append(installTestEnv(t, t.TempDir(), installTools{uid: "999999999"}), "FAKE_GO_BUILD_LINK="+newBin)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("install script for symlinked amux path: %v\n%s", err, out)
 	}
@@ -419,13 +423,10 @@ func TestServerAutoReloadViaSymlinkedLaunchPath(t *testing.T) {
 	after := waitForOutput(t, 15*time.Second, func() string {
 		return h.runCmd("status")
 	}, func(out string) bool {
-		return strings.Contains(out, "build:") && !strings.Contains(out, "build: "+oldBuildMarker)
+		return strings.Contains(out, "build: "+newBuildMarker)
 	})
-	if strings.Contains(after, "build: "+oldBuildMarker) {
-		t.Fatalf("status after symlinked auto-reload should not report old build, got %q", after)
-	}
-	if !strings.Contains(after, "build:") {
-		t.Fatalf("status after symlinked auto-reload = %q, want build marker", after)
+	if !strings.Contains(after, "build: "+newBuildMarker) {
+		t.Fatalf("status after symlinked auto-reload = %q, want new build marker", after)
 	}
 }
 
