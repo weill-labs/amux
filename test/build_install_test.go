@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,140 +20,158 @@ func envWithHome(home string) []string {
 	return env
 }
 
-func envWithHomeAndBranch(t *testing.T, home, branch string, extra ...string) []string {
+// installTools configures the fake tools that install.sh runs in these tests.
+type installTools struct {
+	uid         string // what `id -u` prints; install.sh probes /tmp/amux-<uid>
+	terminfoBin string // runs `<terminfoBin> install-terminfo`; empty skips it
+	branch      string // what `git rev-parse --abbrev-ref HEAD` prints; empty runs real git
+}
+
+// installTestEnv returns the environment for running install.sh with HOME
+// set to home and the fake tools first on PATH.
+func installTestEnv(t *testing.T, home string, tools installTools) []string {
 	t.Helper()
 
-	env := envWithHome(home)
-	gitPath, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatalf("look up git: %v", err)
-	}
-
-	fakeGitDir := t.TempDir()
-	fakeGit := filepath.Join(fakeGitDir, "git")
-	script := fmt.Sprintf(`#!/usr/bin/env bash
-set -euo pipefail
-
-if [[ "${1:-}" == "rev-parse" && "${2:-}" == "--abbrev-ref" && "${3:-}" == "HEAD" ]]; then
-	printf '%%s\n' %q
-	exit 0
-fi
-
-exec %q "$@"
-`, branch, gitPath)
-	writeTestExecutable(t, fakeGit, script)
-
-	pathValue := fakeGitDir
-	replaced := false
-	for i, e := range env {
-		if strings.HasPrefix(e, "PATH=") {
-			env[i] = "PATH=" + fakeGitDir + string(os.PathListSeparator) + strings.TrimPrefix(e, "PATH=")
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		env = append(env, "PATH="+pathValue)
-	}
-
-	return append(env, extra...)
+	env := prependPath(envWithHome(home), installToolDir(t))
+	env = upsertEnv(env, "FAKE_ID_U", tools.uid)
+	env = upsertEnv(env, "FAKE_INSTALL_TERMINFO_BIN", tools.terminfoBin)
+	env = upsertEnv(env, "FAKE_GIT_BRANCH", tools.branch)
+	return env
 }
 
 func prependPath(env []string, dir string) []string {
-	pathValue := dir
-	for i, e := range env {
-		if strings.HasPrefix(e, "PATH=") {
-			env[i] = "PATH=" + dir + string(os.PathListSeparator) + strings.TrimPrefix(e, "PATH=")
-			return env
-		}
-	}
-	return append(env, "PATH="+pathValue)
+	return upsertEnv(env, "PATH", dir+string(os.PathListSeparator)+testenv.EnvValue(env, "PATH"))
 }
 
-func newInstallTestToolDir(t *testing.T, fakeUID, installTerminfoBin string) string {
-	t.Helper()
+var installToolsOnce struct {
+	once sync.Once
+	dir  string
+	err  error
+}
 
-	goPath, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatalf("look up go: %v", err)
+// installToolDir returns the run's directory of fake install.sh tools,
+// writing it on first use. The tools are written once and launched once
+// here, so tests skip macOS's first-launch scan of each new executable
+// (0.3-5s each, depending on load). Per-test behavior comes from the
+// FAKE_* variables set by installTestEnv.
+func installToolDir(tb testing.TB) string {
+	tb.Helper()
+	installToolsOnce.once.Do(func() {
+		installToolsOnce.dir, installToolsOnce.err = writeInstallTools(filepath.Join(filepath.Dir(amuxBin), "install-tools"))
+	})
+	if installToolsOnce.err != nil {
+		tb.Fatalf("writing fake install tools: %v", installToolsOnce.err)
 	}
-	idPath, err := exec.LookPath("id")
-	if err != nil {
-		t.Fatalf("look up id: %v", err)
-	}
+	return installToolsOnce.dir
+}
 
-	dir := t.TempDir()
-	installTerminfoCmd := "exit 0"
-	if installTerminfoBin != "" {
-		installTerminfoCmd = fmt.Sprintf("exec %q install-terminfo", installTerminfoBin)
-	}
-	writeTool := func(name, body string) {
-		t.Helper()
-		path := filepath.Join(dir, name)
-		writeTestExecutable(t, path, body)
-	}
+// fakeOldAmux returns a fake installed amux, already launched once, that
+// reports checkpoint v1 and a live session in `status`.
+func fakeOldAmux(tb testing.TB) string {
+	tb.Helper()
+	return filepath.Join(installToolDir(tb), "amux-old")
+}
 
-	writeTool("go", fmt.Sprintf(`#!/usr/bin/env bash
+func writeInstallTools(dir string) (string, error) {
+	realTools := map[string]string{}
+	for _, name := range []string{"go", "id", "git"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			return "", fmt.Errorf("look up %s: %w", name, err)
+		}
+		realTools[name] = path
+	}
+	newAmux := filepath.Join(dir, "amux-new")
+	tools := map[string]string{
+		// The "built" binary is a symlink to amux-new, so it is never a new
+		// executable. Not a hard link: install.sh moves it to dest, which the
+		// test deletes, and deleting a name of a shared executable lets
+		// macOS SIGKILL other launches of it (see privateBinDir).
+		"go": fmt.Sprintf(`#!/usr/bin/env bash
 set -euo pipefail
-
-if [[ "${1:-}" == "build" ]]; then
-	if [[ -n "${FAKE_GO_BUILD_ARGS_FILE:-}" ]]; then
-		printf '%%s\n' "$@" >"$FAKE_GO_BUILD_ARGS_FILE"
-	fi
-	out=""
-	while [[ $# -gt 0 ]]; do
-		case "$1" in
-			-o)
-				out="$2"
-				shift 2
-				;;
-			*)
-				shift
-				;;
-		esac
-	done
-
-	if [[ -z "$out" ]]; then
-		echo "fake go build: missing -o" >&2
-		exit 1
-	fi
-
-	cat >"$out" <<'EOF'
-#!/usr/bin/env bash
+if [[ "${1:-}" != "build" ]]; then
+	exec %q "$@"
+fi
+if [[ -n "${FAKE_GO_BUILD_ARGS_FILE:-}" ]]; then
+	printf '%%s\n' "$@" >"$FAKE_GO_BUILD_ARGS_FILE"
+fi
+out=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		-o) out="$2"; shift 2 ;;
+		*) shift ;;
+	esac
+done
+if [[ -z "$out" ]]; then
+	echo "fake go build: missing -o" >&2
+	exit 1
+fi
+ln -sf %q "$out"
+`, realTools["go"], newAmux),
+		"codesign": "#!/usr/bin/env bash\nexit 0\n",
+		"xattr":    "#!/usr/bin/env bash\nexit 0\n",
+		"id": fmt.Sprintf(`#!/usr/bin/env bash
 set -euo pipefail
-
+if [[ "${1:-}" == "-u" && -n "${FAKE_ID_U:-}" ]]; then
+	printf '%%s\n' "$FAKE_ID_U"
+	exit 0
+fi
+exec %q "$@"
+`, realTools["id"]),
+		"git": fmt.Sprintf(`#!/usr/bin/env bash
+set -euo pipefail
+if [[ -n "${FAKE_GIT_BRANCH:-}" && "${1:-}" == "rev-parse" && "${2:-}" == "--abbrev-ref" && "${3:-}" == "HEAD" ]]; then
+	printf '%%s\n' "$FAKE_GIT_BRANCH"
+	exit 0
+fi
+exec %q "$@"
+`, realTools["git"]),
+		"amux-new": `#!/usr/bin/env bash
+set -euo pipefail
 if [[ "${1:-}" == "version" && "${2:-}" == "--json" ]]; then
 	printf '{"build":"newbuild","checkpoint_version":2}\n'
 	exit 0
 fi
-
 if [[ "${1:-}" == "install-terminfo" ]]; then
-	%s
+	if [[ -n "${FAKE_INSTALL_TERMINFO_BIN:-}" ]]; then
+		exec "$FAKE_INSTALL_TERMINFO_BIN" install-terminfo
+	fi
+	exit 0
 fi
-
-printf 'unexpected args: %%s\n' "$*" >&2
+printf 'unexpected args: %s\n' "$*" >&2
 exit 1
-EOF
-	chmod +x "$out"
-	exit 0
-fi
-
-exec %q "$@"
-`, installTerminfoCmd, goPath))
-	writeTool("codesign", "#!/usr/bin/env bash\nexit 0\n")
-	writeTool("xattr", "#!/usr/bin/env bash\nexit 0\n")
-	writeTool("id", fmt.Sprintf(`#!/usr/bin/env bash
+`,
+		"amux-old": `#!/usr/bin/env bash
 set -euo pipefail
-
-if [[ "${1:-}" == "-u" ]]; then
-	printf '%%s\n' %q
+if [[ "${1:-}" == "version" && "${2:-}" == "--json" ]]; then
+	printf '{"build":"oldbuild","checkpoint_version":1}\n'
 	exit 0
 fi
-
-exec %q "$@"
-`, fakeUID, idPath))
-
-	return dir
+if [[ "${1:-}" == "-s" ]]; then
+	shift 2
+fi
+if [[ "${1:-}" == "status" ]]; then
+	printf 'windows: 1, panes: 1 total, build: oldbuild (checkpoint v1)\n'
+	exit 0
+fi
+printf 'unexpected args: %s\n' "$*" >&2
+exit 1
+`,
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	for name, body := range tools {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			return "", err
+		}
+	}
+	// Pay each tool's first-launch scan here, once. Exit status does not
+	// matter: the launch itself is the point.
+	for name := range tools {
+		_ = exec.Command(filepath.Join(dir, name), "version", "--json").Run()
+	}
+	return dir, nil
 }
 
 func TestBuildInstallInstallsTerminfo(t *testing.T) {
@@ -160,11 +179,9 @@ func TestBuildInstallInstallsTerminfo(t *testing.T) {
 
 	home := t.TempDir()
 	dest := filepath.Join(t.TempDir(), "amux")
-	toolDir := newInstallTestToolDir(t, fmt.Sprintf("%d", os.Getuid()), amuxBin)
-
 	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
 	cmd.Dir = repoRoot(t)
-	cmd.Env = prependPath(envWithHomeAndBranch(t, home, "main"), toolDir)
+	cmd.Env = installTestEnv(t, home, installTools{uid: fmt.Sprintf("%d", os.Getuid()), terminfoBin: amuxBin, branch: "main"})
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("build install failed: %v\n%s", err, out)
@@ -187,14 +204,13 @@ func TestBuildInstallRewritesInvalidMetadata(t *testing.T) {
 	rootDir := repoRoot(t)
 	dest := filepath.Join(t.TempDir(), "amux")
 	metaPath := dest + ".install-meta"
-	toolDir := newInstallTestToolDir(t, fmt.Sprintf("%d", os.Getuid()), amuxBin)
 	if err := os.WriteFile(metaPath, []byte("not-valid-metadata\n"), 0644); err != nil {
 		t.Fatalf("write meta: %v", err)
 	}
 
 	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
 	cmd.Dir = rootDir
-	cmd.Env = prependPath(envWithHomeAndBranch(t, t.TempDir(), "main"), toolDir)
+	cmd.Env = installTestEnv(t, t.TempDir(), installTools{uid: fmt.Sprintf("%d", os.Getuid()), terminfoBin: amuxBin, branch: "main"})
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("install with invalid metadata failed: %v\n%s", err, out)
@@ -215,35 +231,13 @@ func TestBuildInstallBlocksIncompatibleCheckpointHotReloadWithoutConfirmation(t 
 	home := t.TempDir()
 	dest := filepath.Join(t.TempDir(), "amux")
 	fakeUID := "424242"
-	if err := os.WriteFile(dest, []byte(`#!/usr/bin/env bash
-set -euo pipefail
-
-if [[ "${1:-}" == "version" && "${2:-}" == "--json" ]]; then
-	printf '{"build":"oldbuild","checkpoint_version":1}\n'
-	exit 0
-fi
-
-if [[ "${1:-}" == "-s" ]]; then
-	shift 2
-fi
-
-if [[ "${1:-}" == "status" ]]; then
-	printf 'windows: 1, panes: 1 total, build: oldbuild (checkpoint v1)\n'
-	exit 0
-fi
-
-printf 'unexpected args: %s\n' "$*" >&2
-exit 1
-`), 0755); err != nil {
-		t.Fatalf("write fake amux: %v", err)
-	}
-	// The installed binary is serving live sessions, so it has run before.
-	// Run the fake once to match: macOS scans a newly written executable on
-	// its first launch, and that scan (1-5s under load) would otherwise land
-	// inside install.sh's 2s live-session probe, hide the session, and skip
-	// the confirmation prompt this test expects.
-	if out, err := exec.Command(dest, "version", "--json").CombinedOutput(); err != nil {
-		t.Fatalf("first launch of fake amux: %v\n%s", err, out)
+	// The installed binary is serving live sessions, so it has run before:
+	// link the shared fake that was launched once already. A newly written
+	// executable pays macOS's first-launch scan (1-5s under load), which
+	// would land inside install.sh's 2s live-session probe, hide the
+	// session, and skip the confirmation prompt this test expects.
+	if err := os.Symlink(fakeOldAmux(t), dest); err != nil {
+		t.Fatalf("link fake installed amux: %v", err)
 	}
 
 	socketDir := filepath.Join("/tmp", "amux-"+fakeUID)
@@ -263,7 +257,7 @@ exit 1
 
 	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
 	cmd.Dir = repoRoot(t)
-	cmd.Env = prependPath(envWithHomeAndBranch(t, home, "main"), newInstallTestToolDir(t, fakeUID, ""))
+	cmd.Env = installTestEnv(t, home, installTools{uid: fakeUID, branch: "main"})
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("install should fail without confirmation for incompatible live checkpoint\n%s", out)
@@ -330,10 +324,9 @@ func TestBuildInstallStampsWorktreeCommit(t *testing.T) {
 
 	argsFile := filepath.Join(t.TempDir(), "go-build-args")
 	dest := filepath.Join(t.TempDir(), "amux")
-	toolDir := newInstallTestToolDir(t, "999999999", "")
 	cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
 	cmd.Dir = worktree
-	cmd.Env = append(prependPath(envWithHome(home), toolDir), "FAKE_GO_BUILD_ARGS_FILE="+argsFile)
+	cmd.Env = append(installTestEnv(t, home, installTools{uid: "999999999"}), "FAKE_GO_BUILD_ARGS_FILE="+argsFile)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build install failed: %v\n%s", err, out)
 	}
