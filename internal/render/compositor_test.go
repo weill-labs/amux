@@ -1596,3 +1596,43 @@ func TestBlitPaneClipsWideRunesToWidth(t *testing.T) {
 		t.Fatalf("right pane content = %q, want %q", got, "abcde")
 	}
 }
+
+// TestRenderHidesCursorBeyondPaneCell: a client of another size draws a pane
+// in a cell narrower than its emulator (which keeps the pane's size on the
+// server). A cursor past the cell's right edge must not be drawn in the
+// neighbouring pane.
+func TestRenderHidesCursorBeyondPaneCell(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		write       string
+		wantVisible bool
+	}{
+		{name: "cursor inside the cell", write: strings.Repeat("x", 10), wantVisible: true},
+		{name: "cursor past the cell's right edge", write: strings.Repeat("x", 50), wantVisible: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			width, height := 40, 5
+			root := mux.NewLeaf(&mux.Pane{ID: 1, Meta: mux.PaneMeta{Name: "pane-1"}}, 0, 0, width, height)
+			emu := mux.NewVTEmulatorWithScrollback(60, mux.PaneContentHeight(height), mux.DefaultScrollbackLines)
+			if _, err := emu.Write([]byte(tt.write)); err != nil {
+				t.Fatalf("Write: %v", err)
+			}
+
+			comp := NewCompositor(width, height+GlobalBarHeight, "test")
+			output := comp.RenderFull(root, 1, func(id uint32) PaneData {
+				if id != 1 {
+					return nil
+				}
+				return &cursorPaneData{PaneMeta: PaneMeta{Info: proto.PaneSnapshot{ID: 1, Name: "pane-1", Host: "local", Color: "f5e0dc", Idle: true}}, emu: emu}
+			})
+			if got := strings.Contains(output, ShowCursor); got != tt.wantVisible {
+				t.Fatalf("cursor visible = %v, want %v", got, tt.wantVisible)
+			}
+		})
+	}
+}

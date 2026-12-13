@@ -315,13 +315,19 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 			return nil
 		}
 		cm := state.ui.copyModes[paneID]
-		return &clientPaneData{
+		pd := &clientPaneData{
 			emu:        emu,
 			PaneMeta:   render.PaneMeta{Info: info},
 			cm:         cm,
 			hideCursor: paneDragHidesCursor(state, st.snapshot.activePaneID, paneID),
 			caps:       st.snapshot.capabilities,
 		}
+		if cellH, ok := st.snapshot.paneCellContentHeight(paneID); ok && cm == nil {
+			_, emuH := emu.Size()
+			_, cursorRow := emu.CursorPosition()
+			pd.rowOffset = paneRowOffset(emuH, cursorRow, cellH)
+		}
+		return pd
 	}
 }
 
@@ -1337,6 +1343,20 @@ type clientPaneData struct {
 	cm         *copymode.CopyMode // nil when not in copy mode
 	hideCursor bool
 	caps       proto.ClientCapabilities
+	// rowOffset is the first emulator row shown in the pane's cell. The
+	// emulator keeps the pane's size on the server, which can be taller than
+	// its cell in a client smaller than the session.
+	rowOffset int
+}
+
+// paneRowOffset picks which of a pane's emuH rows a cell cellH rows tall
+// shows: from the top, scrolled down only as far as it takes to keep the
+// cursor in view (a shell prompt at the bottom shows the bottom rows).
+func paneRowOffset(emuH, cursorRow, cellH int) int {
+	if cellH <= 0 || emuH <= cellH {
+		return 0
+	}
+	return min(max(cursorRow-cellH+1, 0), emuH-cellH)
 }
 
 func (c *clientPaneData) suppressCursor(active bool) bool {
@@ -1355,6 +1375,9 @@ func (c *clientPaneData) RenderScreen(active bool) string {
 		rendered = c.emu.RenderWithoutCursorBlock()
 	} else {
 		rendered = c.emu.Render()
+	}
+	if c.cm == nil && c.rowOffset > 0 {
+		rendered = dropLeadingLines(rendered, c.rowOffset)
 	}
 	return filterRenderedANSI(rendered, c.caps)
 }
@@ -1376,6 +1399,7 @@ func (c *clientPaneData) cellFieldsAt(col, row int, active bool) (string, uv.Lin
 		return render.ScreenCellFieldsFromCopyMode(c.cm.ViewportCellAt(col, row))
 	}
 	emu := c.emu
+	row += c.rowOffset
 	cell := emu.CellAt(col, row)
 	char, link, style, width := render.CellFieldsFromUV(cell)
 	sc := render.ScreenCell{Char: char, Link: link, Style: style, Width: width}
@@ -1396,7 +1420,20 @@ func (c *clientPaneData) CursorPos() (col, row int) {
 	if c.cm != nil {
 		return c.cm.CursorPos()
 	}
-	return c.emu.CursorPosition()
+	col, row = c.emu.CursorPosition()
+	return col, row - c.rowOffset
+}
+
+// dropLeadingLines removes the first n newline-separated lines of s.
+func dropLeadingLines(s string, n int) string {
+	for ; n > 0; n-- {
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			return ""
+		}
+		s = s[i+1:]
+	}
+	return s
 }
 
 func (c *clientPaneData) CopyModeOverlay() *proto.ViewportOverlay {

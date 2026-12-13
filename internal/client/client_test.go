@@ -1183,6 +1183,9 @@ func TestRendererHandleLayoutResizesZoomedPane(t *testing.T) {
 	}
 }
 
+// TestRescaleZoomedPaneForSmallerClient: a client smaller than the session
+// draws the zoomed pane in its own window, but its emulator keeps the pane's
+// size on the server (80x22), the size the program in it writes for.
 func TestRescaleZoomedPaneForSmallerClient(t *testing.T) {
 	t.Parallel()
 
@@ -1193,8 +1196,8 @@ func TestRescaleZoomedPaneForSmallerClient(t *testing.T) {
 	if !ok {
 		t.Fatal("pane-2 emulator missing")
 	}
-	if w != 40 || h != 10 {
-		t.Fatalf("zoomed pane-2 emulator size on smaller client = %dx%d, want 40x10", w, h)
+	if w != 80 || h != 22 {
+		t.Fatalf("zoomed pane-2 emulator size on smaller client = %dx%d, want the server's 80x22", w, h)
 	}
 
 	const wideLine = "1234567890123456789012345678901234567890"
@@ -3064,6 +3067,11 @@ func TestRescaleLayoutForSmallerClient(t *testing.T) {
 	}
 }
 
+// TestRescaleLayoutForSmallerClientResizesEmulators: a client smaller than
+// the session draws the layout rescaled to its window, but each emulator
+// keeps the pane's size on the server. Output wraps where it wrapped on the
+// server (at 39 columns here), not at the client's narrower cell, and the
+// cell shows the top-left of the pane.
 func TestRescaleLayoutForSmallerClientResizesEmulators(t *testing.T) {
 	t.Parallel()
 
@@ -3074,8 +3082,8 @@ func TestRescaleLayoutForSmallerClientResizesEmulators(t *testing.T) {
 	if !ok {
 		t.Fatal("pane-1 emulator missing")
 	}
-	if w != 19 || h != 10 {
-		t.Fatalf("pane-1 emulator size on smaller client = %dx%d, want 19x10", w, h)
+	if w != 39 || h != 22 {
+		t.Fatalf("pane-1 emulator size on smaller client = %dx%d, want the server's 39x22", w, h)
 	}
 
 	const wideLine = "1234567890123456789012345678901234567890"
@@ -3085,7 +3093,7 @@ func TestRescaleLayoutForSmallerClientResizesEmulators(t *testing.T) {
 	if err := json.Unmarshal([]byte(cr.CapturePaneJSON(1, nil)), &pane); err != nil {
 		t.Fatalf("CapturePaneJSON parse: %v", err)
 	}
-	wantLines := []string{wideLine[:19], wideLine[19:38], wideLine[38:]}
+	wantLines := []string{wideLine[:39], wideLine[39:]}
 	if len(pane.Content) < len(wantLines) {
 		t.Fatalf("pane content lines = %d, want at least %d", len(pane.Content), len(wantLines))
 	}
@@ -3094,8 +3102,14 @@ func TestRescaleLayoutForSmallerClientResizesEmulators(t *testing.T) {
 			t.Fatalf("pane line %d = %q, want %q", i, got, want)
 		}
 	}
-	if got := pane.Cursor; got.Col != 2 || got.Row != 2 {
-		t.Fatalf("pane cursor = (%d,%d), want (2,2)", got.Col, got.Row)
+	if got := pane.Cursor; got.Col != 1 || got.Row != 1 {
+		t.Fatalf("pane cursor = (%d,%d), want (1,1)", got.Col, got.Row)
+	}
+
+	// The 19-column cell shows the first 19 columns of each row.
+	screen := strings.Split(cr.Capture(true), "\n")
+	if got := screen[1][:19]; got != wideLine[:19] {
+		t.Fatalf("pane-1 first content row on screen = %q, want %q", got, wideLine[:19])
 	}
 }
 
@@ -3122,28 +3136,33 @@ func TestClientRendererResizeRescalesLayoutImmediately(t *testing.T) {
 	}
 }
 
-func TestClientRendererResizeResizesEmulatorImmediately(t *testing.T) {
+// TestClientRendererResizeKeepsEmulatorAtServerSize: a terminal resize
+// redraws the layout at once, but the pane's PTY keeps its size until the
+// server resizes it and sends the new layout, and output written until then
+// is for the old size, so the emulator keeps it until that layout arrives.
+func TestClientRendererResizeKeepsEmulatorAtServerSize(t *testing.T) {
 	t.Parallel()
 
 	cr := NewClientRenderer(20, 6)
 	cr.HandleLayout(singlePane20x5())
 
 	cr.Resize(20, 4)
-
-	w, h, ok := cr.renderer.PaneSize(1)
-	if !ok {
-		t.Fatal("Emulator(1) = missing")
+	if w, h, ok := cr.renderer.PaneSize(1); !ok || w != 20 || h != 4 {
+		t.Fatalf("emulator size after terminal resize = %dx%d (ok=%v), want the server's 20x4", w, h, ok)
 	}
-	if w != 20 || h != 2 {
-		t.Fatalf("emulator size after resize = %dx%d, want 20x2", w, h)
+
+	cr.HandleLayout(singlePane20xN(3))
+	if w, h, ok := cr.renderer.PaneSize(1); !ok || w != 20 || h != 2 {
+		t.Fatalf("emulator size after the server's layout = %dx%d (ok=%v), want 20x2", w, h, ok)
 	}
 }
 
 func TestRescaleLayoutForSmallerClientClampsOversizedScrollRegion(t *testing.T) {
 	t.Parallel()
 
-	// The larger client owns the server PTY size, but this client still replays
-	// the pane into its smaller local emulator.
+	// The larger client owns the server PTY size. This client draws the pane
+	// in a smaller cell, and a scroll region taller than the pane must not
+	// break it.
 	cr := NewClientRenderer(40, 12)
 	cr.HandleLayout(twoPane80x23())
 
@@ -3151,8 +3170,8 @@ func TestRescaleLayoutForSmallerClientClampsOversizedScrollRegion(t *testing.T) 
 	if !ok {
 		t.Fatal("pane-1 emulator missing")
 	}
-	if w != 19 || h != 10 {
-		t.Fatalf("pane-1 emulator size on smaller client = %dx%d, want 19x10", w, h)
+	if w != 39 || h != 22 {
+		t.Fatalf("pane-1 emulator size on smaller client = %dx%d, want the server's 39x22", w, h)
 	}
 
 	cr.HandlePaneOutput(1, []byte("\x1b[1;23r\x1b[H\x1bMok"))

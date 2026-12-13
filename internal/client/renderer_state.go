@@ -29,6 +29,46 @@ type rendererSnapshot struct {
 	iconSet        render.IconSet
 	statusStyle    string
 	paneCaptures   map[uint32]paneRenderSnapshot
+	// ptySizes is each pane's size on the server, from the last layout.
+	ptySizes map[uint32]paneSize
+}
+
+// paneSize is a pane's content size: its PTY's columns and rows.
+type paneSize struct{ w, h int }
+
+// ptyPaneSizes records each pane's size on the server: the size of its PTY,
+// which the program in it writes for. The server sizes the session to its
+// latest active client, so another client may draw the layout rescaled to
+// its own window, but its emulators must keep these sizes. Output replayed
+// at any other size wraps and scrolls differently than it did on the
+// server, and the client's copy of the pane drifts from the server's.
+func ptyPaneSizes(snap *proto.LayoutSnapshot) map[uint32]paneSize {
+	sizes := make(map[uint32]paneSize)
+	add := func(root proto.CellSnapshot, zoomedPaneID uint32) {
+		var walk func(cs proto.CellSnapshot)
+		walk = func(cs proto.CellSnapshot) {
+			if cs.IsLeaf {
+				sizes[cs.PaneID] = paneSize{w: cs.W, h: mux.PaneContentHeight(cs.H)}
+				return
+			}
+			for _, child := range cs.Children {
+				walk(child)
+			}
+		}
+		walk(root)
+		// A zoomed pane fills its window.
+		if zoomedPaneID != 0 {
+			sizes[zoomedPaneID] = paneSize{w: root.W, h: mux.PaneContentHeight(root.H)}
+		}
+	}
+	if len(snap.Windows) == 0 {
+		add(snap.Root, snap.ZoomedPaneID)
+		return sizes
+	}
+	for _, ws := range snap.Windows {
+		add(ws.Root, ws.ZoomedPaneID)
+	}
+	return sizes
 }
 
 func newRendererSnapshot(width, height int, scrollback proto.ScrollbackLimit) *rendererSnapshot {
@@ -99,7 +139,26 @@ func (s *rendererSnapshot) visiblePaneSet(layoutHeight int) map[uint32]struct{} 
 	return visible
 }
 
+// paneCellContentHeight is the number of content rows paneID's cell has in
+// this client's layout, which can differ from its emulator's height.
+func (s *rendererSnapshot) paneCellContentHeight(paneID uint32) (int, bool) {
+	if paneID != 0 && paneID == s.zoomedPaneID {
+		return mux.PaneContentHeight(s.height - render.GlobalBarHeight), true
+	}
+	if s.layout == nil {
+		return 0, false
+	}
+	cell := s.layout.FindByPaneID(paneID)
+	if cell == nil {
+		return 0, false
+	}
+	return mux.PaneContentHeight(cell.H), true
+}
+
 func (s *rendererSnapshot) paneDimensions(paneID uint32) (int, int, bool) {
+	if size, ok := s.ptySizes[paneID]; ok && size.w > 0 && size.h > 0 {
+		return size.w, size.h, true
+	}
 	if s.layout != nil {
 		if cell := s.layout.FindByPaneID(paneID); cell != nil {
 			return cell.W, mux.PaneContentHeight(cell.H), true

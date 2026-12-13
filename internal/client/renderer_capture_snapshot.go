@@ -259,7 +259,11 @@ func (s *rendererSnapshot) paneLookupFromCaptureSnapshot(paneID uint32) render.P
 	if !ok {
 		return nil
 	}
-	return &snapshotPaneData{PaneMeta: render.PaneMeta{Info: info}, pane: pane, caps: s.capabilities}
+	pd := &snapshotPaneData{PaneMeta: render.PaneMeta{Info: info}, pane: pane, caps: s.capabilities}
+	if cellH, ok := s.paneCellContentHeight(paneID); ok {
+		pd.rowOffset = paneRowOffset(pane.height, pane.cursorRow, cellH)
+	}
+	return pd
 }
 
 func paneRenderSnapshotLines(lines []paneBufferLine) []string {
@@ -277,9 +281,14 @@ type snapshotPaneData struct {
 	render.PaneMeta
 	pane paneRenderSnapshot
 	caps proto.ClientCapabilities
+	// rowOffset is the first pane row shown in its cell (see clientPaneData).
+	rowOffset int
 }
 
 func (p *snapshotPaneData) RenderScreen(active bool) string {
+	if p.rowOffset > 0 {
+		return filterRenderedANSI(render.RenderPaneViewportANSI(p.pane.width, p.pane.height-p.rowOffset, active, p), p.caps)
+	}
 	return renderPaneSnapshotANSI(p.pane, active, p.caps)
 }
 
@@ -289,6 +298,7 @@ func (p *snapshotPaneData) CellAt(col, row int, active bool) render.ScreenCell {
 }
 
 func (p *snapshotPaneData) CellFieldsAt(col, row int, active bool) (string, uv.Link, uv.Style, int) {
+	row += p.rowOffset
 	cell := paneBufferLineCell(p.pane.screen, row, col)
 	if !active && p.pane.hasCursorBlock && col == p.pane.cursorBlockCol && row == p.pane.cursorBlockRow {
 		stripSnapshotCursorBlock(&cell)
@@ -308,7 +318,7 @@ func stripSnapshotCursorBlock(cell *render.ScreenCell) {
 
 func (p *snapshotPaneData) CopyModeOverlay() *proto.ViewportOverlay { return nil }
 func (p *snapshotPaneData) CursorPos() (col, row int) {
-	return p.pane.cursorCol, p.pane.cursorRow
+	return p.pane.cursorCol, p.pane.cursorRow - p.rowOffset
 }
 func (p *snapshotPaneData) CursorHidden() bool { return p.pane.cursorHidden }
 func (p *snapshotPaneData) HasCursorBlock() bool {

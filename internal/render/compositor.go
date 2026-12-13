@@ -522,7 +522,10 @@ func (c *Compositor) cursorRenderStateForLayoutHeight(root *mux.LayoutCell, acti
 		return cursorRenderState{}
 	}
 	col, row := pd.CursorPos()
-	if row < 0 || row >= c.visibleContentHeightForLayoutHeight(cell, layoutHeight) {
+	// A pane's emulator keeps its size on the server, which can be wider or
+	// taller than its cell in a client of another size: a cursor beyond the
+	// cell would land in a neighbouring pane.
+	if row < 0 || row >= c.visibleContentHeightForLayoutHeight(cell, layoutHeight) || col < 0 || col >= cell.W {
 		return cursorRenderState{}
 	}
 	return cursorRenderState{

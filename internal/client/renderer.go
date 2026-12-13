@@ -87,6 +87,7 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 			iconSet:      prev.iconSet,
 			statusStyle:  prev.statusStyle,
 			paneCaptures: clonePaneRenderSnapshots(prev.paneCaptures),
+			ptySizes:     ptyPaneSizes(snap),
 		}
 
 		allPanes := snap.Panes
@@ -112,9 +113,9 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 		next.layout = mux.RebuildLayout(activeRoot)
 		clientLayoutH := next.height - render.GlobalBarHeight
 		if next.layout != nil && (snap.Width != next.width || snap.Height != clientLayoutH) {
-			// Rescale the client-side layout before resizing emulators so wrap
-			// and cursor metadata match this client's window, not the server's
-			// max-size snapshot.
+			// Draw the layout rescaled to this client's window. Emulators
+			// keep the panes' sizes on the server (ptySizes): content is
+			// cropped or padded in its cell, never rewrapped.
 			next.layout.ResizeAll(next.width, clientLayoutH)
 		}
 		next.visiblePaneIDs = next.visiblePaneSet(clientLayoutH)
@@ -750,6 +751,10 @@ func (r *Renderer) resizeSnapshotEmulators(next *rendererSnapshot, emulators map
 			if emu == nil {
 				return
 			}
+			if size, ok := next.ptySizes[cell.PaneID]; ok {
+				resizeEmulatorIfNeeded(emu, size.w, size.h)
+				return
+			}
 			if cell.PaneID == next.zoomedPaneID {
 				return
 			}
@@ -759,6 +764,10 @@ func (r *Renderer) resizeSnapshotEmulators(next *rendererSnapshot, emulators map
 	}
 	if next.zoomedPaneID != 0 {
 		if emu := emulators[next.zoomedPaneID]; emu != nil {
+			if size, ok := next.ptySizes[next.zoomedPaneID]; ok {
+				resizeEmulatorIfNeeded(emu, size.w, size.h)
+				return
+			}
 			layoutH := next.height - render.GlobalBarHeight
 			resizeEmulatorIfNeeded(emu, next.width, mux.PaneContentHeight(layoutH))
 		}
