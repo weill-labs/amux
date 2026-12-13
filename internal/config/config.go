@@ -74,6 +74,7 @@ func AccentColorLetter(hex string) (byte, bool) {
 // Named hex color constants from the Catppuccin Mocha palette.
 const (
 	DimColorHex  = "6c7086" // Overlay 0 — inactive/dim borders
+	Subtext0Hex  = "a6adc8" // Subtext 0 — secondary text (help descriptions)
 	TextColorHex = "cdd6f4" // Text foreground
 	Surface0Hex  = "313244" // Surface 0 — status bar background
 	Surface1Hex  = "45475a" // Surface 1 — pressed status bar background

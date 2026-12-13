@@ -3,68 +3,106 @@ package render
 import (
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/mattn/go-runewidth"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	"github.com/weill-labs/amux/internal/config"
 )
 
-func helpBarTextWidth(text string) int {
-	return runewidth.StringWidth(text)
+func helpBarRowCount(overlay *HelpBarOverlay) int {
+	if overlay == nil {
+		return 0
+	}
+	return len(overlay.Lines)
 }
 
-func helpBarRows(overlay *HelpBarOverlay) []string {
-	if overlay == nil {
+// helpBarVisibleLines returns the panel lines that fit above the global bar,
+// keeping the top of the panel (its title) when the terminal is too short.
+func helpBarVisibleLines(overlay *HelpBarOverlay, height int) [][]HelpSpan {
+	if overlay == nil || height < 2 {
 		return nil
 	}
-	rows := make([]string, 0, len(overlay.Rows))
-	for _, row := range overlay.Rows {
-		row = strings.TrimSpace(row)
-		if row == "" {
+	lines := overlay.Lines
+	if len(lines) > height-1 {
+		lines = lines[:height-1]
+	}
+	return lines
+}
+
+func helpSpanColorHex(style HelpSpanStyle) string {
+	switch style {
+	case HelpSpanRule:
+		return config.DimColorHex
+	case HelpSpanSection:
+		return config.MauveHex
+	case HelpSpanDesc:
+		return config.Subtext0Hex
+	default:
+		return config.TextColorHex
+	}
+}
+
+func helpSpanBold(style HelpSpanStyle) bool {
+	return style == HelpSpanTitle || style == HelpSpanSection || style == HelpSpanKey
+}
+
+func helpSpanCellStyle(style HelpSpanStyle) uv.Style {
+	cellStyle := uv.Style{Fg: hexToColor(helpSpanColorHex(style))}
+	if helpSpanBold(style) {
+		cellStyle.Attrs |= uv.AttrBold
+	}
+	return cellStyle
+}
+
+func helpSpanLipGlossStyle(style HelpSpanStyle) lipgloss.Style {
+	return lipgloss.NewStyle().
+		Inline(true).
+		Foreground(hexToLipGlossColor(helpSpanColorHex(style))).
+		Bold(helpSpanBold(style))
+}
+
+// clipHelpSpans cuts a line of spans to at most width terminal columns.
+func clipHelpSpans(spans []HelpSpan, width int) ([]HelpSpan, int) {
+	clipped := make([]HelpSpan, 0, len(spans))
+	used := 0
+	for _, span := range spans {
+		if used >= width {
+			break
+		}
+		text := ansi.Truncate(span.Text, width-used, "")
+		if text == "" {
 			continue
 		}
-		rows = append(rows, row)
+		clipped = append(clipped, HelpSpan{Text: text, Style: span.Style})
+		used += ansi.StringWidth(text)
 	}
-	return rows
+	return clipped, used
 }
 
-func helpBarRowCount(overlay *HelpBarOverlay) int {
-	return len(helpBarRows(overlay))
-}
-
-func buildHelpBarRowCells(width int, row string) []ScreenCell {
+func buildHelpBarLineCells(width int, spans []HelpSpan) []ScreenCell {
 	if width <= 0 {
 		return nil
 	}
-
-	bg := hexToColor(config.Surface0Hex)
-	baseStyle := uv.Style{Fg: hexToColor(config.TextColorHex), Bg: bg}
-	text := truncateRunes(strings.TrimSpace(row), max(width-1, 0))
+	clipped, used := clipHelpSpans(spans, width)
 	cells := make([]ScreenCell, 0, width)
-	cells = appendStyledCells(cells, " ", baseStyle)
-	cells = appendStyledCells(cells, text, baseStyle)
-
-	fill := width - 1 - helpBarTextWidth(text)
-	if fill > 0 {
-		cells = appendStyledCells(cells, strings.Repeat(" ", fill), baseStyle)
+	for _, span := range clipped {
+		cells = appendStyledCells(cells, span.Text, helpSpanCellStyle(span.Style))
+	}
+	if fill := width - used; fill > 0 {
+		cells = appendStyledCells(cells, strings.Repeat(" ", fill), uv.Style{})
 	}
 	return cells
 }
 
 func buildHelpBarCells(g *ScreenGrid, overlay *HelpBarOverlay) {
-	if g == nil || g.Height < 2 {
+	if g == nil {
 		return
 	}
-	rows := helpBarRows(overlay)
-	if len(rows) == 0 {
-		return
-	}
-	if len(rows) > g.Height-1 {
-		rows = rows[len(rows)-(g.Height-1):]
-	}
-	startY := g.Height - 1 - len(rows)
-	for rowIdx, row := range rows {
-		cells := buildHelpBarRowCells(g.Width, row)
+	lines := helpBarVisibleLines(overlay, g.Height)
+	startY := g.Height - 1 - len(lines)
+	for rowIdx, line := range lines {
+		cells := buildHelpBarLineCells(g.Width, line)
 		for i := 0; i < g.Width && i < len(cells); i++ {
 			g.Set(i, startY+rowIdx, cells[i])
 		}
@@ -72,29 +110,20 @@ func buildHelpBarCells(g *ScreenGrid, overlay *HelpBarOverlay) {
 }
 
 func renderHelpBarWithProfile(buf *strings.Builder, width, height int, overlay *HelpBarOverlay, profile termenv.Profile) {
-	if overlay == nil || width <= 0 || height < 2 {
+	if width <= 0 {
 		return
 	}
-
-	rows := helpBarRows(overlay)
-	if len(rows) == 0 {
-		return
-	}
-	if len(rows) > height-1 {
-		rows = rows[len(rows)-(height-1):]
-	}
-
-	styles := newStatusBarStyles(config.TextColorHex)
-	startY := height - len(rows)
-	for rowIdx, row := range rows {
+	lines := helpBarVisibleLines(overlay, height)
+	startY := height - len(lines)
+	for rowIdx, line := range lines {
 		writeCursorTo(buf, startY+rowIdx, 1)
-		text := truncateRunes(strings.TrimSpace(row), max(width-1, 0))
-		writeStyledTextWithProfile(buf, styles.background, " ", profile)
-		writeStyledTextWithProfile(buf, styles.busy, text, profile)
-		fill := width - 1 - helpBarTextWidth(text)
-		if fill > 0 {
-			writeStyledTextWithProfile(buf, styles.background, strings.Repeat(" ", fill), profile)
+		clipped, used := clipHelpSpans(line, width)
+		for _, span := range clipped {
+			writeStyledTextWithProfile(buf, helpSpanLipGlossStyle(span.Style), span.Text, profile)
 		}
 		buf.WriteString(Reset)
+		if fill := width - used; fill > 0 {
+			buf.WriteString(strings.Repeat(" ", fill))
+		}
 	}
 }

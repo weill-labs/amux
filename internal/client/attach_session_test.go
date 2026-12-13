@@ -1167,9 +1167,10 @@ func TestRunSessionHandlesServerMessagesAndInteractiveInput(t *testing.T) {
 	h.send(t, &proto.Message{Type: proto.MsgTypeLayout, Layout: focusSnap})
 
 	h.writeInput(t, []byte{0x01, '?'})
-	h.output.waitContains(t, "? close")
-	h.output.waitContains(t, "q panes")
-	h.output.waitContains(t, "\\ root-vsplit")
+	// Raw PTY output skips unchanged blank cells, so match words, not phrases.
+	h.output.waitContains(t, "Keyboard")
+	h.output.waitContains(t, "h/j/k/l")
+	h.output.waitContains(t, "Panes")
 
 	h.writeInput(t, []byte{0x01, 'M'})
 	h.output.waitContains(t, "No binding")
@@ -1623,7 +1624,7 @@ func TestRunSessionIgnoresLateInputAfterReaderDisconnect(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 	}()
-	h.output.waitContains(t, "q panes")
+	h.output.waitContains(t, "Keyboard")
 
 	h.closeConn()
 	if err := h.waitRunResult(t); err != nil {

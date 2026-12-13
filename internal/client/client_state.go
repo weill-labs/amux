@@ -84,8 +84,8 @@ func cloneHelpBarState(src *helpBarState) *helpBarState {
 		return nil
 	}
 	dst := *src
-	if src.items != nil {
-		dst.items = append(dst.items[:0:0], src.items...)
+	if src.sections != nil {
+		dst.sections = append(dst.sections[:0:0], src.sections...)
 	}
 	return &dst
 }

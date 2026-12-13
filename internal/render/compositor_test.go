@@ -1320,7 +1320,10 @@ func TestRenderFullWithHelpBarAllocatesMultipleRows(t *testing.T) {
 			screen: "line-1\nline-2\nline-3\nline-4",
 		}
 	}, OverlayState{
-		HelpBar: &HelpBarOverlay{Rows: []string{"? close", "x kill"}},
+		HelpBar: &HelpBarOverlay{Lines: [][]HelpSpan{
+			{{Text: "? ", Style: HelpSpanKey}, {Text: "close", Style: HelpSpanDesc}},
+			{{Text: "x ", Style: HelpSpanKey}, {Text: "kill", Style: HelpSpanDesc}},
+		}},
 	})
 
 	if strings.Contains(output, "\033[4;1Hline-3") {

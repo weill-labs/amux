@@ -331,7 +331,7 @@ func (cr *ClientRenderer) overlayStateFromSnapshot(state *clientSnapshot) render
 		DropIndicator:       cr.paneDragIndicatorFromSnapshot(state),
 		WindowDropIndicator: cr.windowTabDragIndicatorFromSnapshot(state),
 		Chooser:             cr.chooserOverlayFromSnapshot(state),
-		HelpBar:             state.ui.helpBar.renderOverlay(cr.renderer.loadSnapshot().width),
+		HelpBar:             state.ui.helpBar.renderOverlay(cr.renderer.loadSnapshot().width, cr.renderer.loadSnapshot().height),
 		TextInput:           cr.textInputOverlayFromSnapshot(state),
 		Message:             state.ui.message,
 		PressedPaneID:       paneDragSourcePaneID(state.ui.paneDrag),

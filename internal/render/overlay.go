@@ -52,10 +52,29 @@ type TextInputOverlay struct {
 	Input string
 }
 
-// HelpBarOverlay is a client-local multi-row help footer rendered above the
-// global session bar.
+// HelpBarOverlay is the client-local keyboard-shortcuts panel rendered above
+// the global session bar. Each line is a run of styled spans; blank lines are
+// kept so the client controls the panel's spacing.
 type HelpBarOverlay struct {
-	Rows []string
+	Lines [][]HelpSpan
+}
+
+// HelpSpanStyle selects how a span of the help panel is colored.
+type HelpSpanStyle uint8
+
+const (
+	HelpSpanText    HelpSpanStyle = iota // plain text
+	HelpSpanTitle                        // panel title
+	HelpSpanRule                         // horizontal rule beside the title
+	HelpSpanSection                      // section heading ("Panes", "Windows")
+	HelpSpanKey                          // a key or key sequence
+	HelpSpanDesc                         // what a key does
+)
+
+// HelpSpan is one run of help-panel text in a single style.
+type HelpSpan struct {
+	Text  string
+	Style HelpSpanStyle
 }
 
 // DropIndicatorOverlay draws a temporary gray placeholder rectangle while a
