@@ -18,3 +18,7 @@ diff-coverage: ## Check local diff coverage against the Codecov patch target
 
 release-dry-run: ## Test release build locally (no publish)
 	goreleaser release --snapshot --clean
+
+xterm-oracle: ## Check client frames against xterm.js (needs node)
+	cd scripts/xterm-oracle && npm ci --no-audit --no-fund
+	go test -tags xtermoracle ./internal/client -run '^TestXtermOracle' -count=1 -v

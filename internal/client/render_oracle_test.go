@@ -30,6 +30,9 @@ type screenOracle struct {
 	outer         *vt.Emulator
 	replayed      int // frames of d.frames already written to outer
 	checks        int
+	// trace, if set, records the frames and settled screens for replay
+	// into xterm.js (see render_xterm_oracle_test.go).
+	trace *xtermScenario
 }
 
 func newScreenOracle(t *testing.T, width, height int, layout *proto.LayoutSnapshot) *screenOracle {
@@ -112,6 +115,7 @@ func (o *screenOracle) check(step string) {
 		if _, err := o.outer.WriteString(o.d.frames[o.replayed]); err != nil {
 			o.t.Fatalf("replaying frame: %v", err)
 		}
+		o.trace.write(o.d.frames[o.replayed])
 	}
 	if o.d.cr.IsDirty() {
 		return
@@ -119,9 +123,11 @@ func (o *screenOracle) check(step string) {
 	o.checks++
 	want := vt.NewEmulator(o.width, o.height)
 	defer want.Close()
-	if _, err := want.WriteString(o.twin.Render(true)); err != nil {
+	full := o.twin.Render(true)
+	if _, err := want.WriteString(full); err != nil {
 		o.t.Fatalf("writing twin frame: %v", err)
 	}
+	o.trace.check(step, full, emulatorText(o.outer, o.width, o.height))
 	if diff := screenDifference(o.outer, want, o.width, o.height); diff != "" {
 		o.t.Fatalf("after %s the outer screen differs from the full render:\n%s\nouter:\n%s\nwant:\n%s",
 			step, diff, emulatorText(o.outer, o.width, o.height), emulatorText(want, o.width, o.height))
@@ -338,6 +344,13 @@ func TestRenderOracleFramesMatchFullRender(t *testing.T) {
 func runOracleScenario(t *testing.T, rng *rand.Rand, layout func() *proto.LayoutSnapshot, panes []uint32) *screenOracle {
 	t.Helper()
 	o := newScreenOracle(t, 80, 24, layout())
+	runOracleSteps(o, rng, layout, panes)
+	return o
+}
+
+func runOracleSteps(o *screenOracle, rng *rand.Rand, layout func() *proto.LayoutSnapshot, panes []uint32) {
+	t := o.t
+	t.Helper()
 	for range 150 {
 		switch r := rng.Intn(22); {
 		case r < 9:
@@ -361,7 +374,6 @@ func runOracleScenario(t *testing.T, rng *rand.Rand, layout func() *proto.Layout
 	if o.checks < 10 {
 		t.Fatalf("only %d settled screens checked, want at least 10", o.checks)
 	}
-	return o
 }
 
 // TestRenderOracleDetectsAWrongFrame guards the oracle itself: a frame
