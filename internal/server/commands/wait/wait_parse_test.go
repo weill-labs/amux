@@ -280,43 +280,82 @@ func TestWaitBusyForegroundProcessGroup(t *testing.T) {
 	}
 }
 
-func TestWaitBusyReady(t *testing.T) {
+func TestBusyTrackerNeedsOneJobInFrontForTheStableWindow(t *testing.T) {
 	t.Parallel()
 
+	idle := mux.ForegroundJobState{Idle: true, ForegroundProcessGroup: 12}
+	job := func(pgrp int) mux.ForegroundJobState {
+		return mux.ForegroundJobState{ForegroundProcessGroup: pgrp}
+	}
+	type check struct {
+		at     time.Duration
+		status mux.ForegroundJobState
+		busy   bool
+	}
 	tests := []struct {
-		name         string
-		candidatePID int
-		status       mux.ForegroundJobState
-		wantNext     int
-		wantReady    bool
+		name   string
+		checks []check
 	}{
 		{
-			name:         "zero candidate does not satisfy readiness",
-			candidatePID: 0,
-			status:       mux.ForegroundJobState{ForegroundProcessGroup: 91},
-			wantNext:     91,
-			wantReady:    false,
+			name:   "idle pane is never busy",
+			checks: []check{{0, idle, false}, {time.Second, idle, false}},
 		},
 		{
-			name:         "different foreground process group updates candidate",
-			candidatePID: 91,
-			status:       mux.ForegroundJobState{ForegroundProcessGroup: 104},
-			wantNext:     104,
-			wantReady:    false,
+			name: "job seen once is not busy yet",
+			checks: []check{
+				{0, idle, false},
+				{10 * time.Millisecond, job(91), false},
+			},
 		},
 		{
-			name:         "same foreground process group is ready",
-			candidatePID: 104,
-			status:       mux.ForegroundJobState{ForegroundProcessGroup: 104},
-			wantNext:     104,
-			wantReady:    true,
+			name: "same job seen again inside the window is not busy",
+			checks: []check{
+				{0, job(91), false},
+				{49 * time.Millisecond, job(91), false},
+			},
 		},
 		{
-			name:         "idle clears candidate",
-			candidatePID: 104,
-			status:       mux.ForegroundJobState{Idle: true, ForegroundProcessGroup: 104},
-			wantNext:     0,
-			wantReady:    false,
+			name: "same job at the end of the window is busy",
+			checks: []check{
+				{0, job(91), false},
+				{20 * time.Millisecond, job(91), false},
+				{50 * time.Millisecond, job(91), true},
+			},
+		},
+		{
+			name: "window runs from when the job was first seen",
+			checks: []check{
+				{0, idle, false},
+				{30 * time.Millisecond, job(91), false},
+				{60 * time.Millisecond, job(91), false},
+				{80 * time.Millisecond, job(91), true},
+			},
+		},
+		{
+			name: "a different job restarts the window",
+			checks: []check{
+				{0, job(91), false},
+				{40 * time.Millisecond, job(104), false},
+				{60 * time.Millisecond, job(104), false},
+				{90 * time.Millisecond, job(104), true},
+			},
+		},
+		{
+			name: "going idle in between restarts the window",
+			checks: []check{
+				{0, job(91), false},
+				{30 * time.Millisecond, idle, false},
+				{40 * time.Millisecond, job(91), false},
+				{60 * time.Millisecond, job(91), false},
+				{90 * time.Millisecond, job(91), true},
+			},
+		},
+		{
+			name: "busy status without a process group is not busy",
+			checks: []check{
+				{0, mux.ForegroundJobState{}, false},
+				{time.Second, mux.ForegroundJobState{}, false},
+			},
 		},
 	}
 
@@ -324,9 +363,12 @@ func TestWaitBusyReady(t *testing.T) {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			gotNext, gotReady := WaitBusyReady(tt.candidatePID, tt.status)
-			if gotNext != tt.wantNext || gotReady != tt.wantReady {
-				t.Fatalf("WaitBusyReady(%d, %+v) = (%d, %t), want (%d, %t)", tt.candidatePID, tt.status, gotNext, gotReady, tt.wantNext, tt.wantReady)
+			start := time.Unix(1000, 0)
+			var tracker BusyTracker
+			for i, c := range tt.checks {
+				if got := tracker.Observe(c.status, start.Add(c.at)); got != c.busy {
+					t.Fatalf("check %d at %v (%+v): busy = %t, want %t", i, c.at, c.status, got, c.busy)
+				}
 			}
 		})
 	}

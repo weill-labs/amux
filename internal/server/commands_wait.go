@@ -222,35 +222,25 @@ func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef 
 	}
 	defer sess.enqueuePaneOutputUnsubscribe(paneID, outputCh)
 
-	busy, err := checkBusyStatus()
-	if err != nil {
-		return err
-	}
-	if !busy.Idle {
+	timeoutTimer := time.NewTimer(timeout)
+	defer timeoutTimer.Stop()
+	// Nothing signals a foreground job change, so poll. The check is a
+	// pane lookup plus a tcgetpgrp, cheap enough to run often; a short
+	// interval only shortens the time to notice the job and to confirm it
+	// after waitcmd.WaitBusyStableFor.
+	ticker := time.NewTicker(waitBusyPollInterval)
+	defer ticker.Stop()
+	var busy waitcmd.BusyTracker
+
+	for {
 		st, err := checkBusyStatus()
 		if err != nil {
 			return err
 		}
-		candidateProcessGroup := waitcmd.WaitBusyForegroundProcessGroup(st)
-		if candidateProcessGroup != 0 {
-			time.Sleep(50 * time.Millisecond)
-			st2, err := checkBusyStatus()
-			if err != nil {
-				return err
-			}
-			if _, ready := waitcmd.WaitBusyReady(candidateProcessGroup, st2); ready {
-				return nil
-			}
+		if busy.Observe(st, time.Now()) {
+			return nil
 		}
-	}
 
-	timeoutTimer := time.NewTimer(timeout)
-	defer timeoutTimer.Stop()
-	ticker := time.NewTicker(50 * time.Millisecond)
-	defer ticker.Stop()
-	candidateProcessGroup := 0
-
-	for {
 		select {
 		case <-outputCh:
 		case <-ticker.C:
@@ -259,18 +249,12 @@ func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef 
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-
-		st, err := checkBusyStatus()
-		if err != nil {
-			return err
-		}
-		nextProcessGroup, ready := waitcmd.WaitBusyReady(candidateProcessGroup, st)
-		if ready {
-			return nil
-		}
-		candidateProcessGroup = nextProcessGroup
 	}
 }
+
+// waitBusyPollInterval is how often wait busy re-checks the pane's
+// foreground job between output events.
+const waitBusyPollInterval = 10 * time.Millisecond
 
 // queryPaneForegroundState looks up paneID on the session loop and returns
 // its foreground job state. If the pane is gone, the error names paneRef and

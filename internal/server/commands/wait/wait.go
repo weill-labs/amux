@@ -101,7 +101,28 @@ func WaitBusyForegroundProcessGroup(status mux.ForegroundJobState) int {
 	return status.ForegroundProcessGroup
 }
 
-func WaitBusyReady(candidateProcessGroup int, status mux.ForegroundJobState) (nextProcessGroup int, ready bool) {
-	nextProcessGroup = WaitBusyForegroundProcessGroup(status)
-	return nextProcessGroup, nextProcessGroup != 0 && nextProcessGroup == candidateProcessGroup
+// WaitBusyStableFor is how long one foreground process group must stay in
+// front before wait busy reports the pane busy, so a short-lived job (a prompt
+// hook, say) does not pass for the command being waited on.
+const WaitBusyStableFor = 50 * time.Millisecond
+
+// BusyTracker decides when a pane counts as busy for wait busy: the same
+// foreground job has been seen for at least WaitBusyStableFor.
+type BusyTracker struct {
+	processGroup int
+	since        time.Time
+}
+
+// Observe records the pane's foreground job state as seen at now and reports
+// whether the pane is busy. The stability window runs from when the process
+// group was first seen, not from the previous check, so how often the caller
+// checks changes only how quickly the answer arrives.
+func (b *BusyTracker) Observe(status mux.ForegroundJobState, now time.Time) bool {
+	processGroup := WaitBusyForegroundProcessGroup(status)
+	if processGroup != b.processGroup {
+		b.processGroup = processGroup
+		b.since = now
+		return false
+	}
+	return processGroup != 0 && now.Sub(b.since) >= WaitBusyStableFor
 }
