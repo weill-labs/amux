@@ -490,7 +490,10 @@ func startServerForSession(t *testing.T, session, home string, extraEnv ...strin
 		t.Fatalf("creating shutdown pipe: %v", err)
 	}
 
-	cmd := newHermeticAmuxCommand(t, "_server", session, "--no-meta-refresh", harnessCheckpointDebounceFlag)
+	// Same hidden flags as a fresh harness server. Without --idle-settle the
+	// restored server waits the 2s production settle before a pane counts
+	// as idle, and agent resume waits for that.
+	cmd := newHermeticAmuxCommand(t, append([]string{"_server", session}, harnessServerOptions{}.args()...)...)
 	cmd.ExtraFiles = []*os.File{writePipe, shutdownWritePipe}
 	logDir := testLogDir(home)
 	env := upsertEnv(cmd.Env, "HOME", home)
