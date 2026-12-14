@@ -8,8 +8,9 @@
 // Claude Code writes <config-dir>/sessions/<pid>.json for each interactive
 // process, holding its session ID, display name and status. The file name
 // is the PID of the claude process, which is the foreground process-group
-// leader of the pane. Codex writes no per-process file, so a Codex pane is
-// reported by process name only. To add another agent, extend Detect.
+// leader of the pane. Codex writes no per-process file, so Detect reports a
+// Codex pane by process name only; MatchCodexSessions matches Codex panes to
+// sessions from Codex's session logs. To add another agent, extend Detect.
 package agentsession
 
 import (
@@ -78,14 +79,23 @@ type Detector struct {
 	ClaudeConfigDir string
 	// ClaudeSessionsDir holds Claude Code's per-process <pid>.json files.
 	ClaudeSessionsDir string
-	ReadFile          func(name string) ([]byte, error)
-	Lookup            func(pid int) (Process, bool)
+	// CodexSessionsDir holds Codex's session logs (rollout-*.jsonl).
+	CodexSessionsDir string
+	ReadFile         func(name string) ([]byte, error)
+	Lookup           func(pid int) (Process, bool)
 	// Args reports a process's argv; nil or a false result means unknown.
 	Args func(pid int) ([]string, bool)
+	// Cwd reports a process's working directory; nil or "" means unknown.
+	// NewDetector leaves it nil: the mux package owns cwd lookup.
+	Cwd func(pid int) string
+	// ListProcesses lists every process on the machine; nil or a false
+	// result means unknown.
+	ListProcesses func() ([]Process, bool)
 }
 
 // NewDetector returns a Detector reading Claude Code's sessions directory
-// under $CLAUDE_CONFIG_DIR, or ~/.claude when that is unset.
+// under $CLAUDE_CONFIG_DIR, or ~/.claude when that is unset, and Codex's
+// under $CODEX_HOME, or ~/.codex.
 func NewDetector(getenv func(string) string, home string) Detector {
 	configDir := getenv("CLAUDE_CONFIG_DIR")
 	if configDir == "" && home != "" {
@@ -95,12 +105,22 @@ func NewDetector(getenv func(string) string, home string) Detector {
 	if configDir != "" {
 		sessionsDir = filepath.Join(configDir, "sessions")
 	}
+	codexHome := getenv("CODEX_HOME")
+	if codexHome == "" && home != "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	codexSessionsDir := ""
+	if codexHome != "" {
+		codexSessionsDir = filepath.Join(codexHome, "sessions")
+	}
 	return Detector{
 		ClaudeConfigDir:   configDir,
 		ClaudeSessionsDir: sessionsDir,
+		CodexSessionsDir:  codexSessionsDir,
 		ReadFile:          os.ReadFile,
 		Lookup:            LookupProcess,
 		Args:              LookupArgs,
+		ListProcesses:     ListProcesses,
 	}
 }
 
@@ -125,8 +145,8 @@ func (d Detector) Detect(proc Process) Info {
 		return info
 	}
 	if proc.Name == KindCodex {
-		// Codex keeps no per-process session file, and the TUI talks to a
-		// shared app-server, so only the kind is known.
+		// Codex keeps no per-process session file, so only the kind is
+		// known here; see MatchCodexSessions.
 		return Info{Kind: KindCodex}
 	}
 	return Info{}

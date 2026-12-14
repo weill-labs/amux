@@ -238,8 +238,7 @@ func (s *Session) detectPaneAgent(pane *mux.Pane) agentsession.Info {
 	if s.PaneAgentResolver != nil {
 		return s.PaneAgentResolver(pane)
 	}
-	home, _ := os.UserHomeDir()
-	return detectForegroundAgent(pane.ForegroundJobState(), agentsession.NewDetector(os.Getenv, home))
+	return detectForegroundAgent(pane.ForegroundJobState(), newAgentDetector())
 }
 
 // detectForegroundAgent identifies the agent session leading the pane's
@@ -342,9 +341,9 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 		wasIdle bool
 		command string
 		agent   *checkpoint.PaneAgent
+		pgid    int
 	}
-	home, _ := os.UserHomeDir()
-	detector := agentsession.NewDetector(os.Getenv, home)
+	detector := newAgentDetector()
 	ch := make(chan cwdResult, len(cwdWork))
 	for _, w := range cwdWork {
 		go func(w pidEntry) {
@@ -356,16 +355,21 @@ func (s *Session) buildCrashCheckpointWithSnapshot(snapshotFn paneHistoryScreenS
 				wasIdle: jobState.Idle,
 				command: status.CurrentCommand,
 				agent:   checkpointPaneAgent(jobState, detector),
+				pgid:    jobState.ForegroundProcessGroup,
 			}
 		}(w)
 	}
+	agents := make([]*checkpoint.PaneAgent, len(snap.cp.PaneStates))
+	pgids := make([]int, len(snap.cp.PaneStates))
 	for range cwdWork {
 		r := <-ch
 		snap.cp.PaneStates[r.index].Cwd = r.cwd
 		snap.cp.PaneStates[r.index].WasIdle = r.wasIdle
 		snap.cp.PaneStates[r.index].Command = r.command
 		snap.cp.PaneStates[r.index].Agent = r.agent
+		agents[r.index], pgids[r.index] = r.agent, r.pgid
 	}
+	matchCodexAgents(agents, pgids, detector)
 
 	return snap.cp
 }

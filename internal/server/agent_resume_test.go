@@ -7,13 +7,41 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/mux"
 )
 
-const testAgentSessionID = "e30397f9-656d-4f79-b56d-69e92f6672b7"
+const (
+	testAgentSessionID = "e30397f9-656d-4f79-b56d-69e92f6672b7"
+	testCodexSessionID = "01a2423f-2208-7472-877b-1133c5b8cdb7"
+)
+
+// newTranscriptDetector returns a detector whose Claude config holds a
+// transcript for testAgentSessionID and whose Codex home holds a session
+// log for testCodexSessionID.
+func newTranscriptDetector(t *testing.T) *agentsession.Detector {
+	t.Helper()
+	configDir := t.TempDir()
+	project := filepath.Join(configDir, "projects", "-repo")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, testAgentSessionID+".jsonl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	codexSessions := filepath.Join(t.TempDir(), "sessions")
+	day := filepath.Join(codexSessions, "2026", "12", "04")
+	if err := os.MkdirAll(day, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(day, "rollout-2026-12-04T10-09-23-"+testCodexSessionID+".jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return &agentsession.Detector{ClaudeConfigDir: configDir, CodexSessionsDir: codexSessions}
+}
 
 // fakeAgentDetector reports a claude session for pid 42 with the given
 // argv, and a codex process for pid 43.
@@ -68,10 +96,28 @@ func TestCheckpointPaneAgent(t *testing.T) {
 			want:     nil,
 		},
 		{
-			name:     "codex records its kind only",
+			name:     "codex keeps its launch flags; matchCodexAgents finds the session",
 			state:    busy(43),
-			detector: fakeAgentDetector([]string{"codex", "--yolo"}, true),
+			detector: fakeAgentDetector([]string{"codex", "--yolo", "fix it"}, true),
+			want:     &checkpoint.PaneAgent{Kind: "codex", Flags: []string{"--yolo"}},
+		},
+		{
+			name:     "codex exec is not an interactive session",
+			state:    busy(43),
+			detector: fakeAgentDetector([]string{"codex", "exec", "hi"}, true),
+			want:     nil,
+		},
+		{
+			name:     "codex argv unknown",
+			state:    busy(43),
+			detector: fakeAgentDetector(nil, false),
 			want:     &checkpoint.PaneAgent{Kind: "codex"},
+		},
+		{
+			name:     "no argv lookup",
+			state:    busy(42),
+			detector: func() agentsession.Detector { d := fakeAgentDetector(nil, false); d.Args = nil; return d }(),
+			want:     &checkpoint.PaneAgent{Kind: "claude", SessionID: testAgentSessionID},
 		},
 		{
 			name:     "idle shell",
@@ -99,7 +145,7 @@ func TestCheckpointPaneAgent(t *testing.T) {
 func TestAgentResumeCommand(t *testing.T) {
 	t.Parallel()
 
-	exists := func(id string) bool { return id == testAgentSessionID }
+	detector := newTranscriptDetector(t)
 	claude := func(flags ...string) *checkpoint.PaneAgent {
 		return &checkpoint.PaneAgent{Kind: "claude", SessionID: testAgentSessionID, Flags: flags}
 	}
@@ -128,9 +174,20 @@ func TestAgentResumeCommand(t *testing.T) {
 			wantCommand: "claude --resume " + testAgentSessionID,
 		},
 		{
-			name:       "codex",
+			name:        "codex",
+			agent:       &checkpoint.PaneAgent{Kind: "codex", SessionID: testCodexSessionID, Flags: []string{"--yolo", "-m", "gpt-5"}},
+			cwd:         "/Users/me/repo",
+			wantCommand: "cd /Users/me/repo && codex resume --yolo -m gpt-5 " + testCodexSessionID,
+		},
+		{
+			name:       "codex not matched",
 			agent:      &checkpoint.PaneAgent{Kind: "codex"},
-			wantReason: "Codex records no session ID per pane, so amux cannot tell which session to resume",
+			wantReason: "amux could not match this pane to exactly one Codex session",
+		},
+		{
+			name:       "codex log gone",
+			agent:      &checkpoint.PaneAgent{Kind: "codex", SessionID: "01a23f59-8f15-7651-be38-78a4d87d4b2b"},
+			wantReason: "transcript no longer exists",
 		},
 		{
 			name:       "unknown kind",
@@ -156,11 +213,81 @@ func TestAgentResumeCommand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			command, reason := agentResumeCommand(tt.agent, tt.cwd, exists)
+			command, reason := agentResumeCommand(tt.agent, tt.cwd, detector)
 			if command != tt.wantCommand || reason != tt.wantReason {
 				t.Fatalf("agentResumeCommand() = %q, %q, want %q, %q", command, reason, tt.wantCommand, tt.wantReason)
 			}
 		})
+	}
+}
+
+func TestMatchCodexAgents(t *testing.T) {
+	t.Parallel()
+
+	claude := &checkpoint.PaneAgent{Kind: "claude", SessionID: testAgentSessionID}
+	codexA := &checkpoint.PaneAgent{Kind: "codex"}
+	codexB := &checkpoint.PaneAgent{Kind: "codex"}
+	agents := []*checkpoint.PaneAgent{claude, nil, codexA, codexB}
+	pgids := []int{42, 0, 43, 44}
+
+	var asked []int
+	d := agentsession.Detector{
+		CodexSessionsDir: "/cx/sessions",
+		Lookup: func(pid int) (agentsession.Process, bool) {
+			return agentsession.Process{PID: pid, Name: "codex", Start: time.Unix(1, 0)}, true
+		},
+		ListProcesses: func() ([]agentsession.Process, bool) {
+			asked = append(asked, -1)
+			return nil, false
+		},
+	}
+	matchCodexAgents(agents, pgids, d)
+	// The process list is unavailable, so nothing matches, but both Codex
+	// panes were asked about in one pass.
+	if len(asked) != 1 || codexA.SessionID != "" || codexB.SessionID != "" || claude.SessionID != testAgentSessionID {
+		t.Fatalf("after matchCodexAgents: asked %v, codexA %+v, codexB %+v, claude %+v", asked, codexA, codexB, claude)
+	}
+
+	asked = nil
+	matchCodexAgents([]*checkpoint.PaneAgent{claude, nil}, []int{42, 0}, d)
+	if len(asked) != 0 {
+		t.Fatal("matchCodexAgents listed processes with no Codex pane")
+	}
+}
+
+func TestMatchCodexAgentsFillsSessionIDs(t *testing.T) {
+	t.Parallel()
+
+	repo := t.TempDir()
+	repoResolved, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := filepath.Join(t.TempDir(), "sessions")
+	day := filepath.Join(sessions, "2026", "12", "13")
+	if err := os.MkdirAll(day, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	meta := `{"type":"session_meta","payload":{"id":"` + testCodexSessionID + `","cwd":"` + repoResolved + `","originator":"codex-tui"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(day, "rollout-2026-12-13T10-00-00-"+testCodexSessionID+".jsonl"), []byte(meta), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Minute)
+	d := agentsession.Detector{
+		CodexSessionsDir: sessions,
+		Lookup: func(pid int) (agentsession.Process, bool) {
+			return agentsession.Process{PID: pid, Name: "codex", Start: start}, true
+		},
+		Args: func(int) ([]string, bool) { return []string{"codex", "--yolo"}, true },
+		Cwd:  func(int) string { return repo },
+		ListProcesses: func() ([]agentsession.Process, bool) {
+			return []agentsession.Process{{PID: 43, Name: "codex", Start: start}}, true
+		},
+	}
+	agent := &checkpoint.PaneAgent{Kind: "codex", Flags: []string{"--yolo"}}
+	matchCodexAgents([]*checkpoint.PaneAgent{agent}, []int{43}, d)
+	if agent.SessionID != testCodexSessionID {
+		t.Fatalf("SessionID = %q, want %q", agent.SessionID, testCodexSessionID)
 	}
 }
 
@@ -219,15 +346,7 @@ func agentResumeRecords(t *testing.T, buf *lockedBuffer) [][2]any {
 func TestPlanAndStartAgentResume(t *testing.T) {
 	t.Parallel()
 
-	configDir := t.TempDir()
-	project := filepath.Join(configDir, "projects", "-repo")
-	if err := os.MkdirAll(project, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(project, testAgentSessionID+".jsonl"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	agents := &agentsession.Detector{ClaudeConfigDir: configDir}
+	agents := newTranscriptDetector(t)
 	claudePane := checkpoint.CrashPaneState{
 		ID:    1,
 		Cwd:   "/repo",
@@ -252,6 +371,18 @@ func TestPlanAndStartAgentResume(t *testing.T) {
 			opts:      CrashRestoreOptions{ResumeAgents: true, Agents: agents},
 			jobState:  idle,
 			wantTyped: wantTyped,
+			wantLog:   [][2]any{{"started", nil}},
+		},
+		{
+			name: "resumes codex",
+			ps: checkpoint.CrashPaneState{
+				ID:    1,
+				Cwd:   "/repo",
+				Agent: &checkpoint.PaneAgent{Kind: "codex", SessionID: testCodexSessionID, Flags: []string{"--yolo"}},
+			},
+			opts:      CrashRestoreOptions{ResumeAgents: true, Agents: agents},
+			jobState:  idle,
+			wantTyped: "cd /repo && codex resume --yolo " + testCodexSessionID + "\r",
 			wantLog:   [][2]any{{"started", nil}},
 		},
 		{

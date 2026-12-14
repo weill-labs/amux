@@ -11,3 +11,8 @@ func LookupProcess(int) (Process, bool) {
 func LookupArgs(int) ([]string, bool) {
 	return nil, false
 }
+
+// ListProcesses is unsupported on this platform.
+func ListProcesses() ([]Process, bool) {
+	return nil, false
+}

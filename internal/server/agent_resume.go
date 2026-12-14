@@ -14,42 +14,83 @@ type CrashRestoreOptions struct {
 	// ResumeAgents restarts the coding agent each pane was running (the
 	// config's [restore] resume_agents), in its resume form.
 	ResumeAgents bool
-	// Agents finds agent transcripts; the zero value uses the real
-	// Claude Code config directory.
+	// Agents finds agent transcripts; nil uses the real Claude Code and
+	// Codex directories.
 	Agents *agentsession.Detector
 }
 
+// newAgentDetector returns the production agent detector.
+func newAgentDetector() agentsession.Detector {
+	home, _ := os.UserHomeDir()
+	d := agentsession.NewDetector(os.Getenv, home)
+	d.Cwd = mux.PaneCwd
+	return d
+}
+
 // checkpointPaneAgent records the coding agent leading the pane's
-// foreground job, or nil when there is none or it cannot be resumed.
+// foreground job, or nil when there is none or it cannot be resumed. A
+// Codex agent's session ID is left for matchCodexAgents.
 func checkpointPaneAgent(state mux.ForegroundJobState, d agentsession.Detector) *checkpoint.PaneAgent {
 	info := detectForegroundAgent(state, d)
 	if info.Kind == "" {
 		return nil
 	}
 	agent := &checkpoint.PaneAgent{Kind: info.Kind, SessionID: info.SessionID}
-	if info.Kind != agentsession.KindClaude || d.Args == nil {
+	if d.Args == nil {
 		return agent
 	}
 	argv, ok := d.Args(state.ForegroundProcessGroup)
 	if !ok {
 		return agent
 	}
-	flags, interactive := agentsession.ClaudeLaunchFlags(argv)
+	var interactive bool
+	switch info.Kind {
+	case agentsession.KindClaude:
+		agent.Flags, interactive = agentsession.ClaudeLaunchFlags(argv)
+	case agentsession.KindCodex:
+		var launch agentsession.CodexLaunch
+		launch, interactive = agentsession.ParseCodexLaunch(argv)
+		agent.Flags = launch.Flags
+	}
 	if !interactive {
 		return nil
 	}
-	agent.Flags = flags
 	return agent
+}
+
+// matchCodexAgents fills in the session ID of each Codex agent, whose
+// process leads pgids[i], by matching it against Codex's session logs.
+func matchCodexAgents(agents []*checkpoint.PaneAgent, pgids []int, d agentsession.Detector) {
+	var idx, pids []int
+	for i, agent := range agents {
+		if agent != nil && agent.Kind == agentsession.KindCodex {
+			idx = append(idx, i)
+			pids = append(pids, pgids[i])
+		}
+	}
+	if len(pids) == 0 {
+		return
+	}
+	for j, id := range d.MatchCodexSessions(pids) {
+		agents[idx[j]].SessionID = id
+	}
 }
 
 // agentResumeCommand returns the shell command line that resumes agent in
 // cwd, or why it cannot be resumed.
-func agentResumeCommand(agent *checkpoint.PaneAgent, cwd string, transcriptExists func(string) bool) (command, skipReason string) {
-	switch {
-	case agent.Kind == agentsession.KindCodex:
-		return "", "Codex records no session ID per pane, so amux cannot tell which session to resume"
-	case agent.Kind != agentsession.KindClaude:
+func agentResumeCommand(agent *checkpoint.PaneAgent, cwd string, d *agentsession.Detector) (command, skipReason string) {
+	var transcriptExists func(string) bool
+	switch agent.Kind {
+	case agentsession.KindClaude:
+		transcriptExists = d.ClaudeTranscriptExists
+	case agentsession.KindCodex:
+		transcriptExists = d.CodexRolloutExists
+	default:
 		return "", "unknown agent kind " + agent.Kind
+	}
+	switch {
+	case agent.SessionID == "" && agent.Kind == agentsession.KindCodex:
+		return "", "amux could not match this pane to exactly one Codex session"
 	case agent.SessionID == "":
 		return "", "session ID unknown"
 	case !agentsession.ValidSessionID(agent.SessionID):
@@ -57,8 +98,14 @@ func agentResumeCommand(agent *checkpoint.PaneAgent, cwd string, transcriptExist
 	case !transcriptExists(agent.SessionID):
 		return "", "transcript no longer exists"
 	}
-	words := append([]string{"claude"}, agent.Flags...)
-	words = append(words, "--resume", agent.SessionID)
+	var words []string
+	if agent.Kind == agentsession.KindCodex {
+		words = append([]string{"codex", "resume"}, agent.Flags...)
+		words = append(words, agent.SessionID)
+	} else {
+		words = append([]string{"claude"}, agent.Flags...)
+		words = append(words, "--resume", agent.SessionID)
+	}
 	quoted := make([]string, len(words))
 	for i, w := range words {
 		quoted[i] = shellQuote(w)
@@ -93,11 +140,10 @@ func (s *Session) planAgentResume(paneID uint32, ps checkpoint.CrashPaneState, o
 	}
 	detector := opts.Agents
 	if detector == nil {
-		home, _ := os.UserHomeDir()
-		d := agentsession.NewDetector(os.Getenv, home)
+		d := newAgentDetector()
 		detector = &d
 	}
-	command, reason := agentResumeCommand(ps.Agent, ps.Cwd, detector.ClaudeTranscriptExists)
+	command, reason := agentResumeCommand(ps.Agent, ps.Cwd, detector)
 	if command == "" {
 		s.logAgentResume(paneID, ps.Agent, "skipped", reason, "")
 		return

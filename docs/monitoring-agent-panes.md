@@ -41,7 +41,9 @@ pane's next output.
 
 Crash checkpoints record the same agent session for each pane, so that with
 `[restore] resume_agents = true` crash recovery can resume it (see
-[Crash Recovery](../README.md#crash-recovery)).
+[Crash Recovery](../README.md#crash-recovery)). For Codex panes the checkpoint
+also matches each pane to a session from Codex's session logs, when it can
+tell which one is the pane's.
 
 Watch these as a stream rather than polling:
 

@@ -416,22 +416,33 @@ wrongly; every row is then redrawn as before.
 
 ```toml
 [restore]
-resume_agents = true       # optional: resume each pane's Claude Code session after a crash or reboot (default: false)
+resume_agents = true       # optional: resume each pane's Claude Code or Codex session after a crash or reboot (default: false)
 ```
 
 When the server crashes or the machine reboots, amux restores each session
 from its crash checkpoint with fresh shells. With `resume_agents = true`, a
 pane that was running Claude Code also gets `claude --resume <session>` typed
-into its shell once the prompt is up. The command keeps the original launch
-flags (such as `--model` or `--dangerously-skip-permissions`) but not the
+into its shell once the prompt is up, and a pane that was running Codex gets
+`codex resume <session>`. The command keeps the original launch flags (such
+as `--model`, `--dangerously-skip-permissions` or `--yolo`) but not the
 prompt, and runs in the pane's directory. The resumed session waits at its
 prompt: amux sends it no input. A hot reload never does this, because the
 panes' processes keep running through it.
 
 amux skips the resume, logs the reason in the server log (`"event":"agent_resume"`)
 and leaves the plain shell when the session ID is unknown or its transcript no
-longer exists. Codex panes are not resumed: Codex records no session ID per
-process, so amux cannot tell which session a pane was in.
+longer exists.
+
+Codex records no session ID per process, so amux matches a Codex pane to a
+session from Codex's session logs (`$CODEX_HOME/sessions`, default
+`~/.codex/sessions`): the pane's session is the only interactive Codex
+session in its directory written to since the pane's `codex` started. Because
+resuming the wrong session is worse than resuming none, amux leaves a Codex
+pane unmatched, and skips its resume, when another interactive `codex`
+process on the machine runs in the same directory, when two sessions there
+qualify, or when none does (for example a session that has been idle since
+`codex` started, unless it was started as `codex resume <id>`). Give each
+Codex worker its own directory, such as a git worktree, to have it resumed.
 
 ### Debugging
 

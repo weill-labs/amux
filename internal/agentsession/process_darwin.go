@@ -18,12 +18,31 @@ func LookupProcess(pid int) (Process, bool) {
 	if err != nil || info == nil || int(info.Proc.P_pid) != pid {
 		return Process{}, false
 	}
+	return processFromKinfo(info), true
+}
+
+// ListProcesses lists every process on the machine via sysctl.
+func ListProcesses() ([]Process, bool) {
+	infos, err := unix.SysctlKinfoProcSlice("kern.proc.all")
+	if err != nil {
+		return nil, false
+	}
+	procs := make([]Process, 0, len(infos))
+	for i := range infos {
+		if infos[i].Proc.P_pid > 0 {
+			procs = append(procs, processFromKinfo(&infos[i]))
+		}
+	}
+	return procs, true
+}
+
+func processFromKinfo(info *unix.KinfoProc) Process {
 	start := info.Proc.P_starttime
 	return Process{
-		PID:   pid,
+		PID:   int(info.Proc.P_pid),
 		Name:  strings.TrimSpace(unix.ByteSliceToString(info.Proc.P_comm[:])),
 		Start: time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)),
-	}, true
+	}
 }
 
 // LookupArgs reports the argv of pid via the kern.procargs2 sysctl.

@@ -156,25 +156,33 @@ func TestNewDetector(t *testing.T) {
 	tests := []struct {
 		name      string
 		configDir string
+		codexHome string
 		home      string
 		want      string
+		wantCodex string
 	}{
-		{name: "claude config dir", configDir: "/cfg", home: "/home/u", want: "/cfg/sessions"},
-		{name: "home default", home: "/home/u", want: "/home/u/.claude/sessions"},
-		{name: "no home", want: ""},
+		{name: "config dirs", configDir: "/cfg", codexHome: "/cx", home: "/home/u", want: "/cfg/sessions", wantCodex: "/cx/sessions"},
+		{name: "home default", home: "/home/u", want: "/home/u/.claude/sessions", wantCodex: "/home/u/.codex/sessions"},
+		{name: "no home", want: "", wantCodex: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			getenv := func(key string) string {
-				if key == "CLAUDE_CONFIG_DIR" {
+				switch key {
+				case "CLAUDE_CONFIG_DIR":
 					return tt.configDir
+				case "CODEX_HOME":
+					return tt.codexHome
 				}
 				return ""
 			}
 			d := NewDetector(getenv, tt.home)
 			if d.ClaudeSessionsDir != tt.want {
 				t.Fatalf("ClaudeSessionsDir = %q, want %q", d.ClaudeSessionsDir, tt.want)
+			}
+			if d.CodexSessionsDir != tt.wantCodex {
+				t.Fatalf("CodexSessionsDir = %q, want %q", d.CodexSessionsDir, tt.wantCodex)
 			}
 			if d.ReadFile == nil || d.Lookup == nil {
 				t.Fatal("NewDetector left ReadFile or Lookup nil")
