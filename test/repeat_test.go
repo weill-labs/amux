@@ -100,7 +100,10 @@ func TestRepeatCrossKey(t *testing.T) {
 
 func TestRepeatExpiresAfterTimeout(t *testing.T) {
 	t.Parallel()
-	h := newAmuxHarness(t)
+	// A 100ms repeat window instead of the 500ms default, so the test waits
+	// 300ms for it to lapse rather than 700ms. A shorter window can only make
+	// the expiry this test checks more certain.
+	h := newAmuxHarness(t, "AMUX_REPEAT_TIMEOUT=100ms")
 
 	// Split: [pane-1 | pane-2]
 	h.splitV()
@@ -115,12 +118,12 @@ func TestRepeatExpiresAfterTimeout(t *testing.T) {
 		t.Fatalf("no vertical border found.\nScreen:\n%s", h.capture())
 	}
 
-	// Press Prefix+L, then wait longer than repeat timeout (500ms), then press L
+	// Press Prefix+L, then wait longer than the repeat timeout, then press L
 	gen = h.generation()
 	h.sendKeys("C-a", "L")
 	h.waitLayout(gen)
 	uiGen := h.uiGen()
-	h.waitDuration(700 * time.Millisecond)
+	h.waitDuration(300 * time.Millisecond)
 	// This L should be typed into the shell (repeat expired), not trigger resize
 	h.sendKeys("L")
 	h.waitUIAfter(proto.UIEventInputIdle, uiGen, 3*time.Second)
