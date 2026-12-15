@@ -509,6 +509,24 @@ amux debug client-profile --duration 30s > client-cpu.pprof.gz
 
 ## AI Agent Support
 
+### Let Claude Code or Codex drive amux
+
+The repo ships an agent skill, [`.agents/skills/amux`](.agents/skills/amux/SKILL.md), that teaches a coding agent the amux CLI: capturing panes as JSON, sending keys to other agents, waiting for them, and watching events. Install it where your agent looks for user skills:
+
+```bash
+git clone --depth 1 https://github.com/weill-labs/amux.git /tmp/amux-src
+
+# Claude Code
+mkdir -p ~/.claude/skills && cp -R /tmp/amux-src/.agents/skills/amux ~/.claude/skills/
+
+# Codex
+mkdir -p ~/.agents/skills && cp -R /tmp/amux-src/.agents/skills/amux ~/.agents/skills/
+```
+
+Start the agent inside an amux pane and ask it to, for example, "split a pane, run the tests there, and tell me when they pass". Agents running inside amux see `AMUX_SESSION` and `AMUX_PANE` in their environment, which is how the skill knows it can reach the other panes. For Claude Code, the skill's optional SessionStart hook names each session after its pane; see [Opt-in: name Claude sessions after their pane](.agents/skills/amux/SKILL.md#opt-in-name-claude-sessions-after-their-pane).
+
+### Working on amux with an agent
+
 Shared repo guidance lives in [AGENTS.md](AGENTS.md). This is the instruction file for coding agents in this repo.
 
 - Claude Code also loads repo automation from `.claude/settings.json` and `.claude/hooks/`.
