@@ -9,6 +9,7 @@ set -euo pipefail
 ALLOWLIST=(
   "sessionName"                      # main.go — set once during arg parsing, not a test seam
   "BuildCommit"                      # main.go — set via ldflags
+  "Version"                          # main.go — release version, set via ldflags
   "BuildVersion"                     # server/server.go — set via ldflags
   "activePointCounter"               # mux/window.go — atomic counter, not a test seam
   "source"                           # terminfo/terminfo.go — embedded data

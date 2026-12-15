@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"strings"
 
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/client"
@@ -14,6 +15,7 @@ import (
 )
 
 type versionInfo struct {
+	Version           string `json:"version,omitempty"`
 	Build             string `json:"build"`
 	CheckpointVersion int    `json:"checkpoint_version"`
 }
@@ -47,10 +49,26 @@ func buildVersion(buildCommit string) string {
 	return currentVersionInfo(buildCommit).String()
 }
 
-func writeVersionOutput(buildCommit string, w io.Writer, args []string) error {
+// releaseVersion normalizes the version stamped by the release build or
+// install.sh ("v0.6.0", "0.6.0", "v0.5.0-12-gabc1234") to drop the leading v.
+func releaseVersion(version string) string {
+	return strings.TrimPrefix(strings.TrimSpace(version), "v")
+}
+
+// versionLine is the `amux version` text: the release version when one was
+// stamped, then the build hash and checkpoint version that hot reload and
+// install.sh key on.
+func versionLine(version, buildCommit string) string {
+	if v := releaseVersion(version); v != "" {
+		return fmt.Sprintf("amux %s build: %s", v, buildVersion(buildCommit))
+	}
+	return "amux build: " + buildVersion(buildCommit)
+}
+
+func writeVersionOutput(version, buildCommit string, w io.Writer, args []string) error {
 	switch len(args) {
 	case 0:
-		_, err := fmt.Fprintf(w, "amux build: %s\n", buildVersion(buildCommit))
+		_, err := fmt.Fprintln(w, versionLine(version, buildCommit))
 		return err
 	case 1:
 		switch args[0] {
@@ -58,13 +76,15 @@ func writeVersionOutput(buildCommit string, w io.Writer, args []string) error {
 			_, err := fmt.Fprintln(w, buildHash(buildCommit))
 			return err
 		case "--json":
-			return json.NewEncoder(w).Encode(currentVersionInfo(buildCommit))
+			info := currentVersionInfo(buildCommit)
+			info.Version = releaseVersion(version)
+			return json.NewEncoder(w).Encode(info)
 		}
 	}
 	return fmt.Errorf("usage: amux version [--hash|--json]")
 }
 
-func defaultRuntime(buildCommit string) Runtime {
+func defaultRuntime(version, buildCommit string) Runtime {
 	return Runtime{
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
@@ -73,7 +93,7 @@ func defaultRuntime(buildCommit string) Runtime {
 			return client.RunSession(sessionName, buildVersion(buildCommit), term.GetSize)
 		},
 		WriteVersionOutput: func(w io.Writer, args []string) error {
-			return writeVersionOutput(buildCommit, w, args)
+			return writeVersionOutput(version, buildCommit, w, args)
 		},
 		InstallTerminfo: terminfo.Install,
 		RunDebugCommand: runDebugCommand,
@@ -87,6 +107,8 @@ func defaultRuntime(buildCommit string) Runtime {
 	}
 }
 
-func Run(buildCommit string, args []string) int {
-	return RunWithRuntime(args, defaultRuntime(buildCommit))
+// Run runs the amux CLI. version is the release version stamped at build
+// time (empty for untagged builds); buildCommit is the short commit hash.
+func Run(version, buildCommit string, args []string) int {
+	return RunWithRuntime(args, defaultRuntime(version, buildCommit))
 }

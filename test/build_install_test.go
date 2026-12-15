@@ -233,6 +233,12 @@ func TestBuildInstallRealBuild(t *testing.T) {
 	if want := "build: " + commit; !strings.Contains(string(out), want) {
 		t.Fatalf("installed amux version = %q, want it to contain %q", out, want)
 	}
+	if describe, err := exec.Command("git", "-C", root, "describe", "--tags", "--match", "v[0-9]*").Output(); err == nil {
+		want := "amux " + strings.TrimPrefix(strings.TrimSpace(string(describe)), "v") + " build:"
+		if !strings.HasPrefix(string(out), want) {
+			t.Fatalf("installed amux version = %q, want it to start with %q", out, want)
+		}
+	}
 }
 
 func TestBuildInstallInstallsTerminfo(t *testing.T) {
@@ -377,6 +383,7 @@ func TestBuildInstallStampsWorktreeCommit(t *testing.T) {
 	git(repo, "commit", "-q", "--allow-empty", "-m", "main checkout commit")
 	git(repo, "worktree", "add", "-q", "-b", "wt", worktree)
 	git(worktree, "commit", "-q", "--allow-empty", "-m", "worktree commit")
+	git(worktree, "tag", "v9.9.9")
 	worktreeCommit := git(worktree, "rev-parse", "--short=7", "HEAD")
 	mainCommit := git(repo, "rev-parse", "--short=7", "HEAD")
 	if worktreeCommit == mainCommit {
@@ -396,8 +403,9 @@ func TestBuildInstallStampsWorktreeCommit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go build args: %v", err)
 	}
-	want := "-X main.BuildCommit=" + worktreeCommit
-	if !strings.Contains(string(args), want) {
-		t.Fatalf("go build args = %q, want them to contain %q", args, want)
+	for _, want := range []string{"-X main.BuildCommit=" + worktreeCommit, "-X main.Version=v9.9.9"} {
+		if !strings.Contains(string(args), want) {
+			t.Fatalf("go build args = %q, want them to contain %q", args, want)
+		}
 	}
 }

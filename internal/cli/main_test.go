@@ -161,7 +161,7 @@ func TestWriteVersionOutputJSON(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	if err := writeVersionOutput("", &out, []string{"--json"}); err != nil {
+	if err := writeVersionOutput("", "", &out, []string{"--json"}); err != nil {
 		t.Fatalf("writeVersionOutput(\"\", --json): %v", err)
 	}
 
@@ -184,7 +184,7 @@ func TestWriteVersionOutputHash(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	if err := writeVersionOutput("", &out, []string{"--hash"}); err != nil {
+	if err := writeVersionOutput("", "", &out, []string{"--hash"}); err != nil {
 		t.Fatalf("writeVersionOutput(\"\", --hash): %v", err)
 	}
 
@@ -995,5 +995,53 @@ func (h *cliRuntimeHarness) runtime() Runtime {
 		PrintUsage: func() {
 			h.usageCalls++
 		},
+	}
+}
+
+func TestWriteVersionOutputReportsReleaseVersion(t *testing.T) {
+	t.Parallel()
+
+	checkpointSuffix := " (checkpoint v" + strconv.Itoa(checkpoint.ServerCheckpointVersion) + ")\n"
+	tests := []struct {
+		name     string
+		version  string
+		args     []string
+		want     string
+		wantJSON string
+	}{
+		{name: "release tag", version: "0.6.0", want: "amux 0.6.0 build: abc1234" + checkpointSuffix},
+		{name: "leading v dropped", version: "v0.6.0", want: "amux 0.6.0 build: abc1234" + checkpointSuffix},
+		{name: "describe output from install.sh", version: "v0.5.0-12-gabc1234", want: "amux 0.5.0-12-gabc1234 build: abc1234" + checkpointSuffix},
+		{name: "unstamped build keeps the old line", version: "", want: "amux build: abc1234" + checkpointSuffix},
+		{name: "json carries the version", version: "v0.6.0", args: []string{"--json"}, wantJSON: "0.6.0"},
+		{name: "json omits an unstamped version", version: "", args: []string{"--json"}, wantJSON: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if err := writeVersionOutput(tt.version, "abc1234", &out, tt.args); err != nil {
+				t.Fatalf("writeVersionOutput: %v", err)
+			}
+			if tt.args == nil {
+				if out.String() != tt.want {
+					t.Fatalf("version output = %q, want %q", out.String(), tt.want)
+				}
+				return
+			}
+			var info struct {
+				Version *string `json:"version"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &info); err != nil {
+				t.Fatalf("json.Unmarshal: %v\n%s", err, out.String())
+			}
+			got := ""
+			if info.Version != nil {
+				got = *info.Version
+			}
+			if got != tt.wantJSON || (tt.wantJSON == "" && info.Version != nil) {
+				t.Fatalf("json version = %v, want %q (absent when empty)\n%s", info.Version, tt.wantJSON, out.String())
+			}
+		})
 	}
 }

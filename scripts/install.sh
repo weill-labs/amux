@@ -162,7 +162,10 @@ build_commit=""
 if [[ "$revision" != unknown ]]; then
 	build_commit="${revision:0:7}"
 fi
-go build -ldflags "-X main.BuildCommit=${build_commit}" -o "$tmp" .
+# The nearest release tag and the commits since it ("v0.6.0-12-gabc1234"),
+# so `amux version` says which release a source build is based on.
+build_version="$(git describe --tags --match 'v[0-9]*' 2>/dev/null || true)"
+go build -ldflags "-X main.BuildCommit=${build_commit} -X main.Version=${build_version}" -o "$tmp" .
 
 if [[ $(uname -s) == Darwin ]]; then
 	# Strip com.apple.provenance xattr that macOS Sequoia sets on files

@@ -26,7 +26,7 @@ func TestMainCLISubprocessHelper(t *testing.T) {
 	for i, arg := range args {
 		if arg == "--" {
 			os.Args = append([]string{"amux"}, args[i+1:]...)
-			os.Exit(Run("", os.Args[1:]))
+			os.Exit(Run("", "", os.Args[1:]))
 		}
 	}
 	t.Fatal("missing -- separator")

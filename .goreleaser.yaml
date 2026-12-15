@@ -16,7 +16,7 @@ builds:
       - amd64
       - arm64
     ldflags:
-      - -s -w -X main.BuildCommit={{.ShortCommit}}
+      - -s -w -X main.BuildCommit={{.ShortCommit}} -X main.Version={{.Version}}
 
 archives:
   - id: archive
