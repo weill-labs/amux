@@ -103,6 +103,26 @@ maybe_install_terminfo() {
 	fi
 }
 
+# print_next_steps tells a new user how to start, and how to put the install
+# dir on PATH when it isn't already.
+print_next_steps() {
+	local bin_dir="$1"
+	case ":${PATH}:" in
+	*":${bin_dir}:"*) ;;
+	*)
+		printf '\n%s is not on your PATH. Add it, for example:\n' "$bin_dir"
+		printf '  echo '"'"'export PATH="%s:$PATH"'"'"' >> ~/.zshrc   # or ~/.bashrc\n' "$bin_dir"
+		;;
+	esac
+	cat <<'NEXT'
+
+Next steps:
+  amux          start a session (or reattach to it)
+  Ctrl-a ?      show the keyboard shortcuts inside amux
+  amux doctor   check the install if anything looks wrong
+NEXT
+}
+
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--version)
@@ -193,3 +213,4 @@ tmp_dest=""
 maybe_install_terminfo "$dest_path"
 
 printf 'amux %s installed to %s\n' "$version" "$dest_path"
+print_next_steps "$install_bin_dir"

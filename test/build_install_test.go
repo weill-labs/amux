@@ -409,3 +409,30 @@ func TestBuildInstallStampsWorktreeCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildInstallPrintsNextStepsOnlyOnFirstInstall(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	dest := filepath.Join(t.TempDir(), "amux")
+	install := func() string {
+		cmd := exec.Command("bash", repoPath(t, "scripts/install.sh"), dest)
+		cmd.Dir = repoRoot(t)
+		cmd.Env = installTestEnv(t, home, installTools{uid: "999999999"})
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("build install failed: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+
+	first := install()
+	for _, want := range []string{"amux installed to " + dest, "Next steps:", filepath.Dir(dest) + " is not on your PATH"} {
+		if !strings.Contains(first, want) {
+			t.Fatalf("first install output missing %q:\n%s", want, first)
+		}
+	}
+	if again := install(); strings.Contains(again, "Next steps:") {
+		t.Fatalf("reinstall should not repeat the next steps:\n%s", again)
+	}
+}

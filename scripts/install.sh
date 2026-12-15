@@ -11,6 +11,26 @@ branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)"
 revision="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 socket_dir="/tmp/amux-$(id -u)"
 
+# print_next_steps tells a new user how to start, and how to put the install
+# dir on PATH when it isn't already.
+print_next_steps() {
+	local bin_dir="$1"
+	case ":${PATH}:" in
+	*":${bin_dir}:"*) ;;
+	*)
+		printf '\n%s is not on your PATH. Add it, for example:\n' "$bin_dir"
+		printf '  echo '"'"'export PATH="%s:$PATH"'"'"' >> ~/.zshrc   # or ~/.bashrc\n' "$bin_dir"
+		;;
+	esac
+	cat <<'NEXT'
+
+Next steps:
+  amux          start a session (or reattach to it)
+  Ctrl-a ?      show the keyboard shortcuts inside amux
+  amux doctor   check the install if anything looks wrong
+NEXT
+}
+
 extract_checkpoint_version_from_text() {
 	local text="$1"
 	sed -n 's/.*checkpoint v\([0-9][0-9]*\).*/\1/p' <<<"$text" | head -n1
@@ -217,5 +237,15 @@ checkpoint_version=$new_checkpoint_version
 built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
 
+first_install=1
+if [[ -e "$dest" ]]; then
+	first_install=0
+fi
 mv "$tmp" "$dest"
 mv "$meta_tmp" "$meta_path"
+
+# Only on a first install: `make install` reruns on every change.
+if ((first_install)); then
+	printf 'amux installed to %s\n' "$dest"
+	print_next_steps "$dest_dir"
+fi

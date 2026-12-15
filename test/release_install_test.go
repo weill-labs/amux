@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -53,6 +54,16 @@ func TestReleaseInstallScriptInstallsExplicitVersionArchive(t *testing.T) {
 
 	installed := filepath.Join(binDir, "amux")
 	verifyInstalledScript(t, installed, "explicit-version\n")
+	for _, want := range []string{
+		"Next steps:",
+		"amux doctor",
+		binDir + " is not on your PATH",
+		`export PATH="` + binDir + `:$PATH"`,
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("install-release output missing %q:\n%s", want, out)
+		}
+	}
 }
 
 func TestReleaseInstallScriptResolvesLatestReleaseRedirect(t *testing.T) {
