@@ -227,6 +227,7 @@ var commandRegistry = map[string]CommandHandler{
 	"_layout-json":        cmdLayoutJSON,
 	"events":              cmdEvents,
 	"reload-server":       cmdReloadServer,
+	"kill-server":         cmdStopServer,
 	"set-lead":            cmdSetLead,
 	"unset-lead":          cmdUnsetLead,
 	"toggle-lead":         cmdToggleLead,

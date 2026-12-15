@@ -18,9 +18,13 @@ type Runtime struct {
 	RunDebugCommand    func(string, []string)
 	RunServer          func(string, ServerOptions)
 	RunServerCommand   func(string, string, []string)
-	RunEventsCommand   func(string, []string)
-	CheckNesting       func(string)
-	PrintUsage         func()
+	// ServerRunning reports whether a server answers for the session.
+	ServerRunning func(string) bool
+	// WaitServerStopped returns once the session's server has fully stopped.
+	WaitServerStopped func(string) error
+	RunEventsCommand  func(string, []string)
+	CheckNesting      func(string)
+	PrintUsage        func()
 }
 
 type invocation struct {
@@ -44,6 +48,9 @@ func buildCLICommands() map[string]commandHandler {
 	addCLICommands(commands, doctorCLICommands())
 	commands["reload-server"] = func(inv invocation, args []string) int {
 		return inv.runSessionCommand("reload-server", PrependReloadExecPathArg(reload.ResolveExecutable, args))
+	}
+	commands["kill-server"] = func(inv invocation, args []string) int {
+		return inv.runStopServer(args)
 	}
 	commands["_layout-json"] = func(inv invocation, args []string) int {
 		return inv.runSessionCommand("_layout-json", nil)

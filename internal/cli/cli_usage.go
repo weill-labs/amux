@@ -164,6 +164,9 @@ Usage:
   amux [-s session] new [name]         Start or attach to a named session
   amux [-s session] list [--no-cwd] [--json]    List panes with metadata
   amux [-s session] status             Show pane/window summary
+  amux [-s session] kill-server [--force]
+                                       Stop the session's server and its panes for good (no crash recovery);
+                                       refuses while clients are attached unless --force
   amux [-s session] list-clients       List attached clients + client-local UI state
   amux [-s session] log clients        Show recent client attach/detach history
   amux [-s session] log panes          Show pane create/exit history with exit cwd/branch context
@@ -300,7 +303,6 @@ Inside an amux session:
   Ctrl-a ;                           Last active window
   Ctrl-a s                           Open window/pane chooser
   Ctrl-a w                           Open window chooser
-  Ctrl-a q                           Show pane labels for quick jump
   Ctrl-a 1-9                         Select window by number
   Ctrl-a r                           Hot reload (re-exec binary)
   Ctrl-a d                           Detach from session

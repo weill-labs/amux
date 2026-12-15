@@ -292,6 +292,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 | `amux status` | Show pane/window summary |
 | `amux version` | Show build version |
 | `amux reload-server` | Hot-reload the server (preserves panes) |
+| `amux kill-server [--force]` | Stop the session's server and close its panes. The session is not recovered or resumed later, as it would be after a crash. Refuses while clients are attached unless `--force`, and fails if no server is running |
 
 ### Pane Management
 

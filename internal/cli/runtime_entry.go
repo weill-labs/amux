@@ -10,6 +10,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/client"
+	"github.com/weill-labs/amux/internal/server"
 	"github.com/weill-labs/amux/internal/terminfo"
 	"golang.org/x/term"
 )
@@ -101,6 +102,10 @@ func defaultRuntime(version, buildCommit string) Runtime {
 			RunServer(sessionName, buildVersion(buildCommit), opts)
 		},
 		RunServerCommand: RunServerCommand,
+		ServerRunning:    server.SessionRunning,
+		WaitServerStopped: func(sessionName string) error {
+			return server.WaitSessionStopped(sessionName, stopServerTimeout)
+		},
 		RunEventsCommand: RunEventsCommand,
 		CheckNesting:     CheckNesting,
 		PrintUsage:       PrintUsage,

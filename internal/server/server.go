@@ -436,7 +436,10 @@ type Server struct {
 	// a reload never both proceed: either the reload sees the stop and gives
 	// up, or the stop waits until the exec has failed.
 	shutdownState atomic.Uint32
-	shutdownDone  chan struct{}
+	// discardCrashCheckpoints marks a deliberate stop (Stop): shutdown
+	// leaves no crash checkpoint behind for the next start to recover.
+	discardCrashCheckpoints atomic.Bool
+	shutdownDone            chan struct{}
 
 	// attachBootstrapHook is a test-only hook invoked after the initial
 	// attach replay is sent but before bootstrap flushes queued messages.
@@ -772,6 +775,19 @@ func (s *Server) Shutdown() {
 	}
 }
 
+// Stop shuts the server down for good, as `amux kill-server` asks. It is
+// Shutdown, except that it leaves no crash checkpoint: Shutdown keeps one so
+// that a server stopped by SIGTERM (a reboot, a logout) is restored at the
+// next start, with its agents resumed when [restore] resume_agents is on.
+// A session someone stopped on purpose must not come back that way.
+func (s *Server) Stop() {
+	if s == nil {
+		return
+	}
+	s.discardCrashCheckpoints.Store(true)
+	s.Shutdown()
+}
+
 // shutdown cleans up the server socket, remote connections, and panes.
 func (s *Server) shutdown() {
 	if s.pprof != nil {
@@ -782,24 +798,28 @@ func (s *Server) shutdown() {
 	}
 	os.Remove(s.sockPath)
 
+	discard := s.discardCrashCheckpoints.Load()
 	for _, sess := range s.sessions {
 		sess.shutdown.Store(true)
 		timeout := s.shutdownCrashCheckpointTimeout()
 
 		// Persist one final snapshot before the checkpoint coordinator stops so
-		// the next start can restore the latest clean-shutdown state.
-		checkpointDone := make(chan struct{})
-		go func() {
-			_, _ = sess.writeCrashCheckpointNow()
-			close(checkpointDone)
-		}()
-		select {
-		case <-checkpointDone:
-		case <-time.After(timeout):
-			if s.logger != nil {
-				s.logger.Warn("timed out waiting for crash checkpoint during shutdown",
-					"session", sess.Name,
-					"timeout", timeout)
+		// the next start can restore the latest clean-shutdown state. A
+		// deliberate stop keeps none.
+		if !discard {
+			checkpointDone := make(chan struct{})
+			go func() {
+				_, _ = sess.writeCrashCheckpointNow()
+				close(checkpointDone)
+			}()
+			select {
+			case <-checkpointDone:
+			case <-time.After(timeout):
+				if s.logger != nil {
+					s.logger.Warn("timed out waiting for crash checkpoint during shutdown",
+						"session", sess.Name,
+						"timeout", timeout)
+				}
 			}
 		}
 
@@ -808,6 +828,9 @@ func (s *Server) shutdown() {
 		// Stop crash checkpoint loop and wait for it to exit.
 		// The shutdown flag prevents any further writes.
 		sess.stopCrashCheckpointLoop()
+		if discard {
+			removeSessionCrashCheckpoints(sess.Name, s.logger)
+		}
 
 		panes := make([]*mux.Pane, len(sess.Panes))
 		copy(panes, sess.Panes)
@@ -823,6 +846,20 @@ func (s *Server) shutdown() {
 		wg.Wait()
 	}
 	closeSessionLock(s.sessionLock)
+}
+
+// removeSessionCrashCheckpoints deletes every crash checkpoint the session
+// has, so nothing recovers it after a deliberate stop.
+func removeSessionCrashCheckpoints(session string, logger *charmlog.Logger) {
+	for _, path := range checkpoint.FindCrashCheckpoints(session) {
+		if err := checkpoint.RemoveCrashFile(path); err != nil && logger != nil {
+			logger.Warn("removing crash checkpoint after stop failed",
+				"event", "checkpoint_remove",
+				"session", session,
+				"path", path,
+				"error", err)
+		}
+	}
 }
 
 func (s *Server) shutdownCrashCheckpointTimeout() time.Duration {

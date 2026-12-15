@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"strconv"
@@ -926,6 +927,10 @@ type cliRuntimeHarness struct {
 	stderr     bytes.Buffer
 	usageCalls int
 	calls      []cliCall
+	// serverDown makes ServerRunning report no server.
+	serverDown bool
+	// stopErr is what WaitServerStopped returns.
+	stopErr error
 }
 
 func newCLIRuntimeHarness() *cliRuntimeHarness {
@@ -981,6 +986,14 @@ func (h *cliRuntimeHarness) runtime() Runtime {
 				cmd:     cmdName,
 				args:    append([]string(nil), args...),
 			})
+		},
+		ServerRunning: func(sessionName string) bool {
+			h.calls = append(h.calls, cliCall{kind: "server-running", session: sessionName})
+			return !h.serverDown
+		},
+		WaitServerStopped: func(sessionName string) error {
+			h.calls = append(h.calls, cliCall{kind: "wait-stopped", session: sessionName})
+			return h.stopErr
 		},
 		RunEventsCommand: func(sessionName string, args []string) {
 			h.calls = append(h.calls, cliCall{
@@ -1041,6 +1054,100 @@ func TestWriteVersionOutputReportsReleaseVersion(t *testing.T) {
 			}
 			if got != tt.wantJSON || (tt.wantJSON == "" && info.Version != nil) {
 				t.Fatalf("json version = %v, want %q (absent when empty)\n%s", info.Version, tt.wantJSON, out.String())
+			}
+		})
+	}
+}
+
+func TestRunMainStopServer(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		args       []string
+		serverDown bool
+		stopErr    error
+		wantExit   int
+		wantCalls  []cliCall
+		wantStdout string
+		wantStderr string
+	}{
+		{
+			name:     "stops the session and waits for the server to exit",
+			args:     []string{"-s", "work", "kill-server"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "server-running", session: "work"},
+				{kind: "server-command", session: "work", cmd: "kill-server", args: []string{}},
+				{kind: "wait-stopped", session: "work"},
+			},
+		},
+		{
+			name:     "forwards --force",
+			args:     []string{"-s", "work", "kill-server", "--force"},
+			wantExit: 0,
+			wantCalls: []cliCall{
+				{kind: "server-running", session: "work"},
+				{kind: "server-command", session: "work", cmd: "kill-server", args: []string{"--force"}},
+				{kind: "wait-stopped", session: "work"},
+			},
+		},
+		{
+			name:       "no server running",
+			args:       []string{"-s", "work", "kill-server"},
+			serverDown: true,
+			wantExit:   1,
+			wantCalls:  []cliCall{{kind: "server-running", session: "work"}},
+			wantStderr: "amux kill-server: no server running for session \"work\"\n",
+		},
+		{
+			name:     "server does not stop in time",
+			args:     []string{"-s", "work", "kill-server"},
+			stopErr:  errors.New(`server for session "work" still running after 30s`),
+			wantExit: 1,
+			wantCalls: []cliCall{
+				{kind: "server-running", session: "work"},
+				{kind: "server-command", session: "work", cmd: "kill-server", args: []string{}},
+				{kind: "wait-stopped", session: "work"},
+			},
+			wantStderr: "amux kill-server: server for session \"work\" still running after 30s\n",
+		},
+		{
+			name:       "unknown argument",
+			args:       []string{"-s", "work", "kill-server", "now"},
+			wantExit:   1,
+			wantStderr: stopServerUsage + "\n",
+		},
+		{
+			name:       "help",
+			args:       []string{"kill-server", "--help"},
+			wantExit:   0,
+			wantStdout: stopServerUsage + "\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newCLIRuntimeHarness()
+			h.serverDown = tt.serverDown
+			h.stopErr = tt.stopErr
+			if exit := RunWithRuntime(tt.args, h.runtime()); exit != tt.wantExit {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", exit, tt.wantExit, h.stderr.String())
+			}
+			calls := h.calls
+			for i := range calls {
+				if calls[i].kind == "server-command" && calls[i].args == nil {
+					calls[i].args = []string{}
+				}
+			}
+			if !reflect.DeepEqual(calls, tt.wantCalls) {
+				t.Fatalf("calls = %#v, want %#v", calls, tt.wantCalls)
+			}
+			if got := h.stdout.String(); got != tt.wantStdout {
+				t.Fatalf("stdout = %q, want %q", got, tt.wantStdout)
+			}
+			if got := h.stderr.String(); got != tt.wantStderr {
+				t.Fatalf("stderr = %q, want %q", got, tt.wantStderr)
 			}
 		})
 	}
