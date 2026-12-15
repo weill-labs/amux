@@ -80,6 +80,28 @@ amux capture --format json pane-3 | jq -r '.content[-6:][]' | grep -q 'esc to in
   && echo working || echo stopped
 ```
 
+### Typed text and suggestions
+
+Claude Code draws a suggested prompt in the input box as dim text, and dims
+the completion it offers after what the user typed. In `content` both read
+like typed text. Check `styles`, which lists every stretch drawn with a
+non-default style as `"<row>:<col> <style>: <text>"`:
+
+```json
+"content": ["❯\u00a0 make install"],
+"styles": ["0:8 dim: install"]
+```
+
+Here the user typed `make ` and `install` is a suggestion. A prompt row with
+no unstyled text after `❯` is empty, whatever it shows. To find the dim text on
+the prompt row:
+
+```bash
+amux capture --format json pane-3 \
+  | jq -r '. as $p | .styles[]? | select(test("^\\d+:\\d+ [^:]*\\bdim\\b"))
+           | select(($p.content[(split(":")[0] | tonumber)] | startswith("❯")))'
+```
+
 Screen parsing breaks whenever the agent changes its UI, and it still cannot
 tell "finished" from "asking a question" without agent-specific matching.
 Cross-check it against `idle` and `exited`.

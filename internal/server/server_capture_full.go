@@ -99,6 +99,12 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 			Content:  content,
 			History:  history,
 		}, agentStatus)
+		if caputil.IncludeStyles(req) {
+			cp.Styles = pane.styles()
+			if includeHistory {
+				cp.HistoryStyles = caputil.StyledLineStyles(pane.render.StyledHistory)
+			}
+		}
 		cp.Position = &proto.CapturePos{
 			X:      pane.position.X,
 			Y:      pane.position.Y,
@@ -108,6 +114,21 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 		capture.Panes = append(capture.Panes, cp)
 	}
 	return capture
+}
+
+// styles lists the styled stretches of the pane's screen.
+func (p *serverCapturePane) styles() []string {
+	var styles []string
+	for row := range p.render.Height {
+		styles = caputil.AppendRowStyles(styles, row, p.render.Width, func(col int) (string, int, uv.Style) {
+			cell, ok := p.render.CellPtrAt(col, row)
+			if !ok {
+				return " ", 1, uv.Style{}
+			}
+			return cell.Content, cell.Width, cell.Style
+		})
+	}
+	return styles
 }
 
 type serverPaneData struct {
@@ -162,7 +183,9 @@ func (p *serverPaneData) HasCursorBlock() bool {
 func (p *serverPaneData) InCopyMode() bool       { return false }
 func (p *serverPaneData) CopyModeSearch() string { return "" }
 
-func (s *Session) captureFullSessionSnapshot() (serverFullSessionCapture, error) {
+// captureFullSessionSnapshot snapshots the active window, with the cells of
+// each pane's history when styledHistory is true.
+func (s *Session) captureFullSessionSnapshot(styledHistory bool) (serverFullSessionCapture, error) {
 	return enqueueSessionQueryOnState(s.context(), s, func(s *Session) (serverFullSessionCapture, error) {
 		w := s.activeWindow()
 		if w == nil || w.Root == nil {
@@ -216,7 +239,7 @@ func (s *Session) captureFullSessionSnapshot() (serverFullSessionCapture, error)
 					Width:  cell.W,
 					Height: cell.H,
 				},
-				render: pane.CaptureRenderSnapshot(),
+				render: pane.CaptureRenderSnapshot(styledHistory),
 			}
 			panes = append(panes, capturePane)
 			panesByID[paneID] = capturePane
@@ -271,7 +294,7 @@ func (s *Session) captureFullSessionDirect(args []string) *Message {
 		return &Message{Type: MsgTypeCmdResult, CmdErr: "--history requires a pane target"}
 	}
 
-	snap, err := s.captureFullSessionSnapshot()
+	snap, err := s.captureFullSessionSnapshot(caputil.IncludeStyles(req) && req.HistoryMode)
 	if err != nil {
 		if req.FormatJSON {
 			return &Message{Type: MsgTypeCmdResult, CmdOutput: caputil.JSONErrorOutput(false, "state_unavailable", err.Error()) + "\n"}

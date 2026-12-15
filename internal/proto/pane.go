@@ -191,4 +191,8 @@ type CaptureSnapshot struct {
 	CursorBlockCol int
 	CursorBlockRow int
 	HasCursorBlock bool
+	// StyledContent and StyledHistory hold the cells of Content and History
+	// when the snapshot was asked for them.
+	StyledContent []StyledLine
+	StyledHistory []StyledLine
 }

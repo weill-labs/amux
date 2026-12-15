@@ -52,6 +52,11 @@ func TestParseArgs(t *testing.T) {
 			args: []string{"--client", "pane-1"},
 			want: Request{ClientMode: true, PaneRef: "pane-1"},
 		},
+		{
+			name: "json without styles",
+			args: []string{"--format", "json", "--no-styles", "pane-1"},
+			want: Request{FormatJSON: true, NoStyles: true, PaneRef: "pane-1"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -113,6 +118,20 @@ func TestValidateScreenRequest(t *testing.T) {
 		{
 			name: "client with pane",
 			req:  Request{ClientMode: true, PaneRef: "pane-1"},
+		},
+		{
+			name: "json without styles",
+			req:  Request{FormatJSON: true, NoStyles: true, PaneRef: "pane-1"},
+		},
+		{
+			name:    "no styles requires json",
+			req:     Request{NoStyles: true, PaneRef: "pane-1"},
+			wantErr: "--no-styles requires --format json",
+		},
+		{
+			name:    "no styles with ansi",
+			req:     Request{IncludeANSI: true, NoStyles: true},
+			wantErr: "--no-styles requires --format json",
 		},
 	}
 
@@ -179,6 +198,15 @@ func TestValidateHistoryRequest(t *testing.T) {
 			name:    "rewrap width invalid",
 			req:     Request{HistoryMode: true, RewrapSpecified: true, RewrapRaw: "wide", PaneRef: "pane-1"},
 			wantErr: "--rewrap requires a positive integer width",
+		},
+		{
+			name: "json without styles",
+			req:  Request{HistoryMode: true, FormatJSON: true, NoStyles: true, PaneRef: "pane-1"},
+		},
+		{
+			name:    "no styles requires json",
+			req:     Request{HistoryMode: true, NoStyles: true, PaneRef: "pane-1"},
+			wantErr: "--no-styles requires --format json",
 		},
 		{
 			name:    "rewrap width zero",

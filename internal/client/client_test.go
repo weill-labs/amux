@@ -961,7 +961,7 @@ func TestRendererCapturePaneValueMatchesCapturePaneJSON(t *testing.T) {
 	status := map[uint32]proto.PaneAgentStatus{
 		1: {Idle: true, CurrentCommand: "bash"},
 	}
-	pane, ok := cr.renderer.capturePaneValue(1, status)
+	pane, ok := cr.renderer.capturePaneValue(1, status, true)
 	if !ok {
 		t.Fatal("capturePaneValue returned no pane")
 	}

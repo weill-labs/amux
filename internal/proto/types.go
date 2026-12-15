@@ -124,7 +124,18 @@ type CapturePane struct {
 	Terminal    *CaptureTerminal `json:"terminal,omitempty"`
 	Content     []string         `json:"content"`
 	History     []string         `json:"history,omitempty"`
-	CopyMode    bool             `json:"copy_mode,omitempty"`
+	// Styles lists the stretches of content drawn with a style other than
+	// the default, one string each: "<row>:<col> <style>: <text>", e.g.
+	// "12:3 dim: take the symlink test". Row indexes content and col is the
+	// cell column, both from 0; style is space-separated attributes (bold,
+	// dim, italic, underline, reverse, strikethrough) then fg=<colour> and
+	// bg=<colour>, a colour being an ANSI name ("red", "bright_black") or
+	// hex like the terminal palette; text is the stretch's characters.
+	// Omitted with --no-styles. See capture.FormatStyle.
+	Styles []string `json:"styles,omitempty"`
+	// HistoryStyles is Styles for history: its rows index history.
+	HistoryStyles []string `json:"history_styles,omitempty"`
+	CopyMode      bool     `json:"copy_mode,omitempty"`
 
 	// CWD/branch metadata.
 	Cwd       string `json:"cwd,omitempty"`

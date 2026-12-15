@@ -402,16 +402,15 @@ func (cr *ClientRenderer) renderOverflowThreshold() int {
 
 // CaptureJSON renders a structured JSON capture from client-side emulators.
 func (cr *ClientRenderer) CaptureJSON(agentStatus map[uint32]proto.PaneAgentStatus) string {
-	capture, ok := cr.renderer.captureJSONValue(agentStatus)
-	if !ok {
-		return caputil.JSONErrorOutput(false, "state_unavailable", "capture state is unavailable because no layout is ready")
-	}
-	capture.UI = cr.captureUIState()
-	return marshalIndented(capture)
+	return cr.captureJSONWith(agentStatus, captureOptions{styles: true})
 }
 
 func (cr *ClientRenderer) CaptureJSONWithHistory(agentStatus map[uint32]proto.PaneAgentStatus) string {
-	capture, ok := cr.renderer.captureJSONValueWithHistory(agentStatus, true)
+	return cr.captureJSONWith(agentStatus, captureOptions{history: true, styles: true})
+}
+
+func (cr *ClientRenderer) captureJSONWith(agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) string {
+	capture, ok := cr.renderer.captureJSONValueWith(agentStatus, opts)
 	if !ok {
 		return caputil.JSONErrorOutput(false, "state_unavailable", "capture state is unavailable because no layout is ready")
 	}
@@ -421,7 +420,11 @@ func (cr *ClientRenderer) CaptureJSONWithHistory(agentStatus map[uint32]proto.Pa
 
 // CapturePaneJSON returns a single pane's JSON from client-side emulators.
 func (cr *ClientRenderer) CapturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus) string {
-	pane, ok := cr.renderer.capturePaneValue(paneID, agentStatus)
+	return cr.capturePaneJSON(paneID, agentStatus, true)
+}
+
+func (cr *ClientRenderer) capturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, styles bool) string {
+	pane, ok := cr.renderer.capturePaneValue(paneID, agentStatus, styles)
 	if !ok {
 		return caputil.JSONErrorOutput(true, "state_unavailable", "pane capture state is unavailable")
 	}
@@ -1327,12 +1330,9 @@ func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[ui
 		if err != nil {
 			return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdErr: err.Error()}
 		}
-		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.CapturePaneJSON(paneID, agentStatus) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.capturePaneJSON(paneID, agentStatus, caputil.IncludeStyles(req)) + "\n"}
 	}
-	if req.HistoryMode {
-		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.CaptureJSONWithHistory(agentStatus) + "\n"}
-	}
-	return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.CaptureJSON(agentStatus) + "\n"}
+	return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.captureJSONWith(agentStatus, captureOptionsFor(req)) + "\n"}
 }
 
 // clientPaneData adapts an emulator + snapshot metadata for the render.PaneData

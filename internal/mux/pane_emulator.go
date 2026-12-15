@@ -315,11 +315,28 @@ func (p *Pane) CaptureSnapshot() CaptureSnapshot {
 	})
 }
 
+// CaptureSnapshotStyled is CaptureSnapshot with the cells of the screen in
+// StyledContent and, when history is true, of history in StyledHistory.
+func (p *Pane) CaptureSnapshotStyled(history bool) CaptureSnapshot {
+	return paneActorValue(p, func() CaptureSnapshot {
+		snap := p.captureSnapshotLocked()
+		snap.StyledContent = EmulatorScreenStyledLines(p.emulator)
+		if history {
+			snap.StyledHistory = EmulatorScrollbackStyledLines(p.emulator)
+		}
+		return snap
+	})
+}
+
 // CaptureRenderSnapshot returns a consistent snapshot of the pane data needed
-// by the full-session compositor.
-func (p *Pane) CaptureRenderSnapshot() PaneRenderSnapshot {
+// by the full-session compositor, with the cells of history in StyledHistory
+// when styledHistory is true.
+func (p *Pane) CaptureRenderSnapshot(styledHistory bool) PaneRenderSnapshot {
 	return paneActorValue(p, func() PaneRenderSnapshot {
 		snap := p.captureSnapshotLocked()
+		if styledHistory {
+			snap.StyledHistory = EmulatorScrollbackStyledLines(p.emulator)
+		}
 		width, height := p.emulator.Size()
 		cells := make([]uv.Cell, width*height)
 		for row := 0; row < height; row++ {

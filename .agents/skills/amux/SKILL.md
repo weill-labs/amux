@@ -92,6 +92,8 @@ amux capture --history pane-1 | grep -v '^$' | tail -30
 
 The JSON capture is the primary interface for agents. It includes pane content lines, cursor position, active/lead/zoomed state, host, task, color, cwd, git branch, and agent-status fields (`exited`, `idle`, `current_command`) as top-level keys on each pane.
 
+`styles` lists text drawn in a non-default style, one string per stretch: `"<row>:<col> <style>: <text>"`, row indexing `content`. Use it to tell a Claude Code prompt suggestion from typed text: `"content": ["❯\u00a0 make install"], "styles": ["0:8 dim: install"]` means `make ` was typed and `install` is a dim suggestion, not unsent input. `--no-styles` leaves it out.
+
 **Note:** JSON capture currently only returns the visible viewport. `--history` only works with plain text output. See LAB-527 for tracking JSON + history support.
 
 **Pane-ref note:** when a workflow starts from `AMUX_PANE`, prefer the numeric ref directly or resolve the real pane name via `amux list`. Do not assume `pane-$AMUX_PANE` exists.

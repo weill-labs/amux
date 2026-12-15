@@ -606,6 +606,28 @@ func EmulatorContentHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
 	return lines
 }
 
+// EmulatorScreenStyledLines returns the visible screen rows with their cells.
+func EmulatorScreenStyledLines(emu TerminalEmulator) []proto.StyledLine {
+	width, rows := emu.Size()
+	lines := make([]proto.StyledLine, rows)
+	for y := range rows {
+		line := proto.StyledLine{
+			Text:  emu.ScreenLineText(y),
+			Cells: make([]proto.Cell, width),
+		}
+		for x := range width {
+			cell := emu.CellAt(x, y)
+			if cell == nil {
+				line.Cells[x] = protoCellFromUVValue(uv.Cell{}, false)
+				continue
+			}
+			line.Cells[x] = protoCellFromUVValue(*cell, true)
+		}
+		lines[y] = line
+	}
+	return lines
+}
+
 func protoCellFromUVValue(cell uv.Cell, ok bool) proto.Cell {
 	if !ok {
 		return proto.Cell{Char: " ", Width: 1}

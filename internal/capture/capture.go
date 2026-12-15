@@ -18,6 +18,7 @@ type Request struct {
 	DisplayMode     bool
 	ClientMode      bool
 	HistoryMode     bool
+	NoStyles        bool
 	RewrapSpecified bool
 	RewrapRaw       string
 	RewrapWidth     int
@@ -40,6 +41,8 @@ func ParseArgs(args []string) Request {
 			req.ClientMode = true
 		case "--history":
 			req.HistoryMode = true
+		case "--no-styles":
+			req.NoStyles = true
 		case "--rewrap":
 			req.RewrapSpecified = true
 			req.RewrapRaw = ""
@@ -81,6 +84,9 @@ func ArgsForRequest(req Request) []string {
 	if req.HistoryMode {
 		args = append(args, "--history")
 	}
+	if req.NoStyles {
+		args = append(args, "--no-styles")
+	}
 	if req.RewrapSpecified {
 		args = append(args, "--rewrap")
 		if req.RewrapRaw != "" {
@@ -112,6 +118,19 @@ func ValidateScreenRequest(req Request) error {
 	if req.RewrapSpecified {
 		return fmt.Errorf("--rewrap requires --history")
 	}
+	return validateNoStyles(req)
+}
+
+// IncludeStyles reports whether a capture lists styled text: JSON output does
+// unless --no-styles is given.
+func IncludeStyles(req Request) bool {
+	return req.FormatJSON && !req.NoStyles
+}
+
+func validateNoStyles(req Request) error {
+	if req.NoStyles && !req.FormatJSON {
+		return fmt.Errorf("--no-styles requires --format json")
+	}
 	return nil
 }
 
@@ -132,7 +151,7 @@ func ValidateHistoryRequest(req Request) error {
 	if req.PaneRef == "" {
 		return fmt.Errorf("--history requires a pane target")
 	}
-	return nil
+	return validateNoStyles(req)
 }
 
 // PaneInput holds the shared capture-pane fields assembled by both the client

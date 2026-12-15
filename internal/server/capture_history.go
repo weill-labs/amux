@@ -44,7 +44,14 @@ func (s *Session) resolveCapturePaneTargetForActor(actorPaneID uint32, ref strin
 }
 
 func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.Request, includeHistory bool) proto.CapturePane {
-	textSnap := target.pane.CaptureSnapshot()
+	// --rewrap rewraps the text, so its rows no longer match the cells.
+	styles := caputil.IncludeStyles(req) && !req.RewrapSpecified
+	var textSnap mux.CaptureSnapshot
+	if styles {
+		textSnap = target.pane.CaptureSnapshotStyled(includeHistory)
+	} else {
+		textSnap = target.pane.CaptureSnapshot()
+	}
 	cursor := caputil.CursorFromState(textSnap.CursorCol, textSnap.CursorRow, textSnap.CursorHidden, textSnap.Terminal)
 	history := textSnap.History
 	content := textSnap.Content
@@ -90,6 +97,12 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 		Content:       content,
 		History:       history,
 	}, s.captureAgentStatus([]*mux.Pane{target.pane}))
+	if styles {
+		capturePane.Styles = caputil.StyledLineStyles(textSnap.StyledContent)
+		if includeHistory {
+			capturePane.HistoryStyles = caputil.StyledLineStyles(textSnap.StyledHistory)
+		}
+	}
 	if !target.inWindow {
 		capturePane.Active = false
 		capturePane.Zoomed = false

@@ -35,6 +35,7 @@ func FuzzParseArgs(f *testing.F) {
 		"--display\x00pane-1",
 		"--ansi\x00--colors",
 		"--colors\x00--format\x00json",
+		"--format\x00json\x00--no-styles\x00pane-1",
 		"pane-1\x00pane-2",
 		"--unknown\x00pane-1",
 		string([]byte{'-', '-', 'r', 'e', 'w', 'r', 'a', 'p', 0xff, 0x00, '8', '0'}),

@@ -150,6 +150,15 @@ Returns a JSON object with session metadata, window info, and per-pane state:
 
 Examples abbreviate `terminal.palette`; real output always includes all 256 entries in stable ANSI index order. Pane JSON also carries a nested `meta` object (raw kv store plus `task`, `git_branch`, `pr`, `tracked_prs`, `tracked_issues`); the legacy top-level `task`, `git_branch`, and `pr` fields remain for compatibility. Capture JSON is additive — ignore unknown fields so future releases can extend the schema without breaking parsers.
 
+Each pane also lists its styled text in `styles`: one string per stretch of a row drawn with anything but the default style, as `"<row>:<col> <style>: <text>"`. `row` indexes `content` and `col` is the cell column, both from 0 (a wide character takes two columns but appears once in the text); the style is space-separated attributes (`bold`, `dim`, `italic`, `underline`, `reverse`, `strikethrough`) then `fg=` and `bg=` colours, each an ANSI name (`red`, `bright_black`) or hex like `terminal.palette`. Text in the default style is not listed, so a plain pane has no `styles` key:
+
+```json
+"content": ["❯\u00a0 make install"],
+"styles": ["0:8 dim: install"]
+```
+
+Here `make ` is typed and `install` is Claude Code's dim completion: without `styles` the two read the same. Default-style spaces between two stretches of one style join them (`"0:3 dim: take the symlink test"`), and blanks at the end of a row are not listed unless reverse video (a drawn cursor). The style never holds a colon, so the first `": "` ends it: `jq -r '.styles[]? | capture("^(?<row>\\d+):(?<col>\\d+) (?<style>[^:]*): (?<text>.*)$")'`. With `--history`, `history_styles` lists the styled text of `history`, and `--rewrap` lists none. `--no-styles` leaves both fields out, giving the JSON capture had before styles.
+
 Single-pane, history, and per-pane scrollback variants follow the same pattern:
 
 ```bash
@@ -308,7 +317,8 @@ Higher-level prompt delegation now lives at the script layer: compose `wait idle
 | `amux capture --client --format json [pane]` | JSON capture from the attached client, including its UI state (`ui`) and pane `copy_mode` |
 | `amux capture --history <pane>` | Capture retained scrollback plus visible screen |
 | `amux capture --history --rewrap <width> <pane>` | Best-effort rewrap retained history and visible content to a wider width |
-| `amux capture --format json [pane]` | Structured JSON capture |
+| `amux capture --format json [pane]` | Structured JSON capture, with styled text listed in `styles` |
+| `amux capture --format json --no-styles [pane]` | Structured JSON capture without `styles` |
 | `amux capture --history --format json` | Full-session JSON with per-pane scrollback prepended to `content` |
 | `amux capture --history --format json <pane>` | Pane JSON with separate `history` and visible `content` |
 | `amux capture --history --rewrap <width> --format json <pane>` | Pane JSON rewrapped to the requested width |

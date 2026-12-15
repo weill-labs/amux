@@ -647,8 +647,8 @@ func BenchmarkCaptureJSON(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, ok := r.captureJSONValueWithHistory(status, true); !ok {
-					b.Fatal("captureJSONValueWithHistory returned no layout")
+				if _, ok := r.captureJSONValueWith(status, captureOptions{history: true, styles: true}); !ok {
+					b.Fatal("captureJSONValueWith returned no layout")
 				}
 			}
 		})
