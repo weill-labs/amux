@@ -263,3 +263,84 @@ func startSessionLockHelper(t *testing.T, mode, session string) (*exec.Cmd, *byt
 
 	return cmd, &stderr
 }
+
+// holdSessionLockRaw opens the session's lock file and locks it through a
+// raw descriptor, the way a lock fd inherited across exec sits in the
+// process: open, holding the lock, owned by no *os.File.
+func holdSessionLockRaw(t *testing.T, session string, lock bool) int {
+	t.Helper()
+	if err := os.MkdirAll(SocketDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := syscall.Open(sessionLockPath(session), syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		t.Fatalf("open lock: %v", err)
+	}
+	if lock {
+		if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			_ = syscall.Close(fd)
+			t.Fatalf("flock: %v", err)
+		}
+	}
+	return fd
+}
+
+func TestRestoreOrAcquireSessionLockAdoptsTheLockThisProcessHolds(t *testing.T) {
+	t.Parallel()
+
+	// A v0.6.0 server re-exec'd into v0.5.0, which left the lock fd open;
+	// v0.5.0 then re-exec'd into v0.6.0 with a checkpoint naming no fd.
+	session := fmt.Sprintf("session-lock-inherited-%d", time.Now().UnixNano())
+	held := holdSessionLockRaw(t, session, true)
+
+	got, err := restoreOrAcquireSessionLock(session, 0)
+	if err != nil {
+		_ = syscall.Close(held)
+		t.Fatalf("restoreOrAcquireSessionLock() error = %v, want the held lock adopted", err)
+	}
+	t.Cleanup(func() { _ = got.Close() })
+	if int(got.Fd()) != held {
+		t.Fatalf("adopted fd %d, want the held fd %d", got.Fd(), held)
+	}
+
+	// The adopted lock still excludes a second server.
+	if _, err := acquireSessionLock(session); err == nil || err.Error() != fmt.Sprintf("server already running for session %q", session) {
+		t.Fatalf("acquireSessionLock() after adoption error = %v, want already running", err)
+	}
+}
+
+func TestRestoreOrAcquireSessionLockTakesAFreeLock(t *testing.T) {
+	t.Parallel()
+
+	session := fmt.Sprintf("session-lock-free-%d", time.Now().UnixNano())
+	got, err := restoreOrAcquireSessionLock(session, 0)
+	if err != nil {
+		t.Fatalf("restoreOrAcquireSessionLock() error = %v", err)
+	}
+	t.Cleanup(func() { _ = got.Close() })
+}
+
+func TestRestoreOrAcquireSessionLockRefusesAnotherServersLock(t *testing.T) {
+	// Not parallel: this test sets AMUX_SOCKET_DIR so the helper
+	// subprocess and this process share the same isolated socket directory.
+	t.Setenv(proto.SocketDirEnv, testenv.ShortTempDir(t))
+	session := fmt.Sprintf("session-lock-foreign-%d", time.Now().UnixNano())
+	startSessionLockHelper(t, "hold", session)
+	// This process has the lock file open too, but does not hold the lock.
+	open := holdSessionLockRaw(t, session, false)
+	t.Cleanup(func() { _ = syscall.Close(open) })
+
+	_, err := restoreOrAcquireSessionLock(session, 0)
+	want := fmt.Sprintf("server already running for session %q", session)
+	if err == nil || err.Error() != want {
+		t.Fatalf("restoreOrAcquireSessionLock() error = %v, want %q", err, want)
+	}
+}
+
+func TestHeldOpenFileWithoutTheFile(t *testing.T) {
+	t.Parallel()
+
+	if got := heldOpenFile(filepath.Join(t.TempDir(), "missing.lock")); got != nil {
+		t.Fatalf("heldOpenFile(missing) = %v, want nil", got)
+	}
+}
