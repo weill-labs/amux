@@ -1813,6 +1813,60 @@ func TestFormatKeyHelpers(t *testing.T) {
 	}
 }
 
+func TestWriteConfigWarnings(t *testing.T) {
+	t.Parallel()
+
+	warnings := []string{config.RemovedSectionWarning("hosts"), config.RemovedSectionWarning("client")}
+	tests := []struct {
+		name     string
+		warnings []string
+		reexeced bool
+		want     string
+	}{
+		{
+			name:     "first start prints one line per warning",
+			warnings: warnings,
+			want: "amux: warning: [hosts] in config.toml is no longer used (remote hosts were removed); you can delete it\n" +
+				"amux: warning: [client] in config.toml is no longer used (local echo was removed); you can delete it\n",
+		},
+		{
+			name:     "hot-reload re-exec stays quiet",
+			warnings: warnings,
+			reexeced: true,
+			want:     "",
+		},
+		{
+			name: "no warnings",
+			want: "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var out strings.Builder
+			writeConfigWarnings(&out, tt.warnings, tt.reexeced)
+			if got := out.String(); got != tt.want {
+				t.Fatalf("output = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReexecEnvMarksConfigWarned(t *testing.T) {
+	t.Parallel()
+
+	environ := []string{"HOME=/home/u", "TERM=xterm"}
+	got := reexecEnv(environ)
+	want := []string{"HOME=/home/u", "TERM=xterm", "AMUX_CONFIG_WARNED=1"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reexecEnv = %q, want %q", got, want)
+	}
+	if len(environ) != 2 {
+		t.Fatalf("reexecEnv modified its input: %q", environ)
+	}
+}
+
 func TestExecSelfMissingBinaryReturnsWithoutDetaching(t *testing.T) {
 	t.Parallel()
 

@@ -202,6 +202,29 @@ func TestRunDoctorNamedChecksReportExpectedSeverities(t *testing.T) {
 	}
 }
 
+func TestDoctorConfigCheckWarnsOnRemovedHostsSection(t *testing.T) {
+	t.Parallel()
+
+	deps := newHealthyDoctorDeps(t, "unit")
+	configPath := deps.configPath()
+	content := `
+[hosts.macbook]
+type = "local"
+color = "a6e3a1"
+`
+	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+		t.Fatalf("WriteFile(%q): %v", configPath, err)
+	}
+
+	report := runDoctor(context.Background(), "unit", doctorOptions{checkName: "config"}, deps)
+	if report.Overall != doctorStatusWarn {
+		t.Fatalf("overall = %s, want warn\n%+v", report.Overall, report.Checks)
+	}
+	if got, want := report.Checks[0].Hint, config.RemovedSectionWarning("hosts"); got != want {
+		t.Fatalf("config hint = %q, want %q", got, want)
+	}
+}
+
 func TestDoctorSocketCheckFailsOnOwnerMismatch(t *testing.T) {
 	t.Parallel()
 

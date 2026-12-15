@@ -151,6 +151,43 @@ type Config struct {
 	Theme                ThemeConfig      `toml:"theme"`
 	Render               RenderConfig     `toml:"render"`
 	Restore              RestoreConfig    `toml:"restore"`
+	// removedSections records top-level sections, such as [hosts], whose
+	// feature was removed. A config that still has one loads; see Warnings.
+	removedSections []string
+}
+
+// removedSectionFeature reports what a removed top-level section, such as
+// [hosts], configured. Older configs that still have one load with a warning
+// instead of failing, so upgrading does not stop amux from starting.
+func removedSectionFeature(section string) (string, bool) {
+	switch section {
+	case "hosts", "remote":
+		return "remote hosts were removed", true
+	case "client":
+		return "local echo was removed", true
+	default:
+		return "", false
+	}
+}
+
+// RemovedSectionWarning is the warning reported for a config that still has
+// the removed top-level section.
+func RemovedSectionWarning(section string) string {
+	feature, _ := removedSectionFeature(section)
+	return fmt.Sprintf("[%s] in config.toml is no longer used (%s); you can delete it", section, feature)
+}
+
+// Warnings lists the removed sections the config still has, one line each,
+// sorted by section name.
+func (c *Config) Warnings() []string {
+	if c == nil || len(c.removedSections) == 0 {
+		return nil
+	}
+	warnings := make([]string, 0, len(c.removedSections))
+	for _, section := range c.removedSections {
+		warnings = append(warnings, RemovedSectionWarning(section))
+	}
+	return warnings
 }
 
 // DefaultPath returns the default config file path.
@@ -183,7 +220,7 @@ func parseConfig(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	undecoded := md.Undecoded()
+	undecoded := withoutRemovedSections(cfg, md.Undecoded())
 	if len(undecoded) > 0 {
 		// A typo such as `[debug] prof = true` would otherwise load silently
 		// and leave the intended setting at its default.
@@ -211,9 +248,25 @@ func parseConfig(data []byte) (*Config, error) {
 	return cfg, nil
 }
 
-// withoutRemovedSectionKeys drops keys under sections whose feature was
-// removed, which are ignored rather than rejected so configs written for older
-// builds still load.
+// withoutRemovedSections drops keys under removed sections and records each
+// such section on cfg.
+func withoutRemovedSections(cfg *Config, keys []toml.Key) []toml.Key {
+	kept := make([]toml.Key, 0, len(keys))
+	seen := map[string]bool{}
+	for _, key := range keys {
+		if _, removed := removedSectionFeature(key[0]); removed {
+			if !seen[key[0]] {
+				seen[key[0]] = true
+				cfg.removedSections = append(cfg.removedSections, key[0])
+			}
+			continue
+		}
+		kept = append(kept, key)
+	}
+	sort.Strings(cfg.removedSections)
+	return kept
+}
+
 // ResolveScrollbackLines validates a configured scrollback limit and returns
 // the effective value. Zero means "use the built-in default".
 func ResolveScrollbackLines(lines *int) (int, error) {

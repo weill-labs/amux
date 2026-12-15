@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,6 +18,87 @@ func TestLoadMissing(t *testing.T) {
 	}
 	if cfg == nil {
 		t.Fatal("Load returned nil config")
+	}
+}
+
+func TestLoadIgnoresRemovedSectionsWithWarning(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		content      string
+		wantWarnings []string
+	}{
+		{
+			name: "v0.5.0 README remote hosts example",
+			content: `
+scrollback_lines = 5000
+
+[debug]
+pprof = true
+
+[hosts.lambda-a100]
+type = "remote"
+user = "ubuntu"
+address = "150.136.64.231"
+identity_file = "~/.ssh/id_ed25519"
+project_dir = "~/Project"
+gpu = "A100"
+color = "f38ba8"            # Catppuccin Red — optional, auto-assigned if omitted
+
+[hosts.macbook]
+type = "local"
+color = "a6e3a1"            # Catppuccin Green
+`,
+			wantWarnings: []string{
+				"[hosts] in config.toml is no longer used (remote hosts were removed); you can delete it",
+			},
+		},
+		{
+			name: "remote and client sections from a pre-release build",
+			content: `
+[remote.hosts.hetzner-1]
+ssh = "user@host"
+session = "main"
+[client]
+local_echo = "always"
+`,
+			wantWarnings: []string{
+				"[client] in config.toml is no longer used (local echo was removed); you can delete it",
+				"[remote] in config.toml is no longer used (remote hosts were removed); you can delete it",
+			},
+		},
+		{
+			name:         "no removed sections",
+			content:      "scrollback_lines = 100\n",
+			wantWarnings: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(tt.content), 0644); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Warnings(); !reflect.DeepEqual(got, tt.wantWarnings) {
+				t.Fatalf("Warnings() = %q, want %q", got, tt.wantWarnings)
+			}
+		})
+	}
+}
+
+func TestNilConfigHasNoWarnings(t *testing.T) {
+	t.Parallel()
+
+	var cfg *Config
+	if got := cfg.Warnings(); got != nil {
+		t.Fatalf("nil Warnings() = %q, want nil", got)
 	}
 }
 
@@ -371,20 +453,14 @@ s = "split"
 			wantErr: "unknown config key(s): keys.bind, keys.bind.s",
 		},
 		{
-			name: "removed remote hosts section",
+			name: "typo next to a removed section",
 			content: `
-[remote.hosts.hetzner-1]
-ssh = "user@host"
+[hosts.macbook]
+type = "local"
+[debug]
+prof = true
 `,
-			wantErr: "unknown config key(s): remote.hosts.hetzner-1, remote.hosts.hetzner-1.ssh",
-		},
-		{
-			name: "removed local echo section",
-			content: `
-[client]
-local_echo = "always"
-`,
-			wantErr: "unknown config key(s): client, client.local_echo",
+			wantErr: "unknown config key(s): debug.prof",
 		},
 		{
 			name: "misspelled key in known section",

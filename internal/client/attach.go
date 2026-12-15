@@ -507,6 +507,9 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	if stderr == nil {
 		stderr = io.Discard
 	}
+	reexeced := os.Getenv(configWarnedEnv) != ""
+	_ = os.Unsetenv(configWarnedEnv)
+	writeConfigWarnings(stderr, cfg.Warnings(), reexeced)
 
 	sockPath := proto.SocketPath(sessionName)
 
@@ -1422,5 +1425,26 @@ func execSelf(execPath string, sender *messageSender, restoreTerminal func()) er
 	}
 
 	// Replace process
-	return syscall.Exec(execPath, os.Args, os.Environ())
+	return syscall.Exec(execPath, os.Args, reexecEnv(os.Environ()))
+}
+
+// configWarnedEnv marks a client that hot-reload re-exec'd, so config
+// warnings print once per attach rather than again after every reload.
+const configWarnedEnv = "AMUX_CONFIG_WARNED"
+
+// reexecEnv returns the environment for a hot-reload re-exec of the client.
+func reexecEnv(environ []string) []string {
+	return append(environ[:len(environ):len(environ)], configWarnedEnv+"=1")
+}
+
+// writeConfigWarnings prints each config warning, such as a removed section
+// the config still has, unless this client was re-exec'd by hot-reload and
+// already printed them.
+func writeConfigWarnings(w io.Writer, warnings []string, reexeced bool) {
+	if reexeced {
+		return
+	}
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintln(w, "amux: warning: "+warning)
+	}
 }
