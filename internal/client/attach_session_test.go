@@ -1566,8 +1566,8 @@ func TestRunSessionDetachFlushesPendingInput(t *testing.T) {
 	}
 	h.stderr.waitContains(t, "detached: client requested detach")
 
-	t.Run("rejects legacy keys config", func(t *testing.T) {
-		assertRunSessionRejectsLegacyKeysConfig(t)
+	t.Run("rejects an invalid config", func(t *testing.T) {
+		assertRunSessionRejectsInvalidConfig(t)
 	})
 }
 
@@ -1729,7 +1729,7 @@ func TestRunSessionWrapsAttachBootstrapProtocolError(t *testing.T) {
 	}
 }
 
-func assertRunSessionRejectsLegacyKeysConfig(t *testing.T) {
+func assertRunSessionRejectsInvalidConfig(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
 	oldHome, hadHome := os.LookupEnv("HOME")
@@ -1758,20 +1758,20 @@ func assertRunSessionRejectsLegacyKeysConfig(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 	configPath := filepath.Join(configDir, "config.toml")
-	if err := os.WriteFile(configPath, []byte("[keys]\nprefix = \"C-b\"\n"), 0644); err != nil {
+	if err := os.WriteFile(configPath, []byte("scrollback_lines = 0\n"), 0644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	err := RunSession("legacy-keys", "test (checkpoint v0)", func(int) (int, int, error) {
+	err := RunSession("bad-config", "test (checkpoint v0)", func(int) (int, int, error) {
 		return 80, 24, nil
 	})
 	if err == nil {
-		t.Fatal("RunSession() should reject a config with unknown keys")
+		t.Fatal("RunSession() should reject an invalid config")
 	}
-	if got, want := err.Error(), "loading config: unknown config key(s): keys, keys.prefix"; got != want {
+	if got, want := err.Error(), "loading config: scrollback_lines must be >= 1"; got != want {
 		t.Fatalf("RunSession() error = %q, want %q", got, want)
 	}
-	if _, statErr := os.Stat(proto.SocketPath("legacy-keys")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(proto.SocketPath("bad-config")); !os.IsNotExist(statErr) {
 		t.Fatalf("RunSession should fail before starting a server, stat error = %v", statErr)
 	}
 }

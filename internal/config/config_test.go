@@ -423,7 +423,83 @@ icons = ""
 	}
 }
 
-func TestLoadRejectsZeroScrollbackLines(t *testing.T) {
+func TestLoadWarnsOnUnknownKeys(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		content      string
+		wantWarnings []string
+	}{
+		{
+			name: "misspelled key in known section",
+			content: `
+[debug]
+prof = true
+`,
+			wantWarnings: []string{
+				"unknown config key debug.prof in config.toml is ignored; this will be an error in a future release",
+			},
+		},
+		{
+			name:    "unknown top-level key",
+			content: "scrollback_line = 100\n",
+			wantWarnings: []string{
+				"unknown config key scrollback_line in config.toml is ignored; this will be an error in a future release",
+			},
+		},
+		{
+			name: "unknown section is one warning, not one per key",
+			content: `
+[keys]
+prefix = "C-b"
+[keys.bind]
+s = "split"
+`,
+			wantWarnings: []string{
+				"unknown config key keys in config.toml is ignored; this will be an error in a future release",
+			},
+		},
+		{
+			name: "typo next to a removed section",
+			content: `
+[hosts.macbook]
+type = "local"
+[theme]
+status_stlye = "plain"
+[debug]
+prof = true
+`,
+			wantWarnings: []string{
+				"[hosts] in config.toml is no longer used (remote hosts were removed); you can delete it",
+				"unknown config key debug.prof in config.toml is ignored; this will be an error in a future release",
+				"unknown config key theme.status_stlye in config.toml is ignored; this will be an error in a future release",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(tt.content), 0644); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Warnings(); !reflect.DeepEqual(got, tt.wantWarnings) {
+				t.Fatalf("Warnings() = %q, want %q", got, tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestParseConfigRejectsUnknownKeysWhenStrict pins the behaviour v0.7.0 gets
+// back when unknownKeysAreErrors becomes true.
+func TestParseConfigRejectsUnknownKeysWhenStrict(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -432,25 +508,14 @@ func TestLoadRejectsZeroScrollbackLines(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "zero scrollback",
-			content: "scrollback_lines = 0\n",
-			wantErr: "scrollback_lines must be >= 1",
-		},
-		{
-			name: "keys section",
+			name: "unknown sections",
 			content: `
 [keys]
 prefix = "C-b"
-`,
-			wantErr: "unknown config key(s): keys, keys.prefix",
-		},
-		{
-			name: "keys bind subsection",
-			content: `
 [keys.bind]
 s = "split"
 `,
-			wantErr: "unknown config key(s): keys.bind, keys.bind.s",
+			wantErr: "unknown config key(s): keys",
 		},
 		{
 			name: "typo next to a removed section",
@@ -463,21 +528,6 @@ prof = true
 			wantErr: "unknown config key(s): debug.prof",
 		},
 		{
-			name: "misspelled key in known section",
-			content: `
-[debug]
-prof = true
-`,
-			wantErr: "unknown config key(s): debug.prof",
-		},
-		{
-			name: "unknown top-level key",
-			content: `
-scrollback_line = 100
-`,
-			wantErr: "unknown config key(s): scrollback_line",
-		},
-		{
 			name: "unknown keys are reported sorted",
 			content: `
 [theme]
@@ -486,6 +536,36 @@ status_stlye = "plain"
 prof = true
 `,
 			wantErr: "unknown config key(s): debug.prof, theme.status_stlye",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := parseConfigWithUnknownKeys([]byte(tt.content), true)
+			if err == nil {
+				t.Fatal("parseConfigWithUnknownKeys should reject unknown keys")
+			}
+			if got, want := err.Error(), tt.wantErr; got != want {
+				t.Fatalf("error = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsZeroScrollbackLines(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{
+			name:    "zero scrollback",
+			content: "scrollback_lines = 0\n",
+			wantErr: "scrollback_lines must be >= 1",
 		},
 	}
 

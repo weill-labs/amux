@@ -154,6 +154,23 @@ type Config struct {
 	// removedSections records top-level sections, such as [hosts], whose
 	// feature was removed. A config that still has one loads; see Warnings.
 	removedSections []string
+	// unknownKeys records keys amux does not recognize, such as a typo. While
+	// unknownKeysAreErrors is false they load with a warning; see Warnings.
+	unknownKeys []string
+}
+
+// unknownKeysAreErrors makes a config with an unknown key fail to load.
+//
+// TODO(v0.7.0): set this to true. It is false for v0.6.0 only: v0.5.0
+// silently ignored unknown keys, so a typo left in an old config must not stop
+// amux from starting right after the upgrade. Users see a warning for one
+// release first. Sections of removed features stay warnings either way.
+const unknownKeysAreErrors = false
+
+// UnknownKeyWarning is the warning reported for an unknown config key while
+// unknown keys are not yet errors.
+func UnknownKeyWarning(key string) string {
+	return fmt.Sprintf("unknown config key %s in config.toml is ignored; this will be an error in a future release", key)
 }
 
 // removedSectionFeature reports what a removed top-level section, such as
@@ -177,15 +194,18 @@ func RemovedSectionWarning(section string) string {
 	return fmt.Sprintf("[%s] in config.toml is no longer used (%s); you can delete it", section, feature)
 }
 
-// Warnings lists the removed sections the config still has, one line each,
-// sorted by section name.
+// Warnings lists, one line each, the removed sections the config still has
+// and then its unknown keys, each group sorted by name.
 func (c *Config) Warnings() []string {
-	if c == nil || len(c.removedSections) == 0 {
+	if c == nil || len(c.removedSections)+len(c.unknownKeys) == 0 {
 		return nil
 	}
-	warnings := make([]string, 0, len(c.removedSections))
+	warnings := make([]string, 0, len(c.removedSections)+len(c.unknownKeys))
 	for _, section := range c.removedSections {
 		warnings = append(warnings, RemovedSectionWarning(section))
+	}
+	for _, key := range c.unknownKeys {
+		warnings = append(warnings, UnknownKeyWarning(key))
 	}
 	return warnings
 }
@@ -214,23 +234,25 @@ func Load(path string) (*Config, error) {
 }
 
 func parseConfig(data []byte) (*Config, error) {
+	return parseConfigWithUnknownKeys(data, unknownKeysAreErrors)
+}
+
+// parseConfigWithUnknownKeys parses data, failing on unknown keys when
+// rejectUnknown is set and otherwise recording them for Warnings.
+func parseConfigWithUnknownKeys(data []byte, rejectUnknown bool) (*Config, error) {
 	cfg := &Config{}
 
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
-	undecoded := withoutRemovedSections(cfg, md.Undecoded())
-	if len(undecoded) > 0 {
+	names := unknownKeyNames(withoutRemovedSections(cfg, md.Undecoded()))
+	if len(names) > 0 && rejectUnknown {
 		// A typo such as `[debug] prof = true` would otherwise load silently
 		// and leave the intended setting at its default.
-		names := make([]string, 0, len(undecoded))
-		for _, key := range undecoded {
-			names = append(names, key.String())
-		}
-		sort.Strings(names)
 		return nil, fmt.Errorf("unknown config key(s): %s", strings.Join(names, ", "))
 	}
+	cfg.unknownKeys = names
 
 	if _, err := ResolveScrollbackLines(cfg.ScrollbackLines); err != nil {
 		return nil, err
@@ -265,6 +287,33 @@ func withoutRemovedSections(cfg *Config, keys []toml.Key) []toml.Key {
 	}
 	sort.Strings(cfg.removedSections)
 	return kept
+}
+
+// unknownKeyNames returns the sorted names of unknown keys, leaving out keys
+// inside an unknown table that is itself listed: [foo] with a = 1 gives
+// "foo", not "foo" and "foo.a".
+func unknownKeyNames(keys []toml.Key) []string {
+	all := make([]string, 0, len(keys))
+	for _, key := range keys {
+		all = append(all, key.String())
+	}
+	sort.Strings(all)
+	var names []string
+	for _, name := range all {
+		if !hasListedParent(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func hasListedParent(listed []string, name string) bool {
+	for _, parent := range listed {
+		if strings.HasPrefix(name, parent+".") {
+			return true
+		}
+	}
+	return false
 }
 
 // ResolveScrollbackLines validates a configured scrollback limit and returns
