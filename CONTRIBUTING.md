@@ -92,4 +92,18 @@ cd test && go test -run TestGolden -update
 - The pre-commit hook (goimports, golangci-lint, test invariants) must pass.
 - The pre-push hook builds, vets and runs the unit tests; a failure blocks the push. Diff coverage is only a warning there, and the main watcher reports merged diff coverage for each commit after the push.
 
+## Releasing
+
+Releases are cut by pushing a `v*` tag. `.github/workflows/release.yml` then runs GoReleaser, which builds darwin and linux binaries for amd64 and arm64, stamps the version so `amux version` prints it, publishes the GitHub release, and updates the formula in `weill-labs/homebrew-tap` (it needs the `HOMEBREW_TAP_GITHUB_TOKEN` repository secret). A `verify` job then installs the release on Linux and macOS.
+
+1. Check the build: `make release-dry-run` builds the same archives into `dist/` without publishing.
+2. Tag and push: `git tag -a v0.6.0 -m "amux v0.6.0" && git push origin v0.6.0`.
+3. After the workflow finishes, check the release the way a new user installs it:
+
+   ```bash
+   make verify-release VERSION=v0.6.0
+   ```
+
+   This runs `scripts/install-release.sh` into a temporary HOME and bin dir, checks that `amux version` reports the tag, starts a throwaway server and runs `amux doctor`. It downloads from GitHub, so it needs network and is not part of `go test`. Also run `brew upgrade weill-labs/tap/amux && amux version` to check the tap.
+
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
