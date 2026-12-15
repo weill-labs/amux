@@ -27,16 +27,16 @@ Retained pane history is server-owned. Clients hydrate that history on attach an
 
 ## Install
 
+Install the latest release (macOS and Linux, amd64 and arm64) into `~/.local/bin`:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/weill-labs/amux/main/scripts/install-release.sh | bash
 ```
 
-```bash
-brew install weill-labs/tap/amux
-```
+Pass `--version v0.6.0` to pin a release or `--bin-dir DIR` to install elsewhere. Or use Homebrew:
 
 ```bash
-go install github.com/weill-labs/amux@latest
+brew install weill-labs/tap/amux
 ```
 
 On first server start, `amux` installs its `amux` terminfo entry into `~/.terminfo`.
@@ -46,7 +46,26 @@ This requires `tic` from ncurses. You can also run it explicitly:
 amux install-terminfo
 ```
 
-The `brew` and `curl` paths use GitHub Releases, so they become available once a tagged release is published.
+Then run `amux` to start a session, press `Ctrl-a ?` for the keyboard shortcuts, and run `amux doctor` if anything looks wrong.
+
+### Build from source
+
+To run the latest `main`, build it with Go 1.26 or newer (the version in `go.mod`):
+
+```bash
+git clone https://github.com/weill-labs/amux.git
+cd amux
+make install
+```
+
+`make install` runs `scripts/install.sh`, which:
+
+- builds `amux`, stamping the commit and the nearest release tag, so `amux version` prints something like `amux 0.6.0-12-gabc1234 build: abc1234`
+- on macOS, ad-hoc code-signs the binary so the system lets it run
+- installs the `amux` terminfo entry
+- replaces `~/.local/bin/amux` atomically; running clients and servers hot-reload onto the new binary, and it asks first if a live session cannot reload onto it
+
+`go install github.com/weill-labs/amux@latest` does not work: amux depends on forks of `charmbracelet/ultraviolet`, `charmbracelet/x/vt` and `charmbracelet/x/ansi` through `replace` directives in `go.mod`, and `go install` refuses modules with `replace` directives. Use a release or build from a clone.
 
 ## Quick Start
 
