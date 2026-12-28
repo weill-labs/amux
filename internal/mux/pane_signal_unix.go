@@ -8,6 +8,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/weill-labs/amux/internal/procsignal"
 )
 
 // foregroundProcessGroup returns the foreground process group of the pane's
@@ -43,17 +45,30 @@ func (p *Pane) foregroundProcessGroup() (int, error) {
 // back to the shell process when no foreground process group is available.
 func (p *Pane) SignalForegroundProcessGroup(sig syscall.Signal) error {
 	pgrp, err := p.foregroundProcessGroup()
-	if err == nil && pgrp > 0 {
-		return syscall.Kill(-pgrp, sig)
-	}
-	return p.SignalProcess(sig)
+	return signalForeground(pgrp, err, p.ProcessPid(), sig, syscall.Kill)
 }
 
 // SignalProcess sends sig directly to the pane's shell process.
 func (p *Pane) SignalProcess(sig syscall.Signal) error {
-	pid := p.ProcessPid()
+	return signalShell(p.ProcessPid(), sig, syscall.Kill)
+}
+
+// signalForeground sends sig to foreground process group pgrp when the
+// lookup found one, and otherwise to the shell process pid. A group of 1
+// is refused rather than sent as kill(-1), which would signal every
+// process the user owns.
+func signalForeground(pgrp int, pgrpErr error, pid int, sig syscall.Signal, send procsignal.Func) error {
+	if pgrpErr == nil && pgrp > 0 {
+		return procsignal.Group(pgrp, sig, send)
+	}
+	return signalShell(pid, sig, send)
+}
+
+// signalShell sends sig to the shell process pid. A pane with no process
+// has pid 0, which is not an error; pid 1 and negative pids are refused.
+func signalShell(pid int, sig syscall.Signal, send procsignal.Func) error {
 	if pid == 0 {
 		return nil
 	}
-	return syscall.Kill(pid, sig)
+	return procsignal.Process(pid, sig, send)
 }

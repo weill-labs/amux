@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/weill-labs/amux/internal/procsignal"
 )
 
 // unixSocketPeerPID returns the pid of the process serving the Unix socket at
@@ -68,7 +70,7 @@ func (w *kqueueExitWatch) signal(sig syscall.Signal) error {
 	if w.waitExit(0) {
 		return nil
 	}
-	return unix.Kill(w.pid, sig)
+	return procsignal.Process(w.pid, sig, syscall.Kill)
 }
 
 func (w *kqueueExitWatch) close() {

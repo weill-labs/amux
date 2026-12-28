@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/procsignal"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/testenv"
 )
@@ -572,7 +573,7 @@ func killOrphanedTestClients(socketDir string, staleSessions map[string]bool) {
 			if serverProcessMatchesSession(pid, session) {
 				continue
 			}
-			_ = exec.Command("kill", currentPid).Run()
+			_ = procsignal.Process(pid, syscall.SIGTERM, syscall.Kill)
 		}
 	}
 }
@@ -583,11 +584,11 @@ func killStaleServerProcess(pidStr string) {
 		return
 	}
 	if pgid, err := syscall.Getpgid(pid); err == nil && pgid == pid {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		_ = procsignal.Group(pid, syscall.SIGKILL, syscall.Kill)
 		return
 	}
 	killChildrenByPid(pid)
-	_ = syscall.Kill(pid, syscall.SIGKILL)
+	_ = procsignal.Process(pid, syscall.SIGKILL, syscall.Kill)
 }
 
 func serverHasLiveTestParent(pidStr string) bool {

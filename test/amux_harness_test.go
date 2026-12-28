@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/procsignal"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 	"github.com/weill-labs/amux/internal/testenv"
@@ -247,18 +248,17 @@ func stopInnerServer(tb testing.TB, watch processExitWatch) {
 // server: find it by command line with pgrep.
 func (h *AmuxHarness) stopInnerServerByName(tb testing.TB) {
 	tb.Helper()
-	for _, pid := range h.innerServerPIDs() {
-		if pid != "" {
-			_ = exec.Command("kill", pid).Run()
-		}
-	}
-	h.waitInnerServerGone(5 * time.Second)
-	if pids := h.innerServerPIDs(); len(pids) > 0 {
-		for _, pid := range pids {
-			if pid != "" {
-				_ = exec.Command("kill", "-9", pid).Run()
+	signalAll := func(pids []string, sig syscall.Signal) {
+		for _, pidStr := range pids {
+			if pid, err := strconv.Atoi(pidStr); err == nil {
+				_ = procsignal.Process(pid, sig, syscall.Kill)
 			}
 		}
+	}
+	signalAll(h.innerServerPIDs(), syscall.SIGTERM)
+	h.waitInnerServerGone(5 * time.Second)
+	if pids := h.innerServerPIDs(); len(pids) > 0 {
+		signalAll(pids, syscall.SIGKILL)
 		h.waitInnerServerGone(2 * time.Second)
 		if remaining := h.innerServerPIDs(); len(remaining) > 0 {
 			tb.Fatalf("inner server still running after cleanup: %v", remaining)

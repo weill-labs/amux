@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/procsignal"
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -492,7 +493,7 @@ func TestShutdownLeavesNoOrphans(t *testing.T) {
 		})
 		if err := syscall.Kill(pid, 0); err == nil {
 			t.Errorf("child PID %d still alive after server shutdown", pid)
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			_ = procsignal.Process(pid, syscall.SIGKILL, syscall.Kill)
 		}
 	}
 }

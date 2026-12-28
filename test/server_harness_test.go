@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/procsignal"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 )
@@ -519,7 +520,7 @@ func killChildrenByPid(pid int) {
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		line = strings.TrimSpace(line)
 		if childPID, err := strconv.Atoi(line); err == nil {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
+			_ = procsignal.Process(childPID, syscall.SIGKILL, syscall.Kill)
 		}
 	}
 }
@@ -578,7 +579,7 @@ func (h *ServerHarness) commandWithContext(ctx context.Context, args ...string) 
 		if cmd.Process == nil {
 			return nil
 		}
-		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		if err := procsignal.Group(cmd.Process.Pid, syscall.SIGKILL, syscall.Kill); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return err
 		}
 		return nil
@@ -1076,11 +1077,11 @@ func (h *ServerHarness) killServerProcessTree(serverPid int) {
 		return
 	}
 	if h.ownsProcessGroup {
-		_ = syscall.Kill(-serverPid, syscall.SIGKILL)
+		_ = procsignal.Group(serverPid, syscall.SIGKILL, syscall.Kill)
 		return
 	}
 	killChildrenByPid(serverPid)
-	_ = syscall.Kill(serverPid, syscall.SIGKILL)
+	_ = procsignal.Process(serverPid, syscall.SIGKILL, syscall.Kill)
 }
 
 func (h *ServerHarness) startProcessWait() {
