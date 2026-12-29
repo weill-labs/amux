@@ -12,20 +12,20 @@ func TestWriteReadMsg(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		msg  Message
+		msg  proto.Message
 	}{
 		{
 			name: "input message",
-			msg:  Message{Type: MsgTypeInput, Input: []byte("hello")},
+			msg:  proto.Message{Type: proto.MsgTypeInput, Input: []byte("hello")},
 		},
 		{
 			name: "resize message",
-			msg:  Message{Type: MsgTypeResize, Cols: 120, Rows: 40},
+			msg:  proto.Message{Type: proto.MsgTypeResize, Cols: 120, Rows: 40},
 		},
 		{
 			name: "attach message",
-			msg: Message{
-				Type:               MsgTypeAttach,
+			msg: proto.Message{
+				Type:               proto.MsgTypeAttach,
 				Session:            "test-session",
 				Cols:               80,
 				Rows:               24,
@@ -40,35 +40,35 @@ func TestWriteReadMsg(t *testing.T) {
 		},
 		{
 			name: "detach message",
-			msg:  Message{Type: MsgTypeDetach},
+			msg:  proto.Message{Type: proto.MsgTypeDetach},
 		},
 		{
 			name: "command message",
-			msg:  Message{Type: MsgTypeCommand, CmdName: "list", CmdArgs: []string{"--all"}},
+			msg:  proto.Message{Type: proto.MsgTypeCommand, CmdName: "list", CmdArgs: []string{"--all"}},
 		},
 		{
 			name: "command result",
-			msg:  Message{Type: MsgTypeCmdResult, CmdOutput: "pane-1 local\n"},
+			msg:  proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: "pane-1 local\n"},
 		},
 		{
 			name: "exit message",
-			msg:  Message{Type: MsgTypeExit},
+			msg:  proto.Message{Type: proto.MsgTypeExit},
 		},
 		{
 			name: "empty input",
-			msg:  Message{Type: MsgTypeInput, Input: []byte{}},
+			msg:  proto.Message{Type: proto.MsgTypeInput, Input: []byte{}},
 		},
 		{
 			name: "pane output",
-			msg:  Message{Type: MsgTypePaneOutput, PaneID: 7, PaneData: []byte("terminal output")},
+			msg:  proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 7, PaneData: []byte("terminal output")},
 		},
 		{
 			name: "pane output empty data",
-			msg:  Message{Type: MsgTypePaneOutput, PaneID: 1, PaneData: []byte{}},
+			msg:  proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 1, PaneData: []byte{}},
 		},
 		{
 			name: "pane output large pane id",
-			msg:  Message{Type: MsgTypePaneOutput, PaneID: 0xFFFFFFFF, PaneData: []byte("x")},
+			msg:  proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 0xFFFFFFFF, PaneData: []byte("x")},
 		},
 	}
 
@@ -77,11 +77,11 @@ func TestWriteReadMsg(t *testing.T) {
 			t.Parallel()
 			var buf bytes.Buffer
 
-			if err := WriteMsg(&buf, &tt.msg); err != nil {
+			if err := proto.WriteMsg(&buf, &tt.msg); err != nil {
 				t.Fatalf("WriteMsg: %v", err)
 			}
 
-			got, err := ReadMsg(&buf)
+			got, err := proto.ReadMsg(&buf)
 			if err != nil {
 				t.Fatalf("ReadMsg: %v", err)
 			}
@@ -129,23 +129,23 @@ func TestWriteReadMultiple(t *testing.T) {
 
 	// Interleave gob and binary (PaneOutput) messages on the same stream
 	// to verify the discriminator byte correctly routes decoding.
-	msgs := []Message{
-		{Type: MsgTypeAttach, Session: "s1", Cols: 80, Rows: 24},
-		{Type: MsgTypePaneOutput, PaneID: 1, PaneData: []byte("hello from pane 1")},
-		{Type: MsgTypeInput, Input: []byte("ls\n")},
-		{Type: MsgTypePaneOutput, PaneID: 2, PaneData: []byte("hello from pane 2")},
-		{Type: MsgTypeResize, Cols: 120, Rows: 40},
-		{Type: MsgTypeDetach},
+	msgs := []proto.Message{
+		{Type: proto.MsgTypeAttach, Session: "s1", Cols: 80, Rows: 24},
+		{Type: proto.MsgTypePaneOutput, PaneID: 1, PaneData: []byte("hello from pane 1")},
+		{Type: proto.MsgTypeInput, Input: []byte("ls\n")},
+		{Type: proto.MsgTypePaneOutput, PaneID: 2, PaneData: []byte("hello from pane 2")},
+		{Type: proto.MsgTypeResize, Cols: 120, Rows: 40},
+		{Type: proto.MsgTypeDetach},
 	}
 
 	for _, msg := range msgs {
-		if err := WriteMsg(&buf, &msg); err != nil {
+		if err := proto.WriteMsg(&buf, &msg); err != nil {
 			t.Fatalf("WriteMsg: %v", err)
 		}
 	}
 
 	for i, want := range msgs {
-		got, err := ReadMsg(&buf)
+		got, err := proto.ReadMsg(&buf)
 		if err != nil {
 			t.Fatalf("ReadMsg[%d]: %v", i, err)
 		}

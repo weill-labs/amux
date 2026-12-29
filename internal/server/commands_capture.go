@@ -2,6 +2,7 @@ package server
 
 import (
 	caputil "github.com/weill-labs/amux/internal/capture"
+	"github.com/weill-labs/amux/internal/proto"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 	capturecmd "github.com/weill-labs/amux/internal/server/commands/capture"
 )
@@ -10,19 +11,19 @@ type captureCommandContext struct {
 	*CommandContext
 }
 
-func (ctx captureCommandContext) CaptureHistory(args []string) *Message {
+func (ctx captureCommandContext) CaptureHistory(args []string) *proto.Message {
 	return ctx.Sess.captureHistory(ctx.ActorPaneID, args)
 }
 
-func (ctx captureCommandContext) CapturePaneWithFallback(args []string) *Message {
+func (ctx captureCommandContext) CapturePaneWithFallback(args []string) *proto.Message {
 	return ctx.Sess.capturePaneWithFallback(ctx.ActorPaneID, args)
 }
 
-func (ctx captureCommandContext) ForwardCapture(args []string) *Message {
+func (ctx captureCommandContext) ForwardCapture(args []string) *proto.Message {
 	return ctx.Sess.forwardCaptureForActor(ctx.ActorPaneID, args)
 }
 
-func captureLocally(ctx *CommandContext, args []string) *Message {
+func captureLocally(ctx *CommandContext, args []string) *proto.Message {
 	req := caputil.ParseArgs(args)
 	if req.PaneRef == "" {
 		return captureFullSessionLocally(ctx, args)
@@ -30,17 +31,17 @@ func captureLocally(ctx *CommandContext, args []string) *Message {
 	return captureSinglePaneLocally(ctx, req)
 }
 
-func captureSinglePaneLocally(ctx *CommandContext, req caputil.Request) *Message {
+func captureSinglePaneLocally(ctx *CommandContext, req caputil.Request) *proto.Message {
 	if err := caputil.ValidateScreenRequest(req); err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	if req.ColorMap {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "--colors is only supported for full screen capture"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "--colors is only supported for full screen capture"}
 	}
 
 	target, err := ctx.Sess.resolveCapturePaneTargetForActor(ctx.ActorPaneID, req.PaneRef)
 	if err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	return ctx.Sess.capturePaneDirect(caputil.ArgsForRequest(req), target)
 }

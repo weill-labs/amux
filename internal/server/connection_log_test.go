@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 )
 
@@ -49,8 +50,8 @@ func TestConnectionLogAttachAndExplicitDetach(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    90,
 			Rows:    30,
@@ -59,7 +60,7 @@ func TestConnectionLogAttachAndExplicitDetach(t *testing.T) {
 
 	drainAttachBootstrap(t, clientConn, pane.ID, 90, 30)
 
-	if err := writeMsgOnConn(clientConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(clientConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -121,8 +122,8 @@ func TestConnectionLogRecordsClosedConnectionReason(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    70,
 			Rows:    20,
@@ -161,8 +162,8 @@ func TestHandleAttachUsesImplicitMainSessionWhenSessionEmpty(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type: MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type: proto.MsgTypeAttach,
 			Cols: 80,
 			Rows: 24,
 		})
@@ -170,7 +171,7 @@ func TestHandleAttachUsesImplicitMainSessionWhenSessionEmpty(t *testing.T) {
 
 	drainAttachBootstrap(t, clientConn, pane.ID, 80, 24)
 
-	if err := writeMsgOnConn(clientConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(clientConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -277,22 +278,22 @@ func drainAttachBootstrap(t *testing.T, conn net.Conn, paneID uint32, cols, rows
 	t.Helper()
 
 	first := readMsgWithTimeout(t, conn)
-	if first.Type != MsgTypeLayout {
+	if first.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", first.Type)
 	}
 	if first.Layout == nil || first.Layout.Width != cols || first.Layout.Height != rows-render.GlobalBarHeight {
 		t.Fatalf("initial layout size = %+v, want %dx%d", first.Layout, cols, rows-render.GlobalBarHeight)
 	}
 
-	output := readUntil(t, conn, func(msg *Message) bool {
-		return msg.Type == MsgTypePaneOutput && msg.PaneID == paneID
+	output := readUntil(t, conn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypePaneOutput && msg.PaneID == paneID
 	})
 	if output.PaneID != paneID {
 		t.Fatalf("pane output id = %d, want %d", output.PaneID, paneID)
 	}
 
-	readUntil(t, conn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout && msg.Layout != nil &&
+	readUntil(t, conn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout && msg.Layout != nil &&
 			msg.Layout.Width == cols && msg.Layout.Height == rows-render.GlobalBarHeight
 	})
 }

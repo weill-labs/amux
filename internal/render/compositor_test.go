@@ -986,7 +986,7 @@ func TestRenderDiffWithOverlayDirtyClearsVacatedCellsAfterShorterLine(t *testing
 	}
 
 	diffComp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	initial := diffComp.RenderDiffWithOverlayDirty(root, 1, lookup, OverlayState{}, map[uint32]struct{}{1: {}}, true)
 	if _, err := display.Write([]byte(initial)); err != nil {

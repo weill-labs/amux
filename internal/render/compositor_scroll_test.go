@@ -197,7 +197,7 @@ func TestRenderDiffEmitsScrollOpWithNothingElseToDraw(t *testing.T) {
 // screenMismatch compares a replayed outer terminal with the compositor's
 // model of it. Blank cells compare by background only: the foreground of a
 // space is invisible.
-func screenMismatch(display *vt.SafeEmulator, model *ScreenGrid) string {
+func screenMismatch(display *vt.Emulator, model *ScreenGrid) string {
 	for y := 0; y < model.Height; y++ {
 		for x := 0; x < model.Width; x++ {
 			want := model.Get(x, y)
@@ -289,7 +289,7 @@ func TestRenderDiffScrollOpsReplayToTheModel(t *testing.T) {
 
 				rng := rand.New(rand.NewSource(seed))
 				s := newScrollScene(t, layout.root(), width, height)
-				display := vt.NewSafeEmulator(width, s.height)
+				display := vt.NewEmulator(width, s.height)
 				ids := make([]uint32, 0, len(s.panes))
 				for id := range s.panes {
 					ids = append(ids, id)

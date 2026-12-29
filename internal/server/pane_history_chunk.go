@@ -10,7 +10,7 @@ import (
 const paneHistoryChunkThreshold = 4 * 1024 * 1024
 const paneHistoryBinaryFrameHeaderSize = 9
 
-func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool, cache *proto.PaneHistoryPayloadCache, version uint64) ([]*Message, error) {
+func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool, cache *proto.PaneHistoryPayloadCache, version uint64) ([]*proto.Message, error) {
 	if len(history) == 0 {
 		return nil, nil
 	}
@@ -22,7 +22,7 @@ func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine
 		}
 		if payloadLen, ok := cache.PayloadLen(version); ok && payloadLen+paneHistoryBinaryFrameHeaderSize <= maxChunkSize &&
 			paneHistoryCellEnd(history, 0, proto.MaxPaneHistoryCells) == len(history) {
-			return []*Message{newPaneHistoryMessageWithCache(paneID, history, cache, version)}, nil
+			return []*proto.Message{newPaneHistoryMessageWithCache(paneID, history, cache, version)}, nil
 		}
 	}
 
@@ -30,7 +30,7 @@ func chunkPaneHistoryMessagesWithCache(paneID uint32, history []proto.StyledLine
 		return nil, fmt.Errorf("invalid pane history chunk size: %d", maxChunkSize)
 	}
 
-	messages := make([]*Message, 0, 1)
+	messages := make([]*proto.Message, 0, 1)
 	chunks := make([]proto.PaneHistoryPayloadChunk, 0, 1)
 	for start := 0; start < len(history); {
 		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, proto.MaxPaneHistoryCells, binaryPaneHistory)
@@ -92,16 +92,16 @@ func paneHistoryCellEnd(history []proto.StyledLine, start, maxCells int) int {
 	return len(history)
 }
 
-func newPaneHistoryMessage(paneID uint32, history []proto.StyledLine) *Message {
-	return &Message{
-		Type:          MsgTypePaneHistory,
+func newPaneHistoryMessage(paneID uint32, history []proto.StyledLine) *proto.Message {
+	return &proto.Message{
+		Type:          proto.MsgTypePaneHistory,
 		PaneID:        paneID,
 		History:       proto.StyledLineText(history),
 		StyledHistory: append([]proto.StyledLine(nil), history...),
 	}
 }
 
-func newPaneHistoryMessageWithCache(paneID uint32, history []proto.StyledLine, cache *proto.PaneHistoryPayloadCache, version uint64) *Message {
+func newPaneHistoryMessageWithCache(paneID uint32, history []proto.StyledLine, cache *proto.PaneHistoryPayloadCache, version uint64) *proto.Message {
 	msg := newPaneHistoryMessage(paneID, history)
 	if cache != nil {
 		msg.SetPaneHistoryPayloadCache(cache, version)
@@ -109,7 +109,7 @@ func newPaneHistoryMessageWithCache(paneID uint32, history []proto.StyledLine, c
 	return msg
 }
 
-func newPaneHistoryMessageWithCacheRange(paneID uint32, history []proto.StyledLine, cache *proto.PaneHistoryPayloadCache, version uint64, start, end int) *Message {
+func newPaneHistoryMessageWithCacheRange(paneID uint32, history []proto.StyledLine, cache *proto.PaneHistoryPayloadCache, version uint64, start, end int) *proto.Message {
 	msg := newPaneHistoryMessage(paneID, history)
 	if cache != nil {
 		msg.SetPaneHistoryPayloadCacheRange(cache, version, start, end)
@@ -117,8 +117,8 @@ func newPaneHistoryMessageWithCacheRange(paneID uint32, history []proto.StyledLi
 	return msg
 }
 
-func paneHistoryMessagesFromCachedChunks(paneID uint32, history []proto.StyledLine, chunks []proto.PaneHistoryPayloadChunk, cache *proto.PaneHistoryPayloadCache, version uint64) ([]*Message, bool) {
-	messages := make([]*Message, 0, len(chunks))
+func paneHistoryMessagesFromCachedChunks(paneID uint32, history []proto.StyledLine, chunks []proto.PaneHistoryPayloadChunk, cache *proto.PaneHistoryPayloadCache, version uint64) ([]*proto.Message, bool) {
+	messages := make([]*proto.Message, 0, len(chunks))
 	for _, chunk := range chunks {
 		if chunk.Start < 0 || chunk.End <= chunk.Start || chunk.End > len(history) {
 			return nil, false
@@ -128,7 +128,7 @@ func paneHistoryMessagesFromCachedChunks(paneID uint32, history []proto.StyledLi
 	return messages, true
 }
 
-func estimatePaneHistoryMessageSize(msg *Message, binaryPaneHistory bool) (int, error) {
+func estimatePaneHistoryMessageSize(msg *proto.Message, binaryPaneHistory bool) (int, error) {
 	var buf bytes.Buffer
 	writer := proto.NewWriter(&buf)
 	writer.SetBinaryPaneHistory(binaryPaneHistory)
@@ -141,16 +141,16 @@ func estimatePaneHistoryMessageSize(msg *Message, binaryPaneHistory bool) (int, 
 // packedPaneHistoryMessages cuts a pane's packed history into pieces of at
 // most maxChunkSize bytes; every piece but the last has HistoryPagesMore
 // set. A history with no rows sends nothing.
-func packedPaneHistoryMessages(paneID uint32, pages []byte, maxChunkSize int) []*Message {
+func packedPaneHistoryMessages(paneID uint32, pages []byte, maxChunkSize int) []*proto.Message {
 	if len(pages) == 0 {
 		return nil
 	}
 	maxChunkSize = max(maxChunkSize, 1)
-	msgs := make([]*Message, 0, (len(pages)+maxChunkSize-1)/maxChunkSize)
+	msgs := make([]*proto.Message, 0, (len(pages)+maxChunkSize-1)/maxChunkSize)
 	for start := 0; start < len(pages); start += maxChunkSize {
 		end := min(start+maxChunkSize, len(pages))
-		msgs = append(msgs, &Message{
-			Type:             MsgTypePaneHistory,
+		msgs = append(msgs, &proto.Message{
+			Type:             proto.MsgTypePaneHistory,
 			PaneID:           paneID,
 			HistoryPages:     pages[start:end],
 			HistoryPagesMore: end < len(pages),

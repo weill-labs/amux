@@ -23,15 +23,15 @@ func TestClientConnQueuesBroadcastsDuringBootstrap(t *testing.T) {
 	t.Cleanup(cc.Close)
 	cc.startBootstrap()
 
-	layout := &Message{
-		Type: MsgTypeLayout,
+	layout := &proto.Message{
+		Type: proto.MsgTypeLayout,
 		Layout: &proto.LayoutSnapshot{
 			Width:  80,
 			Height: 23,
 		},
 	}
 	cc.sendBroadcast(layout)
-	cc.sendPaneOutput(&Message{Type: MsgTypePaneOutput, PaneID: 7, PaneData: []byte("live-output")}, 7, 9)
+	cc.sendPaneOutput(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 7, PaneData: []byte("live-output")}, 7, 9)
 
 	assertNoClientMessage(t, peerConn)
 
@@ -42,7 +42,7 @@ func TestClientConnQueuesBroadcastsDuringBootstrap(t *testing.T) {
 	}()
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypeLayout {
+	if msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
 	if msg.Layout == nil || msg.Layout.Width != 80 || msg.Layout.Height != 23 {
@@ -50,7 +50,7 @@ func TestClientConnQueuesBroadcastsDuringBootstrap(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second message type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != 7 || string(msg.PaneData) != "live-output" {
@@ -74,7 +74,7 @@ func TestClientConnDropsStaleQueuedPaneOutputAfterBootstrap(t *testing.T) {
 	cc := newClientConn(serverConn)
 	t.Cleanup(cc.Close)
 	cc.startBootstrap()
-	cc.sendPaneOutput(&Message{Type: MsgTypePaneOutput, PaneID: 3, PaneData: []byte("stale")}, 3, 5)
+	cc.sendPaneOutput(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 3, PaneData: []byte("stale")}, 3, 5)
 
 	done := make(chan struct{})
 	go func() {
@@ -93,7 +93,7 @@ func TestClientConnDropsStaleQueuedPaneOutputAfterBootstrap(t *testing.T) {
 	sendDone := make(chan struct{})
 	go func() {
 		defer close(sendDone)
-		cc.sendPaneOutput(&Message{Type: MsgTypePaneOutput, PaneID: 3, PaneData: []byte("fresh")}, 3, 6)
+		cc.sendPaneOutput(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 3, PaneData: []byte("fresh")}, 3, 6)
 	}()
 	select {
 	case <-sendDone:
@@ -101,7 +101,7 @@ func TestClientConnDropsStaleQueuedPaneOutputAfterBootstrap(t *testing.T) {
 		t.Fatal("sendPaneOutput blocked before client read")
 	}
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("message type = %v, want pane output", msg.Type)
 	}
 	if string(msg.PaneData) != "fresh" {
@@ -122,7 +122,7 @@ func TestClientConnSendPaneOutputDoesNotBlockOnUnreadClient(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cc.sendPaneOutput(&Message{Type: MsgTypePaneOutput, PaneID: 9, PaneData: []byte("hello")}, 9, 1)
+		cc.sendPaneOutput(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 9, PaneData: []byte("hello")}, 9, 1)
 	}()
 
 	select {
@@ -132,7 +132,7 @@ func TestClientConnSendPaneOutputDoesNotBlockOnUnreadClient(t *testing.T) {
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("message type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != 9 || string(msg.PaneData) != "hello" {
@@ -153,11 +153,11 @@ func TestClientConnSendBroadcastSyncDeliversMessage(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cc.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
+		cc.sendBroadcastSync(&proto.Message{Type: proto.MsgTypeServerReload}, time.Minute)
 	}()
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypeServerReload {
+	if msg.Type != proto.MsgTypeServerReload {
 		t.Fatalf("message type = %v, want server reload", msg.Type)
 	}
 
@@ -243,15 +243,15 @@ func TestClientConnQueuesInputBehindBusySessionActor(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		input *Message
+		input *proto.Message
 	}{
 		{
 			name:  "active input",
-			input: &Message{Type: MsgTypeInput, Input: []byte("hello")},
+			input: &proto.Message{Type: proto.MsgTypeInput, Input: []byte("hello")},
 		},
 		{
 			name:  "targeted input",
-			input: &Message{Type: MsgTypeInputPane, PaneID: 1, PaneData: []byte("hello")},
+			input: &proto.Message{Type: proto.MsgTypeInputPane, PaneID: 1, PaneData: []byte("hello")},
 		},
 	}
 
@@ -332,7 +332,7 @@ func TestClientConnQueuesInputBehindBusySessionActor(t *testing.T) {
 				t.Fatal("queued input did not reach pane after actor release")
 			}
 
-			if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+			if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 				t.Fatalf("WriteMsg detach: %v", err)
 			}
 
@@ -350,18 +350,18 @@ func TestClientConnLiveInputDoesNotBlockOnBlockedPaneWriter(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		firstInput *Message
-		nextInput  *Message
+		firstInput *proto.Message
+		nextInput  *proto.Message
 	}{
 		{
 			name:       "active input",
-			firstInput: &Message{Type: MsgTypeInput, Input: []byte("first")},
-			nextInput:  &Message{Type: MsgTypeInput, Input: []byte("second")},
+			firstInput: &proto.Message{Type: proto.MsgTypeInput, Input: []byte("first")},
+			nextInput:  &proto.Message{Type: proto.MsgTypeInput, Input: []byte("second")},
 		},
 		{
 			name:       "targeted input",
-			firstInput: &Message{Type: MsgTypeInputPane, PaneID: 1, PaneData: []byte("first")},
-			nextInput:  &Message{Type: MsgTypeInputPane, PaneID: 1, PaneData: []byte("second")},
+			firstInput: &proto.Message{Type: proto.MsgTypeInputPane, PaneID: 1, PaneData: []byte("first")},
+			nextInput:  &proto.Message{Type: proto.MsgTypeInputPane, PaneID: 1, PaneData: []byte("second")},
 		},
 	}
 
@@ -434,7 +434,7 @@ func TestClientConnLiveInputDoesNotBlockOnBlockedPaneWriter(t *testing.T) {
 				t.Fatalf("second pane write = %q, want %q", got, "second")
 			}
 
-			if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+			if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 				t.Fatalf("WriteMsg detach: %v", err)
 			}
 
@@ -544,13 +544,13 @@ func TestClientConnReadLoopCommandRepliesDoNotBlockOnBlockedWriter(t *testing.T)
 				cc.readLoop(tt.server, sess)
 			}()
 
-			if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeCommand, CmdName: tt.command}); err != nil {
+			if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeCommand, CmdName: tt.command}); err != nil {
 				t.Fatalf("WriteMsg command: %v", err)
 			}
 
 			detachDone := make(chan error, 1)
 			go func() {
-				detachDone <- writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach})
+				detachDone <- writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach})
 			}()
 
 			select {
@@ -584,7 +584,7 @@ func TestClientConnHandleCommandIgnoresClosedWriterOnReplyPaths(t *testing.T) {
 		cc := newClientConn(discardConn{})
 		cc.Close()
 
-		cc.handleCommand(&Server{}, sess, &Message{Type: MsgTypeCommand, CmdName: "nope"})
+		cc.handleCommand(&Server{}, sess, &proto.Message{Type: proto.MsgTypeCommand, CmdName: "nope"})
 	})
 
 	t.Run("panic response", func(t *testing.T) {
@@ -597,7 +597,7 @@ func TestClientConnHandleCommandIgnoresClosedWriterOnReplyPaths(t *testing.T) {
 			},
 		}}
 
-		cc.handleCommand(srv, sess, &Message{Type: MsgTypeCommand, CmdName: "panic"})
+		cc.handleCommand(srv, sess, &proto.Message{Type: proto.MsgTypeCommand, CmdName: "panic"})
 	})
 }
 
@@ -778,7 +778,7 @@ func TestClientConnInputTargetTracksFocusAndWindowChanges(t *testing.T) {
 	}
 	assertReadLoopInputWrite(t, peerConn, pane3Writes, "three")
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -802,7 +802,7 @@ func (e blockingSessionEvent) handle(_ context.Context, _ *Session) {
 func assertReadLoopInputWrite(t *testing.T, conn net.Conn, writes <-chan []byte, input string) {
 	t.Helper()
 
-	if err := writeMsgOnConn(conn, &Message{Type: MsgTypeInput, Input: []byte(input)}); err != nil {
+	if err := writeMsgOnConn(conn, &proto.Message{Type: proto.MsgTypeInput, Input: []byte(input)}); err != nil {
 		t.Fatalf("WriteMsg input: %v", err)
 	}
 

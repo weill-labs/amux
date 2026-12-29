@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/dialutil"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 )
 
@@ -141,8 +142,8 @@ func emitReconnectEvent() {
 
 type serverSocket struct {
 	conn   net.Conn
-	reader *server.Reader
-	writer *server.Writer
+	reader *proto.Reader
+	writer *proto.Writer
 }
 
 func dialServer(sessionName string) (*serverSocket, error) {
@@ -152,8 +153,8 @@ func dialServer(sessionName string) (*serverSocket, error) {
 	}
 	return &serverSocket{
 		conn:   conn,
-		reader: server.NewReader(conn),
-		writer: server.NewWriter(conn),
+		reader: proto.NewReader(conn),
+		writer: proto.NewWriter(conn),
 	}, nil
 }
 
@@ -170,8 +171,8 @@ func connectStreamingCommand(sessionName, cmdName string, args []string) (*serve
 	return socket, nil
 }
 
-func emitBellMessage(msg *server.Message) bool {
-	if msg != nil && msg.Type == server.MsgTypeBell {
+func emitBellMessage(msg *proto.Message) bool {
+	if msg != nil && msg.Type == proto.MsgTypeBell {
 		fmt.Fprint(os.Stdout, "\a")
 		return true
 	}
@@ -237,22 +238,22 @@ func runServerCommandAtPath(ctx context.Context, w io.Writer, sockPath, cmdName 
 // exchangeServerCommand writes the command message to conn and copies the
 // first command result's output to w, returning its error if it has one.
 func exchangeServerCommand(conn io.ReadWriter, w io.Writer, cmdName string, args []string, opts serverCommandOptions) error {
-	if err := server.NewWriter(conn).WriteMsg(newCommandMessage(cmdName, args)); err != nil {
+	if err := proto.NewWriter(conn).WriteMsg(newCommandMessage(cmdName, args)); err != nil {
 		return err
 	}
-	reader := server.NewReader(conn)
+	reader := proto.NewReader(conn)
 	for {
 		reply, err := reader.ReadMsg()
 		if err != nil {
 			return err
 		}
-		if opts.echoBell && reply.Type == server.MsgTypeBell {
+		if opts.echoBell && reply.Type == proto.MsgTypeBell {
 			if _, err := fmt.Fprint(w, "\a"); err != nil {
 				return err
 			}
 			continue
 		}
-		if reply.Type != server.MsgTypeCmdResult {
+		if reply.Type != proto.MsgTypeCmdResult {
 			continue
 		}
 		if reply.CmdErr != "" {
@@ -263,9 +264,9 @@ func exchangeServerCommand(conn io.ReadWriter, w io.Writer, cmdName string, args
 	}
 }
 
-func newCommandMessage(cmdName string, args []string) *server.Message {
-	return &server.Message{
-		Type:        server.MsgTypeCommand,
+func newCommandMessage(cmdName string, args []string) *proto.Message {
+	return &proto.Message{
+		Type:        proto.MsgTypeCommand,
 		CmdName:     cmdName,
 		CmdArgs:     args,
 		ActorPaneID: actorPaneIDFromEnv(),

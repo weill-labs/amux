@@ -792,7 +792,7 @@ func runCopyMode(ctx *CommandContext, actorPaneID uint32, opts copyModeOptions) 
 		}
 	}
 
-	ctx.Sess.broadcast(&Message{Type: MsgTypeCopyMode, PaneID: pane.paneID})
+	ctx.Sess.broadcast(&proto.Message{Type: proto.MsgTypeCopyMode, PaneID: pane.paneID})
 	if opts.waitCopyModeShown {
 		if err := waitForNextUIEventContext(ctx.context(), ctx.Sess, uiWait, proto.UIEventCopyModeShown, opts.waitTimeout); err != nil {
 			return commandpkg.Result{Err: err}

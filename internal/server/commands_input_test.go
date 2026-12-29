@@ -213,8 +213,8 @@ func TestCmdSendKeysWaitsForPendingLocalPaneInputTarget(t *testing.T) {
 		return strings.Contains(strings.Join(snap.History, "\n")+"\n"+strings.Join(snap.Content, "\n"), "PENDING_OK")
 	})
 
-	result := readUntil(t, clientConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeCmdResult
+	result := readUntil(t, clientConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeCmdResult
 	})
 	if result.CmdErr != "" {
 		t.Fatalf("send-keys cmdErr = %q", result.CmdErr)
@@ -272,7 +272,7 @@ func TestCmdSendKeysViaClientUsesRequestedClient(t *testing.T) {
 	}
 
 	typeKeysMsg := readMsgWithTimeout(t, secondPeerConn)
-	if typeKeysMsg.Type != MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
+	if typeKeysMsg.Type != proto.MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
 		t.Fatalf("send-keys type-keys message = %#v", typeKeysMsg)
 	}
 
@@ -333,7 +333,7 @@ func TestCmdSendKeysWaitInputIdleUsesRequestedClient(t *testing.T) {
 	}
 
 	typeKeysMsg := readMsgWithTimeout(t, secondPeerConn)
-	if typeKeysMsg.Type != MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
+	if typeKeysMsg.Type != proto.MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
 		t.Fatalf("send-keys type-keys message = %#v", typeKeysMsg)
 	}
 

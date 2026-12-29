@@ -13,7 +13,7 @@ import (
 	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
 
-func runOneShotCommand(t *testing.T, sess *Session, args []string, fn func(*CommandContext)) *Message {
+func runOneShotCommand(t *testing.T, sess *Session, args []string, fn func(*CommandContext)) *proto.Message {
 	t.Helper()
 
 	serverConn, peerConn := net.Pipe()
@@ -49,7 +49,7 @@ func readCmdResultEventWithTimeout(t *testing.T, conn net.Conn, timeout time.Dur
 	t.Helper()
 
 	msg := readMsgWithTimeoutDuration(t, conn, timeout)
-	if msg.Type != MsgTypeCmdResult {
+	if msg.Type != proto.MsgTypeCmdResult {
 		t.Fatalf("message type = %v, want cmd result", msg.Type)
 	}
 
@@ -194,7 +194,7 @@ func TestCmdSendKeysWaitsForInputIdle(t *testing.T) {
 	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "send-keys", "pane-1", "--wait", "ui=input-idle", "--timeout", "10s", "ab")
 
 	typeKeysMsg := readMsgWithTimeout(t, uiPeerConn)
-	if typeKeysMsg.Type != MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
+	if typeKeysMsg.Type != proto.MsgTypeTypeKeys || typeKeysMsg.PaneID != 1 || string(typeKeysMsg.Input) != "ab" {
 		t.Fatalf("send-keys type-keys message = %#v", typeKeysMsg)
 	}
 
@@ -273,7 +273,7 @@ func TestCmdCopyModeWaitsForShown(t *testing.T) {
 	cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "copy-mode", "pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "10s")
 
 	copyModeMsg := readMsgWithTimeout(t, uiPeerConn)
-	if copyModeMsg.Type != MsgTypeCopyMode || copyModeMsg.PaneID != 1 {
+	if copyModeMsg.Type != proto.MsgTypeCopyMode || copyModeMsg.PaneID != 1 {
 		t.Fatalf("copy-mode message = %#v", copyModeMsg)
 	}
 
@@ -360,7 +360,7 @@ func TestCmdCopyModeErrorPaths(t *testing.T) {
 		cmdPeerConn, _, done := startAsyncCommand(t, srv, sess, "copy-mode", "pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "25ms")
 
 		copyModeMsg := readMsgWithTimeout(t, uiPeerConn)
-		if copyModeMsg.Type != MsgTypeCopyMode || copyModeMsg.PaneID != 1 {
+		if copyModeMsg.Type != proto.MsgTypeCopyMode || copyModeMsg.PaneID != 1 {
 			t.Fatalf("copy-mode message = %#v", copyModeMsg)
 		}
 

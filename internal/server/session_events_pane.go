@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 type paneOutputEvent struct {
@@ -50,7 +51,7 @@ func (s *Session) handleFinalizedPaneRemoval(paneID uint32, closePane bool, reas
 		s.closePaneAsync(removed.pane)
 	}
 	if removed.sendExit {
-		s.broadcastNow(&Message{Type: MsgTypeExit, Text: "session exited"})
+		s.broadcastNow(&proto.Message{Type: proto.MsgTypeExit, Text: "session exited"})
 		s.wantShutdown = true
 		return
 	}
@@ -69,7 +70,7 @@ func (e clipboardEvent) handle(_ context.Context, s *Session) {
 		return
 	}
 	s.ensureWaiters().recordClipboard(e.data)
-	s.broadcastNow(&Message{Type: MsgTypeClipboard, PaneID: e.paneID, PaneData: e.data})
+	s.broadcastNow(&proto.Message{Type: proto.MsgTypeClipboard, PaneID: e.paneID, PaneData: e.data})
 }
 
 type crashCheckpointWrittenEvent struct {

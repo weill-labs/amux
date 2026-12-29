@@ -44,7 +44,7 @@ func TestChunkPaneHistoryMessagesSplitsLargeHistoryUnderThreshold(t *testing.T) 
 
 	var flat []string
 	for i, msg := range chunks {
-		if msg.Type != MsgTypePaneHistory {
+		if msg.Type != proto.MsgTypePaneHistory {
 			t.Fatalf("chunk %d type = %v, want pane history", i, msg.Type)
 		}
 		if msg.PaneID != pane.ID {
@@ -212,8 +212,8 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    lineWidth,
 			Rows:    3,
@@ -224,7 +224,7 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 	}()
 
 	msg := readMsgWithTimeoutDuration(t, peerConn, 15*time.Second)
-	if msg.Type != MsgTypeLayout {
+	if msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
 	if msg.Layout == nil || len(msg.Layout.Panes) != 1 {
@@ -240,10 +240,10 @@ func TestHandleAttachChunksLargePaneHistoryDuringBootstrap(t *testing.T) {
 	for outputs < paneCount {
 		msg = readMsgWithTimeoutDuration(t, peerConn, 15*time.Second)
 		switch msg.Type {
-		case MsgTypePaneHistory:
+		case proto.MsgTypePaneHistory:
 			historyMsgs++
 			gotHistory = append(gotHistory, msg.History...)
-		case MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			outputs++
 		default:
 			t.Fatalf("unexpected bootstrap message: %+v", msg)
@@ -365,7 +365,7 @@ func TestPaneHistoryMessagesFromCachedChunksRejectsInvalidRanges(t *testing.T) {
 	}
 }
 
-func encodePaneHistoryBinaryForTest(t *testing.T, msg *Message) []byte {
+func encodePaneHistoryBinaryForTest(t *testing.T, msg *proto.Message) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
@@ -377,7 +377,7 @@ func encodePaneHistoryBinaryForTest(t *testing.T, msg *Message) []byte {
 	return append([]byte(nil), buf.Bytes()...)
 }
 
-func encodePaneHistoryBinaryMessagesForTest(t *testing.T, messages []*Message) []byte {
+func encodePaneHistoryBinaryMessagesForTest(t *testing.T, messages []*proto.Message) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
@@ -410,7 +410,7 @@ func BenchmarkNewPaneHistoryMessage(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 
-	var msg *Message
+	var msg *proto.Message
 	for b.Loop() {
 		msg = newPaneHistoryMessage(1, history)
 	}

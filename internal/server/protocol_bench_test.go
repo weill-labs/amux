@@ -44,13 +44,13 @@ func benchLayoutSnapshot(n int) *proto.LayoutSnapshot {
 }
 
 // benchPaneOutputMsg creates a MsgTypePaneOutput message with n bytes of payload.
-func benchPaneOutputMsg(n int) *Message {
+func benchPaneOutputMsg(n int) *proto.Message {
 	data := make([]byte, n)
 	for i := range data {
 		data[i] = byte('A' + i%26)
 	}
-	return &Message{
-		Type:     MsgTypePaneOutput,
+	return &proto.Message{
+		Type:     proto.MsgTypePaneOutput,
 		PaneID:   1,
 		PaneData: data,
 	}
@@ -66,7 +66,7 @@ func BenchmarkWriteMsg_PaneOutput(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				buf.Reset()
-				if err := WriteMsg(&buf, msg); err != nil {
+				if err := proto.WriteMsg(&buf, msg); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -80,7 +80,7 @@ func BenchmarkReadMsg_PaneOutput(b *testing.B) {
 			msg := benchPaneOutputMsg(size)
 			// Pre-encode
 			var encoded bytes.Buffer
-			if err := WriteMsg(&encoded, msg); err != nil {
+			if err := proto.WriteMsg(&encoded, msg); err != nil {
 				b.Fatal(err)
 			}
 			raw := encoded.Bytes()
@@ -89,7 +89,7 @@ func BenchmarkReadMsg_PaneOutput(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, err := ReadMsg(bytes.NewReader(raw)); err != nil {
+				if _, err := proto.ReadMsg(bytes.NewReader(raw)); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -101,8 +101,8 @@ func BenchmarkWriteMsg_Layout(b *testing.B) {
 	for _, n := range []int{1, 10, 20} {
 		b.Run(fmt.Sprintf("panes_%d", n), func(b *testing.B) {
 			snap := benchLayoutSnapshot(n)
-			msg := &Message{
-				Type:   MsgTypeLayout,
+			msg := &proto.Message{
+				Type:   proto.MsgTypeLayout,
 				Layout: snap,
 			}
 			var buf bytes.Buffer
@@ -110,7 +110,7 @@ func BenchmarkWriteMsg_Layout(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				buf.Reset()
-				if err := WriteMsg(&buf, msg); err != nil {
+				if err := proto.WriteMsg(&buf, msg); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -122,12 +122,12 @@ func BenchmarkReadMsg_Layout(b *testing.B) {
 	for _, n := range []int{1, 10, 20} {
 		b.Run(fmt.Sprintf("panes_%d", n), func(b *testing.B) {
 			snap := benchLayoutSnapshot(n)
-			msg := &Message{
-				Type:   MsgTypeLayout,
+			msg := &proto.Message{
+				Type:   proto.MsgTypeLayout,
 				Layout: snap,
 			}
 			var encoded bytes.Buffer
-			if err := WriteMsg(&encoded, msg); err != nil {
+			if err := proto.WriteMsg(&encoded, msg); err != nil {
 				b.Fatal(err)
 			}
 			raw := encoded.Bytes()
@@ -135,7 +135,7 @@ func BenchmarkReadMsg_Layout(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, err := ReadMsg(bytes.NewReader(raw)); err != nil {
+				if _, err := proto.ReadMsg(bytes.NewReader(raw)); err != nil {
 					b.Fatal(err)
 				}
 			}

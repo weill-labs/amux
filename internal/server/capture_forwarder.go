@@ -1,6 +1,10 @@
 package server
 
-import "sync/atomic"
+import (
+	"sync/atomic"
+
+	"github.com/weill-labs/amux/internal/proto"
+)
 
 type captureForwarder struct {
 	requestCounter atomic.Uint64
@@ -28,7 +32,7 @@ func (f *captureForwarder) nextRequestID() uint64 {
 // the current request (a late reply to a request that already timed out, or a
 // reply from a different client) are dropped so they cannot be handed to a
 // later caller.
-func (f *captureForwarder) routeResponse(from *clientConn, msg *Message, send func(*captureRequest)) {
+func (f *captureForwarder) routeResponse(from *clientConn, msg *proto.Message, send func(*captureRequest)) {
 	req := f.current
 	if req == nil || !req.acceptsResponse(from, msg) {
 		return
@@ -48,7 +52,7 @@ func (f *captureForwarder) routeResponse(from *clientConn, msg *Message, send fu
 // never echo one, and rejecting its replies would turn every capture into a
 // timeout until it re-execs. Such legacy replies get the pre-ID behavior
 // (matched to the current request); the server never sends ID zero itself.
-func (req *captureRequest) acceptsResponse(from *clientConn, msg *Message) bool {
+func (req *captureRequest) acceptsResponse(from *clientConn, msg *proto.Message) bool {
 	if from != req.client {
 		return false
 	}

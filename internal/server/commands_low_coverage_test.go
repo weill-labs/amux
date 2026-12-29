@@ -70,7 +70,7 @@ func testCaptureHexColor(c color.Color) string {
 	return fmt.Sprintf("%02x%02x%02x", uint8(r>>8), uint8(g>>8), uint8(b>>8))
 }
 
-func runTestCommandMessages(t *testing.T, srv *Server, sess *Session, name string, args ...string) []*Message {
+func runTestCommandMessages(t *testing.T, srv *Server, sess *Session, name string, args ...string) []*proto.Message {
 	t.Helper()
 
 	serverConn, peerConn := net.Pipe()
@@ -79,24 +79,24 @@ func runTestCommandMessages(t *testing.T, srv *Server, sess *Session, name strin
 	cc := newClientConn(serverConn)
 	defer cc.Close()
 
-	results := make(chan []*Message, 1)
+	results := make(chan []*proto.Message, 1)
 	go func() {
-		var msgs []*Message
+		var msgs []*proto.Message
 		for {
 			msg, err := readMsgOnConn(peerConn)
 			if err != nil {
 				return
 			}
 			msgs = append(msgs, msg)
-			if msg.Type == MsgTypeCmdResult {
+			if msg.Type == proto.MsgTypeCmdResult {
 				results <- msgs
 				return
 			}
 		}
 	}()
 
-	go cc.handleCommand(srv, sess, &Message{
-		Type:    MsgTypeCommand,
+	go cc.handleCommand(srv, sess, &proto.Message{
+		Type:    proto.MsgTypeCommand,
 		CmdName: name,
 		CmdArgs: args,
 	})
@@ -237,10 +237,10 @@ func TestLastWindowCommandBellsWithoutPreviousWindow(t *testing.T) {
 	if len(msgs) != 2 {
 		t.Fatalf("message count = %d, want 2", len(msgs))
 	}
-	if msgs[0].Type != MsgTypeBell {
+	if msgs[0].Type != proto.MsgTypeBell {
 		t.Fatalf("first message type = %d, want bell", msgs[0].Type)
 	}
-	if msgs[1].Type != MsgTypeCmdResult {
+	if msgs[1].Type != proto.MsgTypeCmdResult {
 		t.Fatalf("second message type = %d, want command result", msgs[1].Type)
 	}
 	if msgs[1].CmdErr != "" || msgs[1].CmdOutput != "" {
@@ -738,8 +738,8 @@ func TestCommandSplitSpawnKillAndEvents(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cc.handleCommand(srv, sess, &Message{
-			Type:    MsgTypeCommand,
+		cc.handleCommand(srv, sess, &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: "events",
 			CmdArgs: []string{"--filter", "layout", "--throttle", "0s"},
 		})
@@ -1221,7 +1221,7 @@ func TestFlushPendingOutputEventsAndHelpers(t *testing.T) {
 	}
 
 	type flushRead struct {
-		msgs []*Message
+		msgs []*proto.Message
 		err  error
 	}
 	readCh := make(chan flushRead, 1)
@@ -1236,7 +1236,7 @@ func TestFlushPendingOutputEventsAndHelpers(t *testing.T) {
 			return
 		}
 		msg2, err := readMsgOnConn(peerConn)
-		readCh <- flushRead{msgs: []*Message{msg1, msg2}, err: err}
+		readCh <- flushRead{msgs: []*proto.Message{msg1, msg2}, err: err}
 	}()
 
 	if err := eventscmd.FlushPendingOutputEvents(commandStreamSender{cc: ctx.CC}, pending); err != nil {

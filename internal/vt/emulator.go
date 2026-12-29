@@ -76,7 +76,7 @@ type Emulator struct {
 	gsingle int // temporarily select GL or GR
 
 	// Indicates if the terminal is closed. Atomic, since Read is not
-	// serialized with Close by [SafeEmulator].
+	// not serialized with Close.
 	closed atomic.Bool
 
 	// atPhantom indicates if the cursor is out of bounds.

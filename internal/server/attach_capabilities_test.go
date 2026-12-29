@@ -63,8 +63,8 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				srv.handleAttach(newClientConn(serverConn), &Message{
-					Type:               MsgTypeAttach,
+				srv.handleAttach(newClientConn(serverConn), &proto.Message{
+					Type:               proto.MsgTypeAttach,
 					Session:            sess.Name,
 					Cols:               80,
 					Rows:               24,
@@ -74,8 +74,8 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 
 			readMsgWithTimeout(t, peerConn)
 			readMsgWithTimeout(t, peerConn)
-			readUntil(t, peerConn, func(msg *Message) bool {
-				return msg.Type == MsgTypeLayout
+			readUntil(t, peerConn, func(msg *proto.Message) bool {
+				return msg.Type == proto.MsgTypeLayout
 			})
 
 			clients, err := sess.queryClientListContext(sess.context())
@@ -89,7 +89,7 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 				t.Fatalf("capabilities = %q, want %q", got, tt.want)
 			}
 
-			if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+			if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 				t.Fatalf("WriteMsg detach: %v", err)
 			}
 
@@ -130,8 +130,8 @@ func TestHandleAttachStoresColorProfile(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:               MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:               proto.MsgTypeAttach,
 			Session:            sess.Name,
 			Cols:               80,
 			Rows:               24,
@@ -141,8 +141,8 @@ func TestHandleAttachStoresColorProfile(t *testing.T) {
 
 	readMsgWithTimeout(t, peerConn)
 	readMsgWithTimeout(t, peerConn)
-	readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout
+	readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout
 	})
 
 	got := mustSessionQuery(t, sess, func(sess *Session) string {
@@ -155,7 +155,7 @@ func TestHandleAttachStoresColorProfile(t *testing.T) {
 		t.Fatalf("current size client color profile = %q, want %q", got, "ANSI256")
 	}
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 

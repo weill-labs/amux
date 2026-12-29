@@ -28,5 +28,5 @@ type captureRequest struct {
 	client      *clientConn
 	args        []string
 	agentStatus map[uint32]proto.PaneAgentStatus
-	reply       chan *Message
+	reply       chan *proto.Message
 }

@@ -602,7 +602,7 @@ func appendHarnessExtraEnv(env, extraEnv []string) []string {
 	return env
 }
 
-func formatHarnessCommandResult(cmdName string, msg *server.Message) string {
+func formatHarnessCommandResult(cmdName string, msg *proto.Message) string {
 	if msg == nil {
 		return ""
 	}
@@ -821,12 +821,12 @@ func (h *ServerHarness) runAttachedClientCommand(timeout time.Duration, args ...
 	defer cancel()
 
 	req := headlessCommand{
-		msg: &server.Message{
-			Type:    server.MsgTypeCommand,
+		msg: &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: args[0],
 			CmdArgs: args[1:],
 		},
-		reply: make(chan *server.Message, 1),
+		reply: make(chan *proto.Message, 1),
 	}
 
 	select {

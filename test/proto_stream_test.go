@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/server"
 )
 
 var (
@@ -31,7 +30,7 @@ func testProtoWriter(conn net.Conn) *proto.Writer {
 	return actual.(*proto.Writer)
 }
 
-func readMsgOnConn(conn net.Conn) (*server.Message, error) {
+func readMsgOnConn(conn net.Conn) (*proto.Message, error) {
 	msg, err := testProtoReader(conn).ReadMsg()
 	if err != nil {
 		testProtoReaders.Delete(conn)
@@ -40,7 +39,7 @@ func readMsgOnConn(conn net.Conn) (*server.Message, error) {
 	return msg, err
 }
 
-func writeMsgOnConn(conn net.Conn, msg *server.Message) error {
+func writeMsgOnConn(conn net.Conn, msg *proto.Message) error {
 	err := testProtoWriter(conn).WriteMsg(msg)
 	if err != nil {
 		testProtoReaders.Delete(conn)

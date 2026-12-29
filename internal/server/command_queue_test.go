@@ -11,6 +11,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestEnqueueCommandMutationReturnsOnSessionShutdown(t *testing.T) {
@@ -84,7 +85,7 @@ func TestClientDisconnectCancelsLongRunningSessionQuery(t *testing.T) {
 		cc.readLoop(srv, sess)
 	}()
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeCommand, CmdName: "long-query"}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeCommand, CmdName: "long-query"}); err != nil {
 		t.Fatalf("WriteMsg command: %v", err)
 	}
 
@@ -517,22 +518,22 @@ func TestQueuedCommandSpawnDoesNotBlockEventLoopWhileLocalPaneBuildRuns(t *testi
 	cc := newClientConn(serverConn)
 	defer cc.Close()
 
-	cmdResult := make(chan *Message, 1)
+	cmdResult := make(chan *proto.Message, 1)
 	go func() {
 		for {
 			msg, err := readMsgOnConn(peerConn)
 			if err != nil {
 				return
 			}
-			if msg.Type == MsgTypeCmdResult {
+			if msg.Type == proto.MsgTypeCmdResult {
 				cmdResult <- msg
 				return
 			}
 		}
 	}()
 
-	go cc.handleCommand(srv, sess, &Message{
-		Type:    MsgTypeCommand,
+	go cc.handleCommand(srv, sess, &proto.Message{
+		Type:    proto.MsgTypeCommand,
 		CmdName: "spawn",
 		CmdArgs: []string{"--name", "worker-1"},
 	})
@@ -739,7 +740,7 @@ func runTestCommand(t *testing.T, srv *Server, sess *Session, name string, args 
 			if err != nil {
 				return
 			}
-			if msg.Type == MsgTypeCmdResult {
+			if msg.Type == proto.MsgTypeCmdResult {
 				results <- struct {
 					output string
 					cmdErr string
@@ -749,8 +750,8 @@ func runTestCommand(t *testing.T, srv *Server, sess *Session, name string, args 
 		}
 	}()
 
-	go cc.handleCommand(srv, sess, &Message{
-		Type:    MsgTypeCommand,
+	go cc.handleCommand(srv, sess, &proto.Message{
+		Type:    proto.MsgTypeCommand,
 		CmdName: name,
 		CmdArgs: args,
 	})

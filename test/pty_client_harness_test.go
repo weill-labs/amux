@@ -182,7 +182,7 @@ func (h *ptyClientHarness) outputString() string {
 
 func (h *ptyClientHarness) screen(width, height int) string {
 	h.tb.Helper()
-	term := vt.NewSafeEmulator(width, height)
+	term := vt.NewEmulator(width, height)
 	if _, err := term.Write(h.outputBytes()); err != nil {
 		h.tb.Fatalf("replay PTY output: %v", err)
 	}

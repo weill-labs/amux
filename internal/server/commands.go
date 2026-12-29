@@ -35,7 +35,7 @@ func (ctx *CommandContext) context() context.Context {
 	return serverInternalContext()
 }
 
-func (ctx *CommandContext) send(msg *Message) {
+func (ctx *CommandContext) send(msg *proto.Message) {
 	if ctx.CC == nil || msg == nil {
 		return
 	}
@@ -45,12 +45,12 @@ func (ctx *CommandContext) send(msg *Message) {
 }
 
 func (ctx *CommandContext) reply(output string) {
-	ctx.send(&Message{Type: MsgTypeCmdResult, CmdOutput: output})
+	ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: output})
 }
 
 func (ctx *CommandContext) replyErr(errMsg string) {
 	ctx.auditErr = errMsg
-	ctx.send(&Message{Type: MsgTypeCmdResult, CmdErr: errMsg})
+	ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: errMsg})
 }
 
 func (ctx *CommandContext) replyCommandMutation(res commandMutationResult) {
@@ -65,12 +65,12 @@ func (ctx *CommandContext) replyCommandMutation(res commandMutationResult) {
 		pane.Start()
 	}
 	if res.bell {
-		ctx.send(&Message{Type: MsgTypeBell})
+		ctx.send(&proto.Message{Type: proto.MsgTypeBell})
 	}
 	if res.output != "" {
 		ctx.reply(res.output)
 	} else {
-		ctx.send(&Message{Type: MsgTypeCmdResult})
+		ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult})
 	}
 	if ctx.CC != nil && (res.sendExit || res.shutdownServer) {
 		// Flush the command reply before exiting or shutting down so one-shot
@@ -78,7 +78,7 @@ func (ctx *CommandContext) replyCommandMutation(res commandMutationResult) {
 		_ = ctx.CC.Flush()
 	}
 	if res.sendExit {
-		ctx.Sess.broadcast(&Message{Type: MsgTypeExit, Text: "session exited"})
+		ctx.Sess.broadcast(&proto.Message{Type: proto.MsgTypeExit, Text: "session exited"})
 	}
 	if res.shutdownServer {
 		go ctx.Srv.Shutdown()

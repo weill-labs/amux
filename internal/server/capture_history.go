@@ -110,10 +110,10 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 	return capturePane
 }
 
-func (s *Session) capturePaneDirect(args []string, target capturePaneTarget) *Message {
+func (s *Session) capturePaneDirect(args []string, target capturePaneTarget) *proto.Message {
 	req := caputil.ParseArgs(args)
 	if err := caputil.ValidateScreenRequest(req); err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	capturePane := s.buildServerCapturePane(target, req, false)
@@ -121,34 +121,34 @@ func (s *Session) capturePaneDirect(args []string, target capturePaneTarget) *Me
 	switch {
 	case req.FormatJSON:
 		out, _ := json.MarshalIndent(capturePane, "", "  ")
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
 	case req.IncludeANSI:
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: target.pane.Render() + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: target.pane.Render() + "\n"}
 	default:
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: strings.Join(caputil.TrimOuterBlankRows(capturePane.Content), "\n") + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: strings.Join(caputil.TrimOuterBlankRows(capturePane.Content), "\n") + "\n"}
 	}
 }
 
-func (s *Session) captureHistory(actorPaneID uint32, args []string) *Message {
+func (s *Session) captureHistory(actorPaneID uint32, args []string) *proto.Message {
 	req := caputil.ParseArgs(args)
 	if err := caputil.ValidateHistoryRequest(req); err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	target, err := s.resolveCapturePaneTargetForActor(actorPaneID, req.PaneRef)
 	if err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	capturePane := s.buildServerCapturePane(target, req, true)
 
 	if req.FormatJSON {
 		out, _ := json.MarshalIndent(capturePane, "", "  ")
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
 	}
 
 	lines := append(append([]string{}, capturePane.History...), capturePane.Content...)
 	lines = caputil.TrimTrailingBlankRows(lines)
-	return &Message{Type: MsgTypeCmdResult, CmdOutput: strings.Join(lines, "\n") + "\n"}
+	return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: strings.Join(lines, "\n") + "\n"}
 }
 
 func (s *Session) captureAgentStatus(panes []*mux.Pane) map[uint32]proto.PaneAgentStatus {

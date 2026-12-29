@@ -234,8 +234,8 @@ func startPausedAttachWithInteractivity(t *testing.T, srv *Server, sess *Session
 		if !interactive {
 			mode = proto.AttachModeNonInteractive
 		}
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:       MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:       proto.MsgTypeAttach,
 			Session:    sess.Name,
 			Cols:       cols,
 			Rows:       rows,
@@ -253,7 +253,7 @@ func closeAttach(t *testing.T, peerConn net.Conn, release func(), done <-chan st
 
 	release()
 	if peerConn != nil {
-		_ = writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach})
+		_ = writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach})
 		_ = peerConn.Close()
 	}
 
@@ -270,7 +270,7 @@ func readInitialAttachReplay(t *testing.T, conn net.Conn, replay *attachReplaySt
 	var layout *proto.LayoutSnapshot
 	for layout == nil {
 		msg := readMsgWithTimeout(t, conn)
-		if msg.Type != MsgTypeLayout {
+		if msg.Type != proto.MsgTypeLayout {
 			continue
 		}
 		layout = msg.Layout
@@ -281,9 +281,9 @@ func readInitialAttachReplay(t *testing.T, conn net.Conn, replay *attachReplaySt
 	for replayed < len(layout.Panes) {
 		msg := readMsgWithTimeout(t, conn)
 		switch msg.Type {
-		case MsgTypePaneHistory:
+		case proto.MsgTypePaneHistory:
 			replay.HandlePaneHistory(msg.PaneID, msg.History)
-		case MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			replay.HandlePaneOutput(msg.PaneID, msg.PaneData)
 			replayed++
 		default:
@@ -301,12 +301,12 @@ func drainAttachMessages(t *testing.T, conn net.Conn, replay *attachReplayState,
 	for layouts < wantLayouts {
 		msg := readMsgWithTimeout(t, conn)
 		switch msg.Type {
-		case MsgTypeLayout:
+		case proto.MsgTypeLayout:
 			replay.HandleLayout(msg.Layout)
 			layouts++
-		case MsgTypePaneHistory:
+		case proto.MsgTypePaneHistory:
 			replay.HandlePaneHistory(msg.PaneID, msg.History)
-		case MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			replay.HandlePaneOutput(msg.PaneID, msg.PaneData)
 		default:
 			t.Fatalf("unexpected post-bootstrap message: %+v", msg)

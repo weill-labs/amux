@@ -9,6 +9,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 type discardConn struct{}
@@ -77,7 +78,7 @@ func (s *Session) benchBroadcastLayoutNow(w io.Writer) error {
 	gen := s.generation.Add(1)
 	s.notifyLayoutWaiters(gen)
 
-	if err := WriteMsg(w, &Message{Type: MsgTypeLayout, Layout: snap}); err != nil {
+	if err := proto.WriteMsg(w, &proto.Message{Type: proto.MsgTypeLayout, Layout: snap}); err != nil {
 		return err
 	}
 

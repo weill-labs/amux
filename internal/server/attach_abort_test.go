@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // newDeadWriterClientConn returns a clientConn whose peer already hung up and
@@ -18,9 +19,9 @@ func newDeadWriterClientConn(t *testing.T) *clientConn {
 		t.Fatalf("peerConn.Close: %v", err)
 	}
 	cc := newClientConn(serverConn)
-	_ = cc.Send(&Message{Type: MsgTypeBell})
+	_ = cc.Send(&proto.Message{Type: proto.MsgTypeBell})
 	_ = cc.Flush()
-	if err := cc.Send(&Message{Type: MsgTypeBell}); err == nil {
+	if err := cc.Send(&proto.Message{Type: proto.MsgTypeBell}); err == nil {
 		t.Fatal("Send on dead writer = nil, want error")
 	}
 	return cc
@@ -36,7 +37,7 @@ func TestAttachBootstrapSendFailureDetachesClient(t *testing.T) {
 		{
 			name: "session attach",
 			attach: func(srv *Server, sess *Session, cc *clientConn) {
-				srv.handleAttach(cc, &Message{Type: MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 4})
+				srv.handleAttach(cc, &proto.Message{Type: proto.MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 4})
 			},
 		},
 	}

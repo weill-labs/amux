@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 )
 
@@ -42,8 +43,8 @@ func eventStreamForSocket(t testing.TB, sockPath string, args ...string) (*bufio
 		t.Fatalf("dial: %v", err)
 	}
 
-	if err := writeMsgOnConn(conn, &server.Message{
-		Type:    server.MsgTypeCommand,
+	if err := writeMsgOnConn(conn, &proto.Message{
+		Type:    proto.MsgTypeCommand,
 		CmdName: "events",
 		CmdArgs: args,
 	}); err != nil {

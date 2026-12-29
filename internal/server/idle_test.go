@@ -9,6 +9,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func startAsyncCommand(t *testing.T, srv *Server, sess *Session, name string, args ...string) (net.Conn, *clientConn, <-chan struct{}) {
@@ -19,8 +20,8 @@ func startAsyncCommand(t *testing.T, srv *Server, sess *Session, name string, ar
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cc.handleCommand(srv, sess, &Message{
-			Type:    MsgTypeCommand,
+		cc.handleCommand(srv, sess, &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: name,
 			CmdArgs: args,
 		})

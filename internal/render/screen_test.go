@@ -144,7 +144,7 @@ func TestEmitDiff_ClearsDeletedInternalCharacters(t *testing.T) {
 		next.Set(x, 0, ScreenCell{Char: string(r), Width: 1})
 	}
 
-	emu := vt.NewSafeEmulator(len([]rune(row)), 1)
+	emu := vt.NewEmulator(len([]rune(row)), 1)
 	mustWrite(t, emu, []byte(EmitDiff(DiffGrid(nil, prev))))
 	mustWrite(t, emu, []byte(EmitDiff(DiffGrid(prev, next))))
 
@@ -173,7 +173,7 @@ func TestEmitDiff_RewritesChangedRowSpanWithInterveningSpaces(t *testing.T) {
 		t.Fatalf("changed row diff should emit one contiguous rewrite, got %d CUPs in %q", got, output)
 	}
 
-	emu := vt.NewSafeEmulator(len([]rune(oldRow)), 1)
+	emu := vt.NewEmulator(len([]rune(oldRow)), 1)
 	mustWrite(t, emu, []byte(EmitDiff(DiffGrid(nil, prev))))
 	mustWrite(t, emu, []byte(output))
 	if got := displayRow(emu, len([]rune(newRow)), 0); got != newRow {
@@ -190,7 +190,7 @@ func TestEmitDiff_CUP(t *testing.T) {
 	output := EmitDiff(changes)
 
 	// Verify via VT emulator.
-	emu := vt.NewSafeEmulator(10, 5)
+	emu := vt.NewEmulator(10, 5)
 	mustWrite(t, emu, []byte(output))
 
 	cellA := emu.CellAt(3, 1)
@@ -222,7 +222,7 @@ func TestEmitDiff_StyleTransition(t *testing.T) {
 	}
 	output := EmitDiff(changes)
 
-	emu := vt.NewSafeEmulator(10, 5)
+	emu := vt.NewEmulator(10, 5)
 	mustWrite(t, emu, []byte(output))
 
 	cellR := emu.CellAt(0, 0)
@@ -267,7 +267,7 @@ func TestEmitDiff_BatchConsecutive(t *testing.T) {
 	}
 
 	// Verify content via emulator.
-	emu := vt.NewSafeEmulator(10, 5)
+	emu := vt.NewEmulator(10, 5)
 	mustWrite(t, emu, []byte(output))
 	for i, want := range []string{"A", "B", "C"} {
 		cell := emu.CellAt(3+i, 2)
@@ -375,7 +375,7 @@ func TestEmitDiff_NonConsecutiveRows(t *testing.T) {
 	}
 
 	// Verify positions.
-	emu := vt.NewSafeEmulator(10, 5)
+	emu := vt.NewEmulator(10, 5)
 	mustWrite(t, emu, []byte(output))
 
 	for _, tc := range []struct {
@@ -422,7 +422,7 @@ func TestScreenCell_EqualDetectsStyleDiff(t *testing.T) {
 
 // emuPaneData wraps a real VT emulator for oracle tests.
 type emuPaneData struct {
-	emu          *vt.SafeEmulator
+	emu          *vt.Emulator
 	id           uint32
 	name         string
 	color        string
@@ -455,7 +455,7 @@ func (e *emuPaneData) CopyModeOverlay() *proto.ViewportOverlay {
 
 // twoPaneLookup returns a lookup function for two side-by-side panes with
 // standard test colors (rosewater for pane-1, mauve for pane-2).
-func twoPaneLookup(pane1Emu, pane2Emu *vt.SafeEmulator) func(uint32) PaneData {
+func twoPaneLookup(pane1Emu, pane2Emu *vt.Emulator) func(uint32) PaneData {
 	return func(id uint32) PaneData {
 		switch id {
 		case 1:
@@ -487,7 +487,7 @@ func oobErrors(comp *Compositor) []string {
 
 // oracleCheck compares RenderDiff (applied to display emu) against RenderFull
 // (materialized). Returns an error message if they don't match, empty string if OK.
-func oracleCheck(comp *Compositor, display *vt.SafeEmulator, root *mux.LayoutCell, activeID uint32, lookup func(uint32) PaneData, width, height int) string {
+func oracleCheck(comp *Compositor, display *vt.Emulator, root *mux.LayoutCell, activeID uint32, lookup func(uint32) PaneData, width, height int) string {
 	// Ground truth: RenderFull → MaterializeGrid
 	full := comp.RenderFull(root, activeID, lookup, true)
 	expected := MaterializeGrid(full, width, height)
@@ -583,7 +583,7 @@ func TestRenderDiff_InitialPaint(t *testing.T) {
 	width, height := 40, 6
 	totalH := height + GlobalBarHeight
 
-	pane1Emu := vt.NewSafeEmulator(40, height-mux.StatusLineRows)
+	pane1Emu := vt.NewEmulator(40, height-mux.StatusLineRows)
 	mustWrite(t, pane1Emu, []byte("hello world"))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -595,7 +595,7 @@ func TestRenderDiff_InitialPaint(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	if err := oracleCheck(comp, display, root, 1, lookup, width, totalH); err != "" {
 		t.Error(err)
@@ -607,7 +607,7 @@ func TestRenderDiff_PaneOutput(t *testing.T) {
 	width, height := 40, 6
 	totalH := height + GlobalBarHeight
 
-	pane1Emu := vt.NewSafeEmulator(40, height-mux.StatusLineRows)
+	pane1Emu := vt.NewEmulator(40, height-mux.StatusLineRows)
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
 	lookup := func(id uint32) PaneData {
@@ -618,7 +618,7 @@ func TestRenderDiff_PaneOutput(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Initial paint.
 	diff := comp.RenderDiff(root, 1, lookup)
@@ -642,8 +642,8 @@ func TestRenderDiff_FocusChange(t *testing.T) {
 	pane1W := 20
 	pane2W := 20
 	contentH := height - mux.StatusLineRows
-	pane1Emu := vt.NewSafeEmulator(pane1W, contentH)
-	pane2Emu := vt.NewSafeEmulator(pane2W, contentH)
+	pane1Emu := vt.NewEmulator(pane1W, contentH)
+	pane2Emu := vt.NewEmulator(pane2W, contentH)
 	mustWrite(t, pane1Emu, []byte("left pane"))
 	mustWrite(t, pane2Emu, []byte("right pane"))
 
@@ -668,7 +668,7 @@ func TestRenderDiff_FocusChange(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Initial render with pane-1 active.
 	diff := comp.RenderDiff(root, 1, lookup)
@@ -685,7 +685,7 @@ func TestRenderDiff_Backspace(t *testing.T) {
 	width, height := 40, 6
 	totalH := height + GlobalBarHeight
 
-	pane1Emu := vt.NewSafeEmulator(40, height-mux.StatusLineRows)
+	pane1Emu := vt.NewEmulator(40, height-mux.StatusLineRows)
 	mustWrite(t, pane1Emu, []byte("hello"))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -697,7 +697,7 @@ func TestRenderDiff_Backspace(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Initial paint.
 	diff := comp.RenderDiff(root, 1, lookup)
@@ -716,7 +716,7 @@ func TestRenderDiff_Resize(t *testing.T) {
 	width, height := 40, 6
 	totalH := height + GlobalBarHeight
 
-	pane1Emu := vt.NewSafeEmulator(40, height-mux.StatusLineRows)
+	pane1Emu := vt.NewEmulator(40, height-mux.StatusLineRows)
 	mustWrite(t, pane1Emu, []byte("content"))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -728,7 +728,7 @@ func TestRenderDiff_Resize(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Initial paint.
 	diff := comp.RenderDiff(root, 1, lookup)
@@ -740,7 +740,7 @@ func TestRenderDiff_Resize(t *testing.T) {
 	comp.Resize(newW, newTotalH)
 	pane1Emu.Resize(50, newH-mux.StatusLineRows)
 	root2 := mux.NewLeafByID(1, 0, 0, newW, newH)
-	display2 := vt.NewSafeEmulator(newW, newTotalH)
+	display2 := vt.NewEmulator(newW, newTotalH)
 
 	if err := oracleCheck(comp, display2, root2, 1, lookup, newW, newTotalH); err != "" {
 		t.Error(err)
@@ -769,7 +769,7 @@ func TestPrevGridText(t *testing.T) {
 	width, height := 40, 6
 	totalH := height + GlobalBarHeight
 
-	paneEmu := vt.NewSafeEmulator(40, height-mux.StatusLineRows)
+	paneEmu := vt.NewEmulator(40, height-mux.StatusLineRows)
 	mustWrite(t, paneEmu, []byte("hello world"))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -852,7 +852,7 @@ func TestPrevGridText_CursorAssembledGraphemeClusters(t *testing.T) {
 	width, height := 20, 4
 	totalH := height + GlobalBarHeight
 
-	paneEmu := vt.NewSafeEmulator(width, height-mux.StatusLineRows)
+	paneEmu := vt.NewEmulator(width, height-mux.StatusLineRows)
 	if _, err := paneEmu.Write([]byte("🤷")); err != nil {
 		t.Fatalf("write emoji base: %v", err)
 	}
@@ -884,7 +884,7 @@ func TestPrevGridText_CursorAssembledGraphemeClusters(t *testing.T) {
 func TestCompactRowCell_DoesNotMergeUnrelatedCells(t *testing.T) {
 	t.Parallel()
 
-	paneEmu := vt.NewSafeEmulator(4, 1)
+	paneEmu := vt.NewEmulator(4, 1)
 	if _, err := paneEmu.Write([]byte("AB")); err != nil {
 		t.Fatalf("write plain text: %v", err)
 	}
@@ -956,10 +956,10 @@ var htopSampleANSI = strings.Join([]string{
 // compares cell-by-cell. Foreground-only differences on space characters are
 // ignored since they're visually invisible (the RenderFull ANSI path inherits
 // fg state onto trailing spaces, while BuildGrid sets only bg on fill cells).
-func colorOracleCheck(comp *Compositor, diffDisplay *vt.SafeEmulator, root *mux.LayoutCell, activeID uint32, lookup func(uint32) PaneData, width, height int) []string {
+func colorOracleCheck(comp *Compositor, diffDisplay *vt.Emulator, root *mux.LayoutCell, activeID uint32, lookup func(uint32) PaneData, width, height int) []string {
 	// Ground truth: RenderFull (clear screen) -> fresh display emulator.
 	fullANSI := comp.RenderFull(root, activeID, lookup, true)
-	fullDisplay := vt.NewSafeEmulator(width, height)
+	fullDisplay := vt.NewEmulator(width, height)
 	if _, err := fullDisplay.Write([]byte(fullANSI)); err != nil {
 		return []string{fmt.Sprintf("apply full ANSI to display: %v", err)}
 	}
@@ -1043,7 +1043,7 @@ func TestRenderDiff_ColorOracle(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	paneEmu := vt.NewSafeEmulator(width, contentH)
+	paneEmu := vt.NewEmulator(width, contentH)
 	mustWrite(t, paneEmu, []byte(htopSampleANSI))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -1055,7 +1055,7 @@ func TestRenderDiff_ColorOracle(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	diffDisplay := vt.NewSafeEmulator(width, totalH)
+	diffDisplay := vt.NewEmulator(width, totalH)
 
 	// First render: prevGrid is nil so DiffGrid returns all cells.
 	if mismatches := colorOracleCheck(comp, diffDisplay, root, 1, lookup, width, totalH); len(mismatches) > 0 {
@@ -1070,7 +1070,7 @@ func TestRenderDiff_ColorOracle_IncrementalUpdate(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	paneEmu := vt.NewSafeEmulator(width, contentH)
+	paneEmu := vt.NewEmulator(width, contentH)
 	mustWrite(t, paneEmu, []byte(htopSampleANSI))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -1082,7 +1082,7 @@ func TestRenderDiff_ColorOracle_IncrementalUpdate(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	diffDisplay := vt.NewSafeEmulator(width, totalH)
+	diffDisplay := vt.NewEmulator(width, totalH)
 
 	// Initial render: populate prevGrid and prime the diff display.
 	initDiff := comp.RenderDiff(root, 1, lookup)
@@ -1146,7 +1146,7 @@ func TestRenderDiff_ColorOracle_CursorAssembledGraphemeClusters(t *testing.T) {
 			totalH := height + GlobalBarHeight
 			contentH := height - mux.StatusLineRows
 
-			paneEmu := vt.NewSafeEmulator(width, contentH)
+			paneEmu := vt.NewEmulator(width, contentH)
 			mustWrite(t, paneEmu, []byte(tt.initial))
 
 			root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -1182,7 +1182,7 @@ func TestRenderDiff_ColorOracle_LeadPane(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	paneEmu := vt.NewSafeEmulator(width, contentH)
+	paneEmu := vt.NewEmulator(width, contentH)
 	mustWrite(t, paneEmu, []byte("lead pane content"))
 
 	root := mux.NewLeafByID(1, 0, 0, width, height)
@@ -1201,7 +1201,7 @@ func TestRenderDiff_ColorOracle_LeadPane(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	diffDisplay := vt.NewSafeEmulator(width, totalH)
+	diffDisplay := vt.NewEmulator(width, totalH)
 
 	if mismatches := colorOracleCheck(comp, diffDisplay, root, 1, lookup, width, totalH); len(mismatches) > 0 {
 		t.Fatalf("lead pane oracle mismatch:\n%s", strings.Join(mismatches, "\n"))
@@ -1336,7 +1336,7 @@ func TestRenderDiff_LongLines(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	paneEmu := vt.NewSafeEmulator(width, contentH)
+	paneEmu := vt.NewEmulator(width, contentH)
 	// Write a line that exceeds the pane width — triggers wrapping in the VT emulator.
 	longLine := strings.Repeat("A", width+20)
 	mustWrite(t, paneEmu, []byte(longLine))
@@ -1350,7 +1350,7 @@ func TestRenderDiff_LongLines(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	if err := oracleCheck(comp, display, root, 1, lookup, width, totalH); err != "" {
 		t.Error(err)
@@ -1366,8 +1366,8 @@ func TestRenderDiff_LongLines_TwoPanes(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	pane1Emu := vt.NewSafeEmulator(pane1W, contentH)
-	pane2Emu := vt.NewSafeEmulator(pane2W, contentH)
+	pane1Emu := vt.NewEmulator(pane1W, contentH)
+	pane2Emu := vt.NewEmulator(pane2W, contentH)
 
 	// Left pane: long line with ANSI colors (simulates a colored prompt with long branch name).
 	mustWrite(t, pane1Emu, []byte(
@@ -1383,7 +1383,7 @@ func TestRenderDiff_LongLines_TwoPanes(t *testing.T) {
 	lookup := twoPaneLookup(pane1Emu, pane2Emu)
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Initial paint.
 	if err := oracleCheck(comp, display, root, 1, lookup, width, totalH); err != "" {
@@ -1434,7 +1434,7 @@ func TestRenderDiff_StatusLineWideRuneMatchesRenderFullAcrossPanes(t *testing.T)
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	if err := oracleCheck(comp, display, root, 1, lookup, width, totalH); err != "" {
 		t.Error(err)
@@ -1481,7 +1481,7 @@ func TestRenderDiff_TruncatedStatusLinePreservesPaddingBeforeBorder(t *testing.T
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	if err := oracleCheck(comp, display, root, 2, lookup, width, totalH); err != "" {
 		t.Fatalf("RenderDiff mismatch for truncated status line:\n%s", err)
@@ -1574,7 +1574,7 @@ func TestRenderDiff_BelowSeparatorStatusRewriteClearsStalePaddingBeforeBorder(t 
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	initial := comp.RenderDiff(root, 3, lookup)
 	mustWrite(t, display, []byte(initial))
@@ -1622,8 +1622,8 @@ func TestRenderDiff_ColorOracle_LongLines(t *testing.T) {
 	totalH := height + GlobalBarHeight
 	contentH := height - mux.StatusLineRows
 
-	pane1Emu := vt.NewSafeEmulator(pane1W, contentH)
-	pane2Emu := vt.NewSafeEmulator(pane2W, contentH)
+	pane1Emu := vt.NewEmulator(pane1W, contentH)
+	pane2Emu := vt.NewEmulator(pane2W, contentH)
 
 	// Colored long lines — ANSI escapes + text exceeding pane width.
 	mustWrite(t, pane1Emu, []byte(
@@ -1640,7 +1640,7 @@ func TestRenderDiff_ColorOracle_LongLines(t *testing.T) {
 	lookup := twoPaneLookup(pane1Emu, pane2Emu)
 
 	comp := newTestCompositor(width, totalH, "test")
-	diffDisplay := vt.NewSafeEmulator(width, totalH)
+	diffDisplay := vt.NewEmulator(width, totalH)
 
 	if mismatches := colorOracleCheck(comp, diffDisplay, root, 1, lookup, width, totalH); len(mismatches) > 0 {
 		t.Errorf("long-line color oracle: %d mismatches:\n%s",
@@ -1657,7 +1657,7 @@ func TestRenderDiff_ColorOracle_LongLines(t *testing.T) {
 	}
 }
 
-func displayRow(display *vt.SafeEmulator, width, y int) string {
+func displayRow(display *vt.Emulator, width, y int) string {
 	var row strings.Builder
 	for x := 0; x < width; x++ {
 		row.WriteString(cellContent(display.CellAt(x, y)))
@@ -1665,7 +1665,7 @@ func displayRow(display *vt.SafeEmulator, width, y int) string {
 	return row.String()
 }
 
-func displayText(display *vt.SafeEmulator, width, height int) string {
+func displayText(display *vt.Emulator, width, height int) string {
 	var out strings.Builder
 	for y := 0; y < height; y++ {
 		if y > 0 {
@@ -1686,9 +1686,9 @@ func TestRenderDiff_LongLines_NinePanes(t *testing.T) {
 	contentH := rowH - mux.StatusLineRows
 
 	// Build 9 pane emulators with long lines.
-	emus := make([]*vt.SafeEmulator, 9)
+	emus := make([]*vt.Emulator, 9)
 	for i := range emus {
-		emus[i] = vt.NewSafeEmulator(colW, contentH)
+		emus[i] = vt.NewEmulator(colW, contentH)
 		// Each pane gets a line that overflows its width.
 		line := fmt.Sprintf("pane-%d:%s", i+1, strings.Repeat(string(rune('a'+i)), colW+10))
 		mustWrite(t, emus[i], []byte(line))
@@ -1711,7 +1711,7 @@ func TestRenderDiff_LongLines_NinePanes(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	display := vt.NewSafeEmulator(width, totalH)
+	display := vt.NewEmulator(width, totalH)
 
 	// Text oracle.
 	if err := oracleCheck(comp, display, root, 1, lookup, width, totalH); err != "" {
@@ -1732,8 +1732,8 @@ func TestRenderDiff_ColorOracle_TwoPanes(t *testing.T) {
 
 	pane1W := 40
 	pane2W := 40
-	pane1Emu := vt.NewSafeEmulator(pane1W, contentH)
-	pane2Emu := vt.NewSafeEmulator(pane2W, contentH)
+	pane1Emu := vt.NewEmulator(pane1W, contentH)
+	pane2Emu := vt.NewEmulator(pane2W, contentH)
 
 	// Left pane: htop-like colored bars
 	mustWrite(t, pane1Emu, []byte(
@@ -1765,7 +1765,7 @@ func TestRenderDiff_ColorOracle_TwoPanes(t *testing.T) {
 	}
 
 	comp := newTestCompositor(width, totalH, "test")
-	diffDisplay := vt.NewSafeEmulator(width, totalH)
+	diffDisplay := vt.NewEmulator(width, totalH)
 
 	// Initial paint with both panes.
 	if mismatches := colorOracleCheck(comp, diffDisplay, root, 1, lookup, width, totalH); len(mismatches) > 0 {
@@ -1926,7 +1926,7 @@ func FuzzCompositor(f *testing.F) {
 
 		// Create emulators and feed content.
 		type paneInfo struct {
-			emu   *vt.SafeEmulator
+			emu   *vt.Emulator
 			id    uint32
 			name  string
 			color string
@@ -1942,7 +1942,7 @@ func FuzzCompositor(f *testing.F) {
 			if contentH < 1 {
 				contentH = 1
 			}
-			emu := vt.NewSafeEmulator(cell.W, contentH)
+			emu := vt.NewEmulator(cell.W, contentH)
 
 			// Generate content from fuzz data.
 			if len(contentData) > 0 {
@@ -1984,7 +1984,7 @@ func FuzzCompositor(f *testing.F) {
 		}
 
 		comp := newTestCompositor(width, totalH, "fuzz")
-		display := vt.NewSafeEmulator(width, totalH)
+		display := vt.NewEmulator(width, totalH)
 
 		// Oracle check: RenderFull vs RenderDiff text comparison + OOB detection.
 		if err := oracleCheck(comp, display, root, paneIDs[0], lookup, width, totalH); err != "" {

@@ -3,6 +3,8 @@ package server
 import (
 	"net"
 	"sync"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 var (
@@ -10,25 +12,25 @@ var (
 	serverTestWriters sync.Map
 )
 
-func serverTestReader(conn net.Conn) *Reader {
+func serverTestReader(conn net.Conn) *proto.Reader {
 	if reader, ok := serverTestReaders.Load(conn); ok {
-		return reader.(*Reader)
+		return reader.(*proto.Reader)
 	}
-	reader := NewReader(conn)
+	reader := proto.NewReader(conn)
 	actual, _ := serverTestReaders.LoadOrStore(conn, reader)
-	return actual.(*Reader)
+	return actual.(*proto.Reader)
 }
 
-func serverTestWriter(conn net.Conn) *Writer {
+func serverTestWriter(conn net.Conn) *proto.Writer {
 	if writer, ok := serverTestWriters.Load(conn); ok {
-		return writer.(*Writer)
+		return writer.(*proto.Writer)
 	}
-	writer := NewWriter(conn)
+	writer := proto.NewWriter(conn)
 	actual, _ := serverTestWriters.LoadOrStore(conn, writer)
-	return actual.(*Writer)
+	return actual.(*proto.Writer)
 }
 
-func readMsgOnConn(conn net.Conn) (*Message, error) {
+func readMsgOnConn(conn net.Conn) (*proto.Message, error) {
 	msg, err := serverTestReader(conn).ReadMsg()
 	if err != nil {
 		serverTestReaders.Delete(conn)
@@ -37,7 +39,7 @@ func readMsgOnConn(conn net.Conn) (*Message, error) {
 	return msg, err
 }
 
-func writeMsgOnConn(conn net.Conn, msg *Message) error {
+func writeMsgOnConn(conn net.Conn, msg *proto.Message) error {
 	err := serverTestWriter(conn).WriteMsg(msg)
 	if err != nil {
 		serverTestReaders.Delete(conn)

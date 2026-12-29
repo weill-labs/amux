@@ -40,7 +40,7 @@ func TestQueuedCommandDebugFramesForwardsThroughAttachedClient(t *testing.T) {
 		sess.ensureClientManager().setClientsForTest(attached)
 	})
 
-	requestCh := make(chan *Message, 1)
+	requestCh := make(chan *proto.Message, 1)
 	errCh := make(chan error, 1)
 	go func() {
 		if err := peerConn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -53,8 +53,8 @@ func TestQueuedCommandDebugFramesForwardsThroughAttachedClient(t *testing.T) {
 			return
 		}
 		requestCh <- msg
-		sess.routeCaptureResponse(attached, &Message{
-			Type:      MsgTypeCaptureResponse,
+		sess.routeCaptureResponse(attached, &proto.Message{
+			Type:      proto.MsgTypeCaptureResponse,
 			CmdOutput: "samples: 1\n",
 		})
 	}()
@@ -71,8 +71,8 @@ func TestQueuedCommandDebugFramesForwardsThroughAttachedClient(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("attached client read failed: %v", err)
 	case msg := <-requestCh:
-		if msg.Type != MsgTypeCaptureRequest {
-			t.Fatalf("request type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
+		if msg.Type != proto.MsgTypeCaptureRequest {
+			t.Fatalf("request type = %v, want %v", msg.Type, proto.MsgTypeCaptureRequest)
 		}
 		if !slices.Equal(msg.CmdArgs, []string{proto.ClientQueryDebugFramesArg}) {
 			t.Fatalf("CmdArgs = %v, want [%q]", msg.CmdArgs, proto.ClientQueryDebugFramesArg)

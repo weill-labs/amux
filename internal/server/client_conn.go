@@ -49,7 +49,7 @@ type clientConn struct {
 }
 
 type pendingMessage struct {
-	msg       *Message
+	msg       *proto.Message
 	paneID    uint32
 	outputSeq uint64
 }
@@ -102,7 +102,7 @@ func (cc *clientConn) participatesInSizeNegotiation() bool {
 }
 
 // Send enqueues a message to the client. Thread-safe.
-func (cc *clientConn) Send(msg *Message) error {
+func (cc *clientConn) Send(msg *proto.Message) error {
 	return cc.ensureWriter().send(msg)
 }
 
@@ -135,7 +135,7 @@ func (cc *clientConn) initTypeKeyQueue() {
 		return
 	}
 	cc.typeKeyQueue = newPacedInputQueue("client "+cc.ID, cc.logger, func(paneID uint32, data []byte) error {
-		return cc.Send(&Message{Type: MsgTypeTypeKeys, PaneID: paneID, Input: data})
+		return cc.Send(&proto.Message{Type: proto.MsgTypeTypeKeys, PaneID: paneID, Input: data})
 	})
 }
 
@@ -149,19 +149,19 @@ func (cc *clientConn) finishBootstrap(minOutputSeq map[uint32]uint64) {
 	cc.ensureWriter().finishBootstrap(minOutputSeq)
 }
 
-func (cc *clientConn) sendBroadcast(msg *Message) {
+func (cc *clientConn) sendBroadcast(msg *proto.Message) {
 	cc.ensureWriter().sendBroadcast(msg)
 }
 
-func (cc *clientConn) sendBroadcastSync(msg *Message, timeout time.Duration) bool {
+func (cc *clientConn) sendBroadcastSync(msg *proto.Message, timeout time.Duration) bool {
 	return cc.ensureWriter().sendBroadcastSync(msg, timeout)
 }
 
-func (cc *clientConn) sendPaneOutput(msg *Message, paneID uint32, seq uint64) {
+func (cc *clientConn) sendPaneOutput(msg *proto.Message, paneID uint32, seq uint64) {
 	cc.ensureWriter().sendPaneOutput(msg, paneID, seq)
 }
 
-func (cc *clientConn) sendPaneMessage(msg *Message) {
+func (cc *clientConn) sendPaneMessage(msg *proto.Message) {
 	cc.ensureWriter().sendPaneMessage(msg)
 }
 
@@ -223,7 +223,7 @@ func cloneMinOutputSeq(src map[uint32]uint64) map[uint32]uint64 {
 	return dst
 }
 
-func cloneMessage(msg *Message) *Message {
+func cloneMessage(msg *proto.Message) *proto.Message {
 	if msg == nil {
 		return nil
 	}
@@ -239,7 +239,7 @@ func cloneMessage(msg *Message) *Message {
 // readLoop reads messages from the client and dispatches them to the session.
 func (cc *clientConn) readLoop(srv *Server, sess *Session) {
 	detachReason := DisconnectReasonSocketError
-	commandQueue := make(chan *Message, 64)
+	commandQueue := make(chan *proto.Message, 64)
 	go func() {
 		for msg := range commandQueue {
 			if cc.context().Err() != nil {
@@ -265,37 +265,37 @@ func (cc *clientConn) readLoop(srv *Server, sess *Session) {
 		}
 
 		switch msg.Type {
-		case MsgTypeInput:
+		case proto.MsgTypeInput:
 			sess.enqueueLiveInput(cc, msg.Input)
 
-		case MsgTypeResize:
+		case proto.MsgTypeResize:
 			sess.enqueueResizeClient(cc, msg.Cols, msg.Rows)
 
-		case MsgTypeInputPane:
+		case proto.MsgTypeInputPane:
 			sess.enqueueLiveInputPaneFromClient(cc, msg.PaneID, msg.PaneData)
 
-		case MsgTypeDetach:
+		case proto.MsgTypeDetach:
 			cc.markDisconnectReason(disconnectReasonClientDetach)
 			detachReason = DisconnectReasonExplicitDetach
 			return
 
-		case MsgTypeCommand:
+		case proto.MsgTypeCommand:
 			select {
 			case commandQueue <- msg:
 			case <-cc.context().Done():
 				return
 			}
 
-		case MsgTypeCaptureResponse:
+		case proto.MsgTypeCaptureResponse:
 			sess.routeCaptureResponse(cc, msg)
-		case MsgTypeUIEvent:
+		case proto.MsgTypeUIEvent:
 			sess.enqueueUIEvent(cc, msg.UIEvent)
 		}
 	}
 }
 
 // handleCommand dispatches CLI commands through the command registry.
-func (cc *clientConn) handleCommand(srv *Server, sess *Session, msg *Message) {
+func (cc *clientConn) handleCommand(srv *Server, sess *Session, msg *proto.Message) {
 	started := time.Now()
 	ctx := &CommandContext{
 		Context:     cc.context(),
@@ -312,7 +312,7 @@ func (cc *clientConn) handleCommand(srv *Server, sess *Session, msg *Message) {
 			if err := sess.logPanic("command_panic", r, debug.Stack()); err != nil {
 				ctx.auditErr = err.Error()
 			}
-			if err := cc.Send(&Message{Type: MsgTypeCmdResult, CmdErr: ctx.auditErr}); err != nil && cc.logger != nil {
+			if err := cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: ctx.auditErr}); err != nil && cc.logger != nil {
 				cc.logger.Warn("sending panic response failed", "event", "command_panic", "command", msg.CmdName, "error", err)
 			}
 		}
@@ -323,7 +323,7 @@ func (cc *clientConn) handleCommand(srv *Server, sess *Session, msg *Message) {
 	handler, ok := srv.lookupCommand(msg.CmdName)
 	if !ok {
 		ctx.auditErr = fmt.Sprintf("unknown command: %s", msg.CmdName)
-		if err := cc.Send(&Message{Type: MsgTypeCmdResult, CmdErr: ctx.auditErr}); err != nil && cc.logger != nil {
+		if err := cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: ctx.auditErr}); err != nil && cc.logger != nil {
 			cc.logger.Warn("sending unknown-command response failed", "event", "command_dispatch", "command", msg.CmdName, "error", err)
 		}
 		return

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestWaiterManagerCoverageHelpersAndDelegates(t *testing.T) {
@@ -172,14 +173,14 @@ func TestCaptureForwarderCoverageHelpers(t *testing.T) {
 		}
 
 		first.startNext(send)
-		first.routeResponse(nil, &Message{Type: MsgTypeCaptureResponse}, send)
+		first.routeResponse(nil, &proto.Message{Type: proto.MsgTypeCaptureResponse}, send)
 		sendCaptureRequest(nil, send)
 
-		req := &captureRequest{id: 7, reply: make(chan *Message, 1)}
-		req.reply <- &Message{Type: MsgTypeCaptureResponse}
+		req := &captureRequest{id: 7, reply: make(chan *proto.Message, 1)}
+		req.reply <- &proto.Message{Type: proto.MsgTypeCaptureResponse}
 		first.current = req
 		first.startNext(send)
-		first.routeResponse(nil, &Message{Type: MsgTypeCaptureResponse}, send)
+		first.routeResponse(nil, &proto.Message{Type: proto.MsgTypeCaptureResponse}, send)
 
 		if len(sent) != 0 {
 			t.Fatalf("idle helper paths should not send requests, got %v", sent)
@@ -197,9 +198,9 @@ func TestCaptureForwarderCoverageHelpers(t *testing.T) {
 			t.Fatalf("nextRequestID() = %d, want 2", got)
 		}
 
-		req1 := &captureRequest{id: 1, reply: make(chan *Message, 1)}
-		req2 := &captureRequest{id: 2, reply: make(chan *Message, 1)}
-		req3 := &captureRequest{id: 3, reply: make(chan *Message, 1)}
+		req1 := &captureRequest{id: 1, reply: make(chan *proto.Message, 1)}
+		req2 := &captureRequest{id: 2, reply: make(chan *proto.Message, 1)}
+		req3 := &captureRequest{id: 3, reply: make(chan *proto.Message, 1)}
 
 		var sent []uint64
 		send := func(req *captureRequest) {
@@ -227,7 +228,7 @@ func TestCaptureForwarderCoverageHelpers(t *testing.T) {
 			t.Fatalf("snapshot() after queue cancel = %+v, want current=1 queue=[3]", state)
 		}
 
-		response := &Message{Type: MsgTypeCaptureResponse, CmdOutput: "ok"}
+		response := &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "ok"}
 		f.routeResponse(nil, response, send)
 		select {
 		case got := <-req1.reply:
@@ -268,7 +269,7 @@ func TestSessionStartNextCaptureRequestWrapper(t *testing.T) {
 		id:     1,
 		client: cc,
 		args:   []string{"pane-1"},
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 	sess.ensureCaptureForwarder().queue = []*captureRequest{req}
 
@@ -278,7 +279,7 @@ func TestSessionStartNextCaptureRequestWrapper(t *testing.T) {
 		close(done)
 	}()
 	msg := readCaptureRequestForTest(t, peerConn)
-	if msg.Type != MsgTypeCaptureRequest {
+	if msg.Type != proto.MsgTypeCaptureRequest {
 		t.Fatalf("message type = %v, want capture request", msg.Type)
 	}
 	if !slices.Equal(msg.CmdArgs, []string{"pane-1"}) {

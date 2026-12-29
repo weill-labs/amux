@@ -277,7 +277,7 @@ func (e uiEventCmd) handle(_ context.Context, s *Session) {
 	changed, err := e.cc.applyUIEvent(e.uiEvent)
 	clientID := e.cc.ID
 	if err != nil {
-		if sendErr := e.cc.Send(&Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}); sendErr != nil && e.cc.logger != nil {
+		if sendErr := e.cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}); sendErr != nil && e.cc.logger != nil {
 			e.cc.logger.Warn("sending UI event error failed", "event", "ui_event", "ui_event", e.uiEvent, "error", sendErr)
 		}
 		return

@@ -34,7 +34,7 @@ type clientWriter struct {
 }
 
 type clientWriterMessageCommand struct {
-	msg *Message
+	msg *proto.Message
 }
 
 func (c clientWriterMessageCommand) handle(state *clientWriterState, conn net.Conn, wire *proto.Writer) bool {
@@ -52,7 +52,7 @@ func (c clientWriterFlushCommand) handle(state *clientWriterState, _ net.Conn, _
 }
 
 type clientWriterBroadcastCommand struct {
-	msg   *Message
+	msg   *proto.Message
 	reply chan struct{}
 }
 
@@ -78,7 +78,7 @@ func (c clientWriterBroadcastCommand) handle(state *clientWriterState, conn net.
 }
 
 type clientWriterPaneOutputCommand struct {
-	msg    *Message
+	msg    *proto.Message
 	paneID uint32
 	seq    uint64
 }
@@ -103,7 +103,7 @@ func (c clientWriterPaneOutputCommand) handle(state *clientWriterState, conn net
 }
 
 type clientWriterPaneMessageCommand struct {
-	msg *Message
+	msg *proto.Message
 }
 
 func (c clientWriterPaneMessageCommand) handle(state *clientWriterState, conn net.Conn, wire *proto.Writer) bool {
@@ -261,7 +261,7 @@ func (w *clientWriter) loop() {
 	}
 }
 
-func (w *clientWriter) send(msg *Message) error {
+func (w *clientWriter) send(msg *proto.Message) error {
 	if w == nil {
 		return nil
 	}
@@ -282,7 +282,7 @@ func (w *clientWriter) flush() {
 	waitClientWriterAck(w.done, reply)
 }
 
-func (w *clientWriter) sendBroadcast(msg *Message) {
+func (w *clientWriter) sendBroadcast(msg *proto.Message) {
 	if w == nil {
 		return
 	}
@@ -292,7 +292,7 @@ func (w *clientWriter) sendBroadcast(msg *Message) {
 // sendBroadcastSync waits until msg is written to the client. A client that
 // has stopped reading would block that write forever, so once timeout elapses
 // its connection is closed. It reports whether the client kept up.
-func (w *clientWriter) sendBroadcastSync(msg *Message, timeout time.Duration) bool {
+func (w *clientWriter) sendBroadcastSync(msg *proto.Message, timeout time.Duration) bool {
 	if w == nil {
 		return true
 	}
@@ -313,14 +313,14 @@ func (w *clientWriter) sendBroadcastSync(msg *Message, timeout time.Duration) bo
 	}
 }
 
-func (w *clientWriter) sendPaneOutput(msg *Message, paneID uint32, seq uint64) {
+func (w *clientWriter) sendPaneOutput(msg *proto.Message, paneID uint32, seq uint64) {
 	if w == nil {
 		return
 	}
 	w.enqueueAsyncPane(clientWriterPaneOutputCommand{msg: msg, paneID: paneID, seq: seq})
 }
 
-func (w *clientWriter) sendPaneMessage(msg *Message) {
+func (w *clientWriter) sendPaneMessage(msg *proto.Message) {
 	if w == nil {
 		return
 	}
@@ -440,7 +440,7 @@ func (w *clientWriter) requestStop() {
 	w.stopOnce.Do(func() { close(w.stop) })
 }
 
-func writeClientMessage(state *clientWriterState, conn net.Conn, wire *proto.Writer, msg *Message) error {
+func writeClientMessage(state *clientWriterState, conn net.Conn, wire *proto.Writer, msg *proto.Message) error {
 	if state.closed || conn == nil {
 		return nil
 	}

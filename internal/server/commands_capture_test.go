@@ -270,8 +270,8 @@ func TestCaptureClientFlagForwardsToAttachedClient(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("reading capture request: %v", err)
 	case msg := <-requestCh:
-		if msg.Type != MsgTypeCaptureRequest {
-			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
+		if msg.Type != proto.MsgTypeCaptureRequest {
+			t.Fatalf("message type = %v, want %v", msg.Type, proto.MsgTypeCaptureRequest)
 		}
 		if want := []string{"--client", "pane-1"}; !slices.Equal(msg.CmdArgs, want) {
 			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
@@ -307,8 +307,8 @@ func TestCaptureClientFlagForwardsFullSessionToAttachedClient(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("reading capture request: %v", err)
 	case msg := <-requestCh:
-		if msg.Type != MsgTypeCaptureRequest {
-			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
+		if msg.Type != proto.MsgTypeCaptureRequest {
+			t.Fatalf("message type = %v, want %v", msg.Type, proto.MsgTypeCaptureRequest)
 		}
 		if want := []string{"--client"}; !slices.Equal(msg.CmdArgs, want) {
 			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
@@ -344,8 +344,8 @@ func TestCaptureClientJSONForwardsSinglePaneToAttachedClient(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("reading capture request: %v", err)
 	case msg := <-requestCh:
-		if msg.Type != MsgTypeCaptureRequest {
-			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
+		if msg.Type != proto.MsgTypeCaptureRequest {
+			t.Fatalf("message type = %v, want %v", msg.Type, proto.MsgTypeCaptureRequest)
 		}
 		if want := []string{"--client", "--format", "json", "pane-1"}; !slices.Equal(msg.CmdArgs, want) {
 			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
@@ -381,8 +381,8 @@ func TestCaptureClientJSONForwardsFullSessionToAttachedClient(t *testing.T) {
 	case err := <-errCh:
 		t.Fatalf("reading capture request: %v", err)
 	case msg := <-requestCh:
-		if msg.Type != MsgTypeCaptureRequest {
-			t.Fatalf("message type = %v, want %v", msg.Type, MsgTypeCaptureRequest)
+		if msg.Type != proto.MsgTypeCaptureRequest {
+			t.Fatalf("message type = %v, want %v", msg.Type, proto.MsgTypeCaptureRequest)
 		}
 		if want := []string{"--client", "--format", "json"}; !slices.Equal(msg.CmdArgs, want) {
 			t.Fatalf("capture request args = %v, want %v", msg.CmdArgs, want)
@@ -584,10 +584,10 @@ func attachCaptureClientForCommandTest(t *testing.T, sess *Session) net.Conn {
 	return peerConn
 }
 
-func respondToNextCaptureRequest(t *testing.T, sess *Session, conn net.Conn, output string) (<-chan *Message, <-chan error) {
+func respondToNextCaptureRequest(t *testing.T, sess *Session, conn net.Conn, output string) (<-chan *proto.Message, <-chan error) {
 	t.Helper()
 
-	requestCh := make(chan *Message, 1)
+	requestCh := make(chan *proto.Message, 1)
 	errCh := make(chan error, 1)
 	go func() {
 		if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -600,8 +600,8 @@ func respondToNextCaptureRequest(t *testing.T, sess *Session, conn net.Conn, out
 			return
 		}
 		requestCh <- msg
-		routeCaptureResponseFromCurrentClientForTest(sess, &Message{
-			Type:      MsgTypeCaptureResponse,
+		routeCaptureResponseFromCurrentClientForTest(sess, &proto.Message{
+			Type:      proto.MsgTypeCaptureResponse,
 			CmdOutput: output,
 		})
 	}()

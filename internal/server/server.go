@@ -935,9 +935,9 @@ func (s *Server) handleConn(conn net.Conn) {
 	}
 
 	switch msg.Type {
-	case MsgTypeAttach:
+	case proto.MsgTypeAttach:
 		s.handleAttach(cc, msg)
-	case MsgTypeCommand:
+	case proto.MsgTypeCommand:
 		s.handleOneShot(cc, msg)
 	default:
 		cc.Close()
@@ -945,7 +945,7 @@ func (s *Server) handleConn(conn net.Conn) {
 }
 
 // handleAttach registers an attached client and starts its read loop.
-func (s *Server) handleAttach(cc *clientConn, msg *Message) {
+func (s *Server) handleAttach(cc *clientConn, msg *proto.Message) {
 	sessionName := msg.Session
 	if sessionName == "" {
 		sessionName = DefaultSessionName
@@ -981,7 +981,7 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 	bootstrapped := false
 	defer func() { abortAttachBootstrap(sess, cc, bootstrapped) }()
 
-	if err := cc.Send(&Message{Type: MsgTypeLayout, Layout: res.snap}); err != nil {
+	if err := cc.Send(&proto.Message{Type: proto.MsgTypeLayout, Layout: res.snap}); err != nil {
 		return
 	}
 	bootstrapSeqs := make(map[uint32]uint64, len(res.paneSnapshots))
@@ -1002,7 +1002,7 @@ func (s *Server) handleAttach(cc *clientConn, msg *Message) {
 				}
 			}
 		}
-		if err := cc.Send(&Message{Type: MsgTypePaneOutput, PaneID: ps.paneID, PaneData: ps.screen}); err != nil {
+		if err := cc.Send(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: ps.paneID, PaneData: ps.screen}); err != nil {
 			return
 		}
 		bootstrapSeqs[ps.paneID] = ps.outputSeq
@@ -1033,7 +1033,7 @@ func abortAttachBootstrap(sess *Session, cc *clientConn, bootstrapped bool) {
 	cc.Close()
 }
 
-func (s *Server) handleOneShot(cc *clientConn, msg *Message) {
+func (s *Server) handleOneShot(cc *clientConn, msg *proto.Message) {
 	defer func() {
 		_ = cc.Flush()
 		cc.Close()
@@ -1042,7 +1042,7 @@ func (s *Server) handleOneShot(cc *clientConn, msg *Message) {
 	sess := s.firstSession()
 
 	if sess == nil {
-		_ = cc.Send(&Message{Type: MsgTypeCmdResult, CmdErr: "no session"})
+		_ = cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "no session"})
 		return
 	}
 

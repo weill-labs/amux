@@ -63,7 +63,7 @@ func TestForwardCaptureAgentStatusScope(t *testing.T) {
 			}
 
 			msg, respCh := startForwardCaptureForTest(t, sess, tt.args)
-			if msg.Type != MsgTypeCaptureRequest {
+			if msg.Type != proto.MsgTypeCaptureRequest {
 				t.Fatalf("message type = %v, want capture request", msg.Type)
 			}
 
@@ -170,7 +170,7 @@ func TestForwardCaptureJSONIncludesIdleStatus(t *testing.T) {
 			}
 
 			msg, respCh := startForwardCaptureForTest(t, sess, []string{"--format", "json", "pane-1"})
-			if msg.Type != MsgTypeCaptureRequest {
+			if msg.Type != proto.MsgTypeCaptureRequest {
 				t.Fatalf("message type = %v, want capture request", msg.Type)
 			}
 			status, ok := msg.AgentStatus[1]
@@ -267,7 +267,7 @@ func TestForwardCapturePaneUsesResolvedNumericID(t *testing.T) {
 	}
 
 	msg, respCh := startCapturePaneWithFallbackForTest(t, sess, []string{"--format", "json", "pane-1"})
-	if msg.Type != MsgTypeCaptureRequest {
+	if msg.Type != proto.MsgTypeCaptureRequest {
 		t.Fatalf("message type = %v, want capture request", msg.Type)
 	}
 	if want := []string{"--format", "json", "1"}; !slices.Equal(msg.CmdArgs, want) {
@@ -308,12 +308,12 @@ func TestForwardCaptureJSONWrapsBadClientResponses(t *testing.T) {
 			}
 
 			msg, respCh := startForwardCaptureForTest(t, sess, []string{"--format", "json"})
-			if msg.Type != MsgTypeCaptureRequest {
+			if msg.Type != proto.MsgTypeCaptureRequest {
 				t.Fatalf("message type = %v, want capture request", msg.Type)
 			}
 
-			routeCaptureResponseFromCurrentClientForTest(sess, &Message{
-				Type:      MsgTypeCaptureResponse,
+			routeCaptureResponseFromCurrentClientForTest(sess, &proto.Message{
+				Type:      proto.MsgTypeCaptureResponse,
 				CmdOutput: tt.raw,
 			})
 
@@ -429,7 +429,7 @@ func blockClientWriterForTest(t *testing.T, id string) (*clientConn, func()) {
 
 	sendDone := make(chan error, 1)
 	go func() {
-		sendDone <- cc.Send(&Message{Type: MsgTypeCmdResult, CmdOutput: strings.Repeat("x", 1<<20)})
+		sendDone <- cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: strings.Repeat("x", 1<<20)})
 	}()
 
 	select {
@@ -457,7 +457,7 @@ func blockClientWriterForTest(t *testing.T, id string) (*clientConn, func()) {
 // routeCaptureResponseFromCurrentClientForTest routes msg as if it came from
 // the client the in-flight capture request was sent to. It does not take a
 // *testing.T so goroutines that stand in for the client can call it.
-func routeCaptureResponseFromCurrentClientForTest(sess *Session, msg *Message) {
+func routeCaptureResponseFromCurrentClientForTest(sess *Session, msg *proto.Message) {
 	from, _ := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (*clientConn, error) {
 		if current := sess.ensureCaptureForwarder().current; current != nil {
 			return current.client, nil
@@ -507,7 +507,7 @@ func TestEnqueueCaptureRequestBlockedWriterDoesNotFreezeEventLoop(t *testing.T) 
 	req := &captureRequest{
 		id:     1,
 		client: blocked,
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 
 	errCh := make(chan error, 1)
@@ -546,12 +546,12 @@ func TestRouteCaptureResponseQueuedBlockedWriterDoesNotFreezeEventLoop(t *testin
 	req1 := &captureRequest{
 		id:     1,
 		client: ready,
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 	req2 := &captureRequest{
 		id:     2,
 		client: blocked,
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 
 	if err := sess.enqueueCaptureRequest(req1); err != nil {
@@ -561,7 +561,7 @@ func TestRouteCaptureResponseQueuedBlockedWriterDoesNotFreezeEventLoop(t *testin
 		t.Fatalf("enqueueCaptureRequest(req2): %v", err)
 	}
 
-	resp := &Message{Type: MsgTypeCaptureResponse, CmdOutput: "ok"}
+	resp := &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "ok"}
 	done := make(chan struct{})
 	go func() {
 		sess.routeCaptureResponse(ready, resp)
@@ -605,12 +605,12 @@ func TestCancelCaptureRequestQueuedBlockedWriterDoesNotFreezeEventLoop(t *testin
 	req1 := &captureRequest{
 		id:     1,
 		client: ready,
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 	req2 := &captureRequest{
 		id:     2,
 		client: blocked,
-		reply:  make(chan *Message, 1),
+		reply:  make(chan *proto.Message, 1),
 	}
 
 	if err := sess.enqueueCaptureRequest(req1); err != nil {
@@ -653,7 +653,7 @@ func TestCaptureClientSnapshotSkipsBootstrappingClientWithoutWriterRoundTrip(t *
 
 	sendDone := make(chan error, 1)
 	go func() {
-		sendDone <- blocked.Send(&Message{Type: MsgTypeCmdResult, CmdOutput: strings.Repeat("x", 1<<20)})
+		sendDone <- blocked.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: strings.Repeat("x", 1<<20)})
 	}()
 
 	select {
@@ -735,14 +735,14 @@ func TestForwardCaptureJSONHandlesNilAndErrResponses(t *testing.T) {
 	tests := []struct {
 		name          string
 		routeResponse func(*Session)
-		assert        func(*testing.T, *Message)
+		assert        func(*testing.T, *proto.Message)
 	}{
 		{
 			name: "nil response",
 			routeResponse: func(sess *Session) {
 				routeCaptureResponseFromCurrentClientForTest(sess, nil)
 			},
-			assert: func(t *testing.T, resp *Message) {
+			assert: func(t *testing.T, resp *proto.Message) {
 				t.Helper()
 				if resp.CmdErr != "" {
 					t.Fatalf("forwardCapture error: %s", resp.CmdErr)
@@ -753,9 +753,9 @@ func TestForwardCaptureJSONHandlesNilAndErrResponses(t *testing.T) {
 		{
 			name: "cmd err",
 			routeResponse: func(sess *Session) {
-				routeCaptureResponseFromCurrentClientForTest(sess, &Message{Type: MsgTypeCaptureResponse, CmdErr: "boom"})
+				routeCaptureResponseFromCurrentClientForTest(sess, &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdErr: "boom"})
 			},
-			assert: func(t *testing.T, resp *Message) {
+			assert: func(t *testing.T, resp *proto.Message) {
 				t.Helper()
 				if resp.CmdErr != "boom" {
 					t.Fatalf("forwardCapture cmdErr = %q, want boom", resp.CmdErr)
@@ -775,7 +775,7 @@ func TestForwardCaptureJSONHandlesNilAndErrResponses(t *testing.T) {
 			defer cleanup()
 
 			msg, respCh := startForwardCaptureForTest(t, sess, []string{"--format", "json"})
-			if msg.Type != MsgTypeCaptureRequest {
+			if msg.Type != proto.MsgTypeCaptureRequest {
 				t.Fatalf("message type = %v, want capture request", msg.Type)
 			}
 
@@ -800,7 +800,7 @@ func TestForwardCaptureJSONTimeoutReturnsErrorObject(t *testing.T) {
 	sess.captureTiming.responseTimeout = time.Millisecond
 
 	msg, respCh := startForwardCaptureForTest(t, sess, []string{"--format", "json"})
-	if msg.Type != MsgTypeCaptureRequest {
+	if msg.Type != proto.MsgTypeCaptureRequest {
 		t.Fatalf("message type = %v, want capture request", msg.Type)
 	}
 
@@ -839,13 +839,13 @@ func TestForwardCaptureJSONReturnsSessionShuttingDownWhileWaiting(t *testing.T) 
 		t.Fatalf("enqueueSessionQuery: %v", err)
 	}
 
-	respCh := make(chan *Message, 1)
+	respCh := make(chan *proto.Message, 1)
 	go func() {
 		respCh <- sess.forwardCaptureForActor(0, []string{"--format", "json"})
 	}()
 
 	msg := readCaptureRequestForTest(t, clientEnd)
-	if msg.Type != MsgTypeCaptureRequest {
+	if msg.Type != proto.MsgTypeCaptureRequest {
 		t.Fatalf("message type = %v, want capture request", msg.Type)
 	}
 
@@ -902,7 +902,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 				return
 			}
 			switch msg.Type {
-			case MsgTypeLayout:
+			case proto.MsgTypeLayout:
 				stateMu.Lock()
 				layout = msg.Layout
 				stateMu.Unlock()
@@ -910,7 +910,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 				case layoutReady <- struct{}{}:
 				default:
 				}
-			case MsgTypeCaptureRequest:
+			case proto.MsgTypeCaptureRequest:
 				stateMu.Lock()
 				snap := layout
 				stateMu.Unlock()
@@ -925,7 +925,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 						},
 					}
 					data, _ := json.MarshalIndent(errResp, "", "  ")
-					if err := writeMsgOnConn(clientEnd, &Message{Type: MsgTypeCaptureResponse, CmdOutput: string(data) + "\n"}); err != nil {
+					if err := writeMsgOnConn(clientEnd, &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: string(data) + "\n"}); err != nil {
 						return
 					}
 					continue
@@ -943,7 +943,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 					})
 				}
 				data, _ := json.MarshalIndent(capture, "", "  ")
-				if err := writeMsgOnConn(clientEnd, &Message{Type: MsgTypeCaptureResponse, CmdOutput: string(data) + "\n"}); err != nil {
+				if err := writeMsgOnConn(clientEnd, &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: string(data) + "\n"}); err != nil {
 					return
 				}
 			}
@@ -957,7 +957,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if msg.Type == MsgTypeCaptureResponse {
+			if msg.Type == proto.MsgTypeCaptureResponse {
 				sess.routeCaptureResponse(cc, msg)
 			}
 		}
@@ -1062,7 +1062,7 @@ func TestForwardCaptureJSONStressUnderPaneOutput(t *testing.T) {
 	<-clientDone
 }
 
-func readCaptureRequestForTest(t *testing.T, conn net.Conn) *Message {
+func readCaptureRequestForTest(t *testing.T, conn net.Conn) *proto.Message {
 	t.Helper()
 
 	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -1077,7 +1077,7 @@ func readCaptureRequestForTest(t *testing.T, conn net.Conn) *Message {
 	return msg
 }
 
-func startCaptureCallForTest(t *testing.T, sess *Session, call func() *Message) (*Message, <-chan *Message) {
+func startCaptureCallForTest(t *testing.T, sess *Session, call func() *proto.Message) (*proto.Message, <-chan *proto.Message) {
 	t.Helper()
 
 	serverConn, peerConn := net.Pipe()
@@ -1097,7 +1097,7 @@ func startCaptureCallForTest(t *testing.T, sess *Session, call func() *Message) 
 		t.Fatalf("enqueueSessionQuery: %v", err)
 	}
 
-	respCh := make(chan *Message, 1)
+	respCh := make(chan *proto.Message, 1)
 	go func() {
 		respCh <- call()
 	}()
@@ -1105,21 +1105,21 @@ func startCaptureCallForTest(t *testing.T, sess *Session, call func() *Message) 
 	return readCaptureRequestForTest(t, peerConn), respCh
 }
 
-func startForwardCaptureForTest(t *testing.T, sess *Session, args []string) (*Message, <-chan *Message) {
+func startForwardCaptureForTest(t *testing.T, sess *Session, args []string) (*proto.Message, <-chan *proto.Message) {
 	t.Helper()
-	return startCaptureCallForTest(t, sess, func() *Message {
+	return startCaptureCallForTest(t, sess, func() *proto.Message {
 		return sess.forwardCaptureForActor(0, args)
 	})
 }
 
-func startCapturePaneWithFallbackForTest(t *testing.T, sess *Session, args []string) (*Message, <-chan *Message) {
+func startCapturePaneWithFallbackForTest(t *testing.T, sess *Session, args []string) (*proto.Message, <-chan *proto.Message) {
 	t.Helper()
-	return startCaptureCallForTest(t, sess, func() *Message {
+	return startCaptureCallForTest(t, sess, func() *proto.Message {
 		return sess.capturePaneWithFallback(0, args)
 	})
 }
 
-func deliverCaptureResponseForTest(t *testing.T, sess *Session, req *Message, respCh <-chan *Message) {
+func deliverCaptureResponseForTest(t *testing.T, sess *Session, req *proto.Message, respCh <-chan *proto.Message) {
 	t.Helper()
 
 	output := "ok"
@@ -1130,8 +1130,8 @@ func deliverCaptureResponseForTest(t *testing.T, sess *Session, req *Message, re
 			output = "{\n  \"session\": \"test\",\n  \"window\": {\n    \"id\": 1,\n    \"name\": \"window-1\",\n    \"index\": 1\n  },\n  \"width\": 80,\n  \"height\": 24,\n  \"panes\": []\n}\n"
 		}
 	}
-	routeCaptureResponseFromCurrentClientForTest(sess, &Message{
-		Type:      MsgTypeCaptureResponse,
+	routeCaptureResponseFromCurrentClientForTest(sess, &proto.Message{
+		Type:      proto.MsgTypeCaptureResponse,
 		CmdOutput: output,
 	})
 
@@ -1148,11 +1148,11 @@ func deliverCaptureResponseForTest(t *testing.T, sess *Session, req *Message, re
 	}
 }
 
-func captureRequestIsJSON(msg *Message) bool {
+func captureRequestIsJSON(msg *proto.Message) bool {
 	return msg != nil && slices.Contains(msg.CmdArgs, "--format") && slices.Contains(msg.CmdArgs, "json")
 }
 
-func captureReqHasPaneRef(msg *Message) bool {
+func captureReqHasPaneRef(msg *proto.Message) bool {
 	if msg == nil {
 		return false
 	}

@@ -67,7 +67,7 @@ func BenchmarkWrite(b *testing.B) {
 }
 
 func BenchmarkDraw(b *testing.B) {
-	e := NewSafeEmulator(80, 24)
+	e := NewEmulator(80, 24)
 	_, _ = e.Write(benchInputs[3].data) // a TUI screen
 	buf := uv.NewScreenBuffer(80, 24)
 	b.ReportAllocs()

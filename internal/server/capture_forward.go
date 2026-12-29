@@ -26,11 +26,11 @@ type captureClientSnapshot struct {
 // own emulators — the rendering source of truth. For JSON captures, the server
 // gathers agent status (one pgrep call per pane) and includes it in the
 // request. The session actor serializes capture dispatch.
-func (s *Session) forwardCaptureForActor(actorPaneID uint32, args []string) *Message {
+func (s *Session) forwardCaptureForActor(actorPaneID uint32, args []string) *proto.Message {
 	captureReq := caputil.ParseArgs(args)
-	jsonErrorResult := func(code, message string) *Message {
-		return &Message{
-			Type:      MsgTypeCmdResult,
+	jsonErrorResult := func(code, message string) *proto.Message {
+		return &proto.Message{
+			Type:      proto.MsgTypeCmdResult,
 			CmdOutput: caputil.JSONErrorOutput(captureReq.PaneRef != "", code, message) + "\n",
 		}
 	}
@@ -40,13 +40,13 @@ func (s *Session) forwardCaptureForActor(actorPaneID uint32, args []string) *Mes
 		if captureReq.FormatJSON {
 			return jsonErrorResult("session_shutting_down", err.Error())
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	if snap.client == nil {
 		if captureReq.FormatJSON {
 			return jsonErrorResult("no_client_attached", "no client attached")
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "no client attached"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "no client attached"}
 	}
 
 	return s.runClientCaptureRequest(args, captureReq, snap.client, s.captureAgentStatus(snap.statusPanes), jsonErrorResult)
@@ -71,13 +71,13 @@ func (s *Session) waitForCaptureClient(req caputil.Request, actorPaneID uint32, 
 	return captureClientSnapshot{}, nil
 }
 
-func (s *Session) forwardDebugFramesForActor(actorPaneID uint32) *Message {
+func (s *Session) forwardDebugFramesForActor(actorPaneID uint32) *proto.Message {
 	snap, err := s.waitForCaptureClient(caputil.Request{}, actorPaneID, nil)
 	if err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	if snap.client == nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "no client attached"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "no client attached"}
 	}
 	return s.runClientCaptureRequest([]string{proto.ClientQueryDebugFramesArg}, caputil.Request{}, snap.client, nil, nil)
 }
@@ -117,19 +117,19 @@ func (s *Session) captureClientSnapshotForActor(req caputil.Request, actorPaneID
 	})
 }
 
-func (s *Session) runClientCaptureRequest(args []string, captureReq caputil.Request, client *clientConn, agentStatus map[uint32]proto.PaneAgentStatus, jsonErrorResult func(string, string) *Message) *Message {
+func (s *Session) runClientCaptureRequest(args []string, captureReq caputil.Request, client *clientConn, agentStatus map[uint32]proto.PaneAgentStatus, jsonErrorResult func(string, string) *proto.Message) *proto.Message {
 	req := &captureRequest{
 		id:          s.ensureCaptureForwarder().nextRequestID(),
 		client:      client,
 		args:        append([]string(nil), args...),
 		agentStatus: agentStatus,
-		reply:       make(chan *Message, 1),
+		reply:       make(chan *proto.Message, 1),
 	}
 	if err := s.enqueueCaptureRequest(req); err != nil {
 		if captureReq.FormatJSON && jsonErrorResult != nil {
 			return jsonErrorResult("session_shutting_down", err.Error())
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	timer := time.NewTimer(s.captureResponseTimeout())
@@ -141,48 +141,48 @@ func (s *Session) runClientCaptureRequest(args []string, captureReq caputil.Requ
 				if jsonErrorResult != nil {
 					return jsonErrorResult("invalid_capture_response", "capture client returned no response")
 				}
-				return &Message{Type: MsgTypeCmdResult, CmdErr: "capture client returned no response"}
+				return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "capture client returned no response"}
 			}
 			if resp.CmdErr != "" {
-				return &Message{Type: MsgTypeCmdResult, CmdErr: resp.CmdErr}
+				return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: resp.CmdErr}
 			}
 			if err := caputil.ValidateJSONOutput(resp.CmdOutput); err != nil {
 				if jsonErrorResult != nil {
 					return jsonErrorResult("invalid_capture_response", err.Error())
 				}
-				return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+				return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 			}
-			return &Message{Type: MsgTypeCmdResult, CmdOutput: ensureTrailingNewline(resp.CmdOutput)}
+			return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: ensureTrailingNewline(resp.CmdOutput)}
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: resp.CmdOutput, CmdErr: resp.CmdErr}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: resp.CmdOutput, CmdErr: resp.CmdErr}
 	case <-timer.C:
 		s.cancelCaptureRequest(req.id)
 		if captureReq.FormatJSON && jsonErrorResult != nil {
 			return jsonErrorResult("capture_timeout", "capture timed out (client unresponsive)")
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "capture timed out (client unresponsive)"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "capture timed out (client unresponsive)"}
 	case <-s.sessionEventDone:
 		if captureReq.FormatJSON && jsonErrorResult != nil {
 			return jsonErrorResult("session_shutting_down", errSessionShuttingDown.Error())
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: errSessionShuttingDown.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: errSessionShuttingDown.Error()}
 	}
 }
 
-func (s *Session) capturePaneWithFallback(actorPaneID uint32, args []string) *Message {
+func (s *Session) capturePaneWithFallback(actorPaneID uint32, args []string) *proto.Message {
 	req := caputil.ParseArgs(args)
 	if err := caputil.ValidateScreenRequest(req); err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	target, err := s.resolveCapturePaneTargetForActor(actorPaneID, req.PaneRef)
 	if err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	snap, err := s.captureClientSnapshot(req, &target)
 	if err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	if snap.client == nil {
 		return s.capturePaneDirect(args, target)
@@ -212,16 +212,16 @@ func ensureTrailingNewline(s string) string {
 
 // routeCaptureResponse delivers a capture response from the interactive client
 // from to the waiting forwardCaptureForActor caller. Thread-safe.
-func (s *Session) routeCaptureResponse(from *clientConn, msg *Message) {
+func (s *Session) routeCaptureResponse(from *clientConn, msg *proto.Message) {
 	_, _ = enqueueSessionQueryOnState(s.context(), s, func(s *Session) (struct{}, error) {
 		s.ensureCaptureForwarder().routeResponse(from, msg, s.sendCaptureRequestAsync)
 		return struct{}{}, nil
 	})
 }
 
-func (s *Session) captureRequestMessage(req *captureRequest) *Message {
-	return &Message{
-		Type:             MsgTypeCaptureRequest,
+func (s *Session) captureRequestMessage(req *captureRequest) *proto.Message {
+	return &proto.Message{
+		Type:             proto.MsgTypeCaptureRequest,
 		CmdArgs:          req.args,
 		AgentStatus:      req.agentStatus,
 		CaptureRequestID: req.id,

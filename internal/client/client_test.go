@@ -1399,7 +1399,7 @@ func TestRenderDiffStatusUpdateAppliedToTerminalMatchesCapture(t *testing.T) {
 	t.Parallel()
 
 	cr := NewClientRenderer(80, 24)
-	emu := vt.NewSafeEmulator(80, 24)
+	emu := vt.NewEmulator(80, 24)
 
 	cr.HandleLayout(wideTwoPaneStatus80x23("Eliminate double CloneStyledLinesX in renderer and compositor"))
 	first := cr.RenderDiff()
@@ -2928,7 +2928,7 @@ func TestCaptureDisplayClearsVacatedCellsAfterShorterRedraw(t *testing.T) {
 	}
 }
 
-func renderDisplayText(emu *vt.SafeEmulator, width, height int) string {
+func renderDisplayText(emu *vt.Emulator, width, height int) string {
 	var out strings.Builder
 	for y := 0; y < height; y++ {
 		if y > 0 {

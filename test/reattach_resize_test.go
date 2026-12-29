@@ -16,7 +16,7 @@ import (
 
 // attachAt connects to the server as a client with the given terminal size,
 // reads the layout response, and returns it. The connection is closed on return.
-func (h *ServerHarness) attachAt(cols, rows int) *server.Message {
+func (h *ServerHarness) attachAt(cols, rows int) *proto.Message {
 	h.tb.Helper()
 	sockPath := server.SocketPath(h.session)
 	conn, err := net.Dial("unix", sockPath)
@@ -25,8 +25,8 @@ func (h *ServerHarness) attachAt(cols, rows int) *server.Message {
 	}
 	defer conn.Close()
 
-	if err := writeMsgOnConn(conn, &server.Message{
-		Type:    server.MsgTypeAttach,
+	if err := writeMsgOnConn(conn, &proto.Message{
+		Type:    proto.MsgTypeAttach,
 		Session: h.session,
 		Cols:    cols,
 		Rows:    rows,
@@ -40,7 +40,7 @@ func (h *ServerHarness) attachAt(cols, rows int) *server.Message {
 		if err != nil {
 			h.tb.Fatalf("attachAt: read: %v", err)
 		}
-		if msg.Type == server.MsgTypeLayout {
+		if msg.Type == proto.MsgTypeLayout {
 			return msg
 		}
 	}
@@ -59,8 +59,8 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 	}
 	defer conn.Close()
 
-	if err := writeMsgOnConn(conn, &server.Message{
-		Type:    server.MsgTypeAttach,
+	if err := writeMsgOnConn(conn, &proto.Message{
+		Type:    proto.MsgTypeAttach,
 		Session: h.session,
 		Cols:    cols,
 		Rows:    rows,
@@ -72,13 +72,13 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 
 	// Drain until the initial layout arrives (pane output may arrive first
 	// under -race).
-	var layoutMsg *server.Message
+	var layoutMsg *proto.Message
 	for {
 		msg, err := readMsgOnConn(conn)
 		if err != nil {
 			h.tb.Fatalf("attachRendererAt: read: %v", err)
 		}
-		if msg.Type == server.MsgTypeLayout {
+		if msg.Type == proto.MsgTypeLayout {
 			layoutMsg = msg
 			break
 		}
@@ -97,7 +97,7 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 		if err != nil {
 			h.tb.Fatalf("attachRendererAt: read pane output: %v", err)
 		}
-		if msg.Type == server.MsgTypePaneOutput {
+		if msg.Type == proto.MsgTypePaneOutput {
 			r.HandlePaneOutput(msg.PaneID, msg.PaneData)
 			replayed++
 		}
@@ -121,11 +121,11 @@ func (h *ServerHarness) attachRendererAt(cols, rows int, afterLayout func(*clien
 			h.tb.Fatalf("attachRendererAt: read correction: %v", err)
 		}
 		switch msg.Type {
-		case server.MsgTypeLayout:
+		case proto.MsgTypeLayout:
 			r.HandleLayout(msg.Layout)
-		case server.MsgTypePaneHistory:
+		case proto.MsgTypePaneHistory:
 			continue
-		case server.MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			r.HandlePaneOutput(msg.PaneID, msg.PaneData)
 		default:
 			return r

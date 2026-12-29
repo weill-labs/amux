@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 )
 
@@ -470,8 +471,8 @@ func BenchmarkOutputDetection(b *testing.B) {
 				}
 				defer conn.Close()
 
-				if err := writeMsgOnConn(conn, &server.Message{
-					Type:    server.MsgTypeCommand,
+				if err := writeMsgOnConn(conn, &proto.Message{
+					Type:    proto.MsgTypeCommand,
 					CmdName: "events",
 					CmdArgs: []string{"--filter", "layout"},
 				}); err != nil {
@@ -546,8 +547,8 @@ func BenchmarkDetectLayoutChange(b *testing.B) {
 		}
 		defer conn.Close()
 
-		if err := writeMsgOnConn(conn, &server.Message{
-			Type:    server.MsgTypeCommand,
+		if err := writeMsgOnConn(conn, &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: "events",
 			CmdArgs: []string{"--filter", "layout"},
 		}); err != nil {

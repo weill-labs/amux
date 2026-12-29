@@ -208,8 +208,8 @@ func TestClientWriterSetBinaryPaneHistory(t *testing.T) {
 	var nilWriter *clientWriter
 	nilWriter.setBinaryPaneHistory(true)
 
-	msg := &Message{
-		Type:          MsgTypePaneHistory,
+	msg := &proto.Message{
+		Type:          proto.MsgTypePaneHistory,
 		PaneID:        4,
 		History:       []string{"x"},
 		StyledHistory: []proto.StyledLine{{Text: "x"}},
@@ -278,7 +278,7 @@ func TestClientWriterSendPaneOutputDropsFrameWhenQueueFull(t *testing.T) {
 	}
 	w.paneCommands <- testClientWriterCommand{}
 
-	w.sendPaneOutput(&Message{Type: MsgTypePaneOutput, PaneID: 1, PaneData: []byte("x")}, 1, 1)
+	w.sendPaneOutput(&proto.Message{Type: proto.MsgTypePaneOutput, PaneID: 1, PaneData: []byte("x")}, 1, 1)
 
 	select {
 	case <-w.stop:
@@ -298,7 +298,7 @@ func TestClientWriterSendBroadcastDropsFrameWhenQueueFull(t *testing.T) {
 	}
 	w.commands <- testClientWriterCommand{}
 
-	w.sendBroadcast(&Message{Type: MsgTypeLayout})
+	w.sendBroadcast(&proto.Message{Type: proto.MsgTypeLayout})
 
 	select {
 	case <-w.stop:
@@ -321,7 +321,7 @@ func TestClientWriterSendBroadcastSyncDropsFrameWhenQueueFull(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		w.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
+		w.sendBroadcastSync(&proto.Message{Type: proto.MsgTypeServerReload}, time.Minute)
 	}()
 
 	select {
@@ -349,7 +349,7 @@ func TestClientWriterHelpersReturnWhenWriterExitsAfterEnqueue(t *testing.T) {
 			run: func(w *clientWriter) {
 				errCh := make(chan error, 1)
 				go func() {
-					errCh <- w.send(&Message{Type: MsgTypeCmdResult})
+					errCh <- w.send(&proto.Message{Type: proto.MsgTypeCmdResult})
 				}()
 
 				select {
@@ -376,7 +376,7 @@ func TestClientWriterHelpersReturnWhenWriterExitsAfterEnqueue(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					w.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
+					w.sendBroadcastSync(&proto.Message{Type: proto.MsgTypeServerReload}, time.Minute)
 				}()
 
 				select {
@@ -523,7 +523,7 @@ func TestClientWriterBroadcastCommandHandleNilReply(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cmd := clientWriterBroadcastCommand{msg: &Message{Type: MsgTypeLayout}}
+			cmd := clientWriterBroadcastCommand{msg: &proto.Message{Type: proto.MsgTypeLayout}}
 			got := cmd.handle(&tt.state, tt.conn, proto.NewWriter(tt.conn))
 
 			if got != tt.wantReturn {
@@ -572,7 +572,7 @@ func TestClientWriterBroadcastCommandSignalsReply(t *testing.T) {
 
 			reply := make(chan struct{}, 1)
 			cmd := clientWriterBroadcastCommand{
-				msg:   &Message{Type: MsgTypeLayout},
+				msg:   &proto.Message{Type: proto.MsgTypeLayout},
 				reply: reply,
 			}
 

@@ -253,7 +253,7 @@ func TestPaneDataRenderScreenInCopyModeAppliesOverlayAndPreservesBaseStyle(t *te
 	pane := &clientPaneData{cm: cm}
 	rendered := pane.RenderScreen(true)
 
-	term := vt.NewSafeEmulator(5, 1)
+	term := vt.NewEmulator(5, 1)
 	mustWrite(t, term, []byte(rendered))
 	cell := term.CellAt(1, 0)
 	if cell == nil {
@@ -291,7 +291,7 @@ func TestPaneDataRenderScreenInCopyModeResetsTrailingStyle(t *testing.T) {
 	pane := &clientPaneData{cm: copymode.New(copyBuffer, 1, 1, 0)}
 	rendered := pane.RenderScreen(true)
 
-	term := vt.NewSafeEmulator(2, 1)
+	term := vt.NewEmulator(2, 1)
 	mustWrite(t, term, []byte(rendered+"X"))
 	trailing := term.CellAt(1, 0)
 	if trailing == nil {

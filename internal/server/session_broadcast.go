@@ -39,7 +39,7 @@ func (s *Session) recalcSize() {
 	s.syncActiveWindowSize()
 }
 
-func (s *Session) broadcastNow(msg *Message) {
+func (s *Session) broadcastNow(msg *proto.Message) {
 	clients := s.ensureClientManager().snapshotClients()
 	for _, c := range clients {
 		c.sendBroadcast(msg)
@@ -47,7 +47,7 @@ func (s *Session) broadcastNow(msg *Message) {
 }
 
 // broadcast sends a message to all connected clients.
-func (s *Session) broadcast(msg *Message) {
+func (s *Session) broadcast(msg *proto.Message) {
 	_, _ = enqueueSessionQueryOnState(s.context(), s, func(s *Session) (struct{}, error) {
 		s.broadcastNow(msg)
 		return struct{}{}, nil
@@ -78,7 +78,7 @@ func (s *Session) metaCallback() func(paneID uint32, update mux.MetaUpdate) {
 
 func (s *Session) broadcastPaneOutputNow(paneID uint32, data []byte, seq uint64) {
 	clients := s.ensureClientManager().snapshotClients()
-	msg := &Message{Type: MsgTypePaneOutput, PaneID: paneID, PaneData: data}
+	msg := &proto.Message{Type: proto.MsgTypePaneOutput, PaneID: paneID, PaneData: data}
 	for _, c := range clients {
 		if seq == 0 {
 			c.sendPaneMessage(msg)
@@ -102,7 +102,7 @@ func (s *Session) broadcastPaneOutputNow(paneID uint32, data []byte, seq uint64)
 func (s *Session) broadcastPaneHistoryNow(update paneHistoryUpdate) {
 	clients := s.ensureClientManager().snapshotClients()
 	msg := newPaneHistoryMessageWithCache(update.paneID, update.history, update.historyCache, update.historyVersion)
-	var packed []*Message
+	var packed []*proto.Message
 	packedDone := false
 	for _, c := range clients {
 		if !c.capabilities.PackedPaneHistory {
@@ -138,7 +138,7 @@ func (s *Session) broadcastLayoutNow() {
 	gen := s.generation.Add(1)
 	s.notifyLayoutWaiters(gen)
 
-	s.broadcastNow(&Message{Type: MsgTypeLayout, Layout: snap})
+	s.broadcastNow(&proto.Message{Type: proto.MsgTypeLayout, Layout: snap})
 
 	activePaneName := ""
 	if snap.ActivePaneID != 0 {

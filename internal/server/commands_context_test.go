@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/weill-labs/amux/internal/auditlog"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestCommandContextSendNilClientIsNoOp(t *testing.T) {
 	t.Parallel()
 
 	ctx := &CommandContext{CommandName: "status"}
-	ctx.send(&Message{Type: MsgTypeCmdResult, CmdOutput: "ok\n"})
+	ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: "ok\n"})
 }
 
 func TestCommandContextSendLogsWhenWriteFails(t *testing.T) {
@@ -29,5 +30,5 @@ func TestCommandContextSendLogsWhenWriteFails(t *testing.T) {
 		CC:          cc,
 		CommandName: "status",
 	}
-	ctx.send(&Message{Type: MsgTypeCmdResult, CmdOutput: "ok\n"})
+	ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: "ok\n"})
 }

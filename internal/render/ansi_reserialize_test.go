@@ -17,7 +17,7 @@ import (
 type ansiGoldenPaneData struct {
 	PaneMeta
 	hidden bool
-	emu    *vt.SafeEmulator
+	emu    *vt.Emulator
 }
 
 func (p *ansiGoldenPaneData) RenderScreen(bool) string { return p.emu.Render() }
@@ -39,7 +39,7 @@ func (p *ansiGoldenPaneData) CopyModeOverlay() *proto.ViewportOverlay {
 func newANSIGoldenPaneData(t *testing.T, width int, rendered string) *ansiGoldenPaneData {
 	t.Helper()
 
-	emu := vt.NewSafeEmulator(width, 1)
+	emu := vt.NewEmulator(width, 1)
 	if _, err := emu.Write([]byte(rendered)); err != nil {
 		t.Fatalf("emu.Write: %v", err)
 	}

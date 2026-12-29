@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestSessionEventLoopStaysResponsiveWhilePaneCloseBlocks(t *testing.T) {
@@ -250,7 +251,7 @@ func TestReplyCommandMutationSendsErrorWhilePaneCloseBlocks(t *testing.T) {
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypeCmdResult {
+	if msg.Type != proto.MsgTypeCmdResult {
 		t.Fatalf("message type = %v, want cmd-result", msg.Type)
 	}
 	if msg.CmdErr != "boom" {

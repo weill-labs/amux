@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestShutdownCommandFlushesReplyBeforeShutdownStarts(t *testing.T) {
@@ -43,7 +44,7 @@ func TestShutdownCommandFlushesReplyBeforeShutdownStarts(t *testing.T) {
 	commandDone := make(chan struct{})
 	go func() {
 		defer close(commandDone)
-		srv.handleOneShot(newClientConn(gated), &Message{Type: MsgTypeCommand, CmdName: "shutdown"})
+		srv.handleOneShot(newClientConn(gated), &proto.Message{Type: proto.MsgTypeCommand, CmdName: "shutdown"})
 	}()
 
 	select {
@@ -58,7 +59,7 @@ func TestShutdownCommandFlushesReplyBeforeShutdownStarts(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	replyCh := make(chan *Message, 1)
+	replyCh := make(chan *proto.Message, 1)
 	readErrCh := make(chan error, 1)
 	go func() {
 		msg, err := readMsgOnConn(clientConn)
@@ -73,7 +74,7 @@ func TestShutdownCommandFlushesReplyBeforeShutdownStarts(t *testing.T) {
 
 	select {
 	case msg := <-replyCh:
-		if msg.Type != MsgTypeCmdResult || msg.CmdOutput != "ok\n" {
+		if msg.Type != proto.MsgTypeCmdResult || msg.CmdOutput != "ok\n" {
 			t.Fatalf("shutdown reply = %#v, want ok cmd result", msg)
 		}
 	case err := <-readErrCh:
@@ -106,14 +107,14 @@ func TestHandleOneShotWithoutSessionReturnsNoSession(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleOneShot(newClientConn(serverConn), &Message{Type: MsgTypeCommand, CmdName: "status"})
+		srv.handleOneShot(newClientConn(serverConn), &proto.Message{Type: proto.MsgTypeCommand, CmdName: "status"})
 	}()
 
 	msg, err := readMsgOnConn(clientConn)
 	if err != nil {
 		t.Fatalf("ReadMsg() error = %v", err)
 	}
-	if msg.Type != MsgTypeCmdResult || msg.CmdErr != "no session" {
+	if msg.Type != proto.MsgTypeCmdResult || msg.CmdErr != "no session" {
 		t.Fatalf("one-shot no-session reply = %#v, want no-session cmd result", msg)
 	}
 

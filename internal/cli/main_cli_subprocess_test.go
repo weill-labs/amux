@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 	"github.com/weill-labs/amux/internal/testenv"
 )
@@ -239,13 +240,13 @@ last 100 frame times (oldest -> newest): 1ms, 2ms
 		}
 		defer conn.Close()
 
-		msg, readErr := server.ReadMsg(conn)
+		msg, readErr := proto.ReadMsg(conn)
 		if readErr != nil {
 			errCh <- fmt.Errorf("ReadMsg: %w", readErr)
 			return
 		}
-		if msg.Type != server.MsgTypeCommand {
-			errCh <- fmt.Errorf("message type = %v, want %v", msg.Type, server.MsgTypeCommand)
+		if msg.Type != proto.MsgTypeCommand {
+			errCh <- fmt.Errorf("message type = %v, want %v", msg.Type, proto.MsgTypeCommand)
 			return
 		}
 		if msg.CmdName != "debug-frames" {
@@ -256,8 +257,8 @@ last 100 frame times (oldest -> newest): 1ms, 2ms
 			errCh <- fmt.Errorf("args = %v, want empty", msg.CmdArgs)
 			return
 		}
-		if writeErr := server.WriteMsg(conn, &server.Message{
-			Type:      server.MsgTypeCmdResult,
+		if writeErr := proto.WriteMsg(conn, &proto.Message{
+			Type:      proto.MsgTypeCmdResult,
 			CmdOutput: wantOutput,
 		}); writeErr != nil {
 			errCh <- fmt.Errorf("WriteMsg: %w", writeErr)

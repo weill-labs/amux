@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 	"time"
+
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestReplyCommandMutationFlushesCmdResultBeforeExit(t *testing.T) {
@@ -65,7 +67,7 @@ func TestCommandStreamSenderFlushDelegatesToClient(t *testing.T) {
 	cc := newClientConn(conn)
 	t.Cleanup(cc.Close)
 
-	if err := cc.Send(&Message{Type: MsgTypeCmdResult, CmdOutput: "ok\n"}); err != nil {
+	if err := cc.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: "ok\n"}); err != nil {
 		t.Fatalf("Send() error = %v", err)
 	}
 

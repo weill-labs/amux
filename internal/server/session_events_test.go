@@ -49,8 +49,8 @@ func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    80,
 			Rows:    24,
@@ -58,7 +58,7 @@ func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
 	}()
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypeLayout {
+	if msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
 	if msg.Layout == nil || msg.Layout.Width != 80 || msg.Layout.Height != 23 {
@@ -66,7 +66,7 @@ func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second message type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != pane.ID {
@@ -77,24 +77,24 @@ func TestHandleAttachAndResizeThroughSessionQueue(t *testing.T) {
 	}
 
 	// handleAttach broadcasts a post-attach layout after the initial snapshot.
-	readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout && msg.Layout != nil &&
+	readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout && msg.Layout != nil &&
 			msg.Layout.Width == 80 && msg.Layout.Height == 23
 	})
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeResize, Cols: 100, Rows: 30}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeResize, Cols: 100, Rows: 30}); err != nil {
 		t.Fatalf("WriteMsg resize: %v", err)
 	}
 
-	resized := readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout && msg.Layout != nil &&
+	resized := readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout && msg.Layout != nil &&
 			msg.Layout.Width == 100 && msg.Layout.Height == 29
 	})
 	if resized.Layout.ActiveWindowID != w.ID {
 		t.Fatalf("active window id = %d, want %d", resized.Layout.ActiveWindowID, w.ID)
 	}
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -177,20 +177,20 @@ func TestHandleAttachSendsPaneHistoryBeforePaneOutput(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    80,
 			Rows:    24,
 		})
 	}()
 
-	if msg := readMsgWithTimeout(t, peerConn); msg.Type != MsgTypeLayout {
+	if msg := readMsgWithTimeout(t, peerConn); msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneHistory {
+	if msg.Type != proto.MsgTypePaneHistory {
 		t.Fatalf("second message type = %v, want pane history", msg.Type)
 	}
 	if msg.PaneID != pane.ID {
@@ -201,19 +201,19 @@ func TestHandleAttachSendsPaneHistoryBeforePaneOutput(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("third message type = %v, want pane output", msg.Type)
 	}
 	if !bytes.Contains(msg.PaneData, []byte("line-40")) {
 		t.Fatalf("pane output = %q, want latest screen content", msg.PaneData)
 	}
 
-	readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout && msg.Layout != nil &&
+	readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout && msg.Layout != nil &&
 			msg.Layout.Width == 80 && msg.Layout.Height == 23
 	})
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -254,20 +254,20 @@ func TestHandleAttachOnlySendsPaneHistoryForActiveWindowPanes(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:    MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:    proto.MsgTypeAttach,
 			Session: sess.Name,
 			Cols:    80,
 			Rows:    4,
 		})
 	}()
 
-	if msg := readMsgWithTimeout(t, peerConn); msg.Type != MsgTypeLayout {
+	if msg := readMsgWithTimeout(t, peerConn); msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneHistory {
+	if msg.Type != proto.MsgTypePaneHistory {
 		t.Fatalf("second message type = %v, want pane history", msg.Type)
 	}
 	if msg.PaneID != pane1.ID {
@@ -275,7 +275,7 @@ func TestHandleAttachOnlySendsPaneHistoryForActiveWindowPanes(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("third message type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != pane1.ID {
@@ -283,7 +283,7 @@ func TestHandleAttachOnlySendsPaneHistoryForActiveWindowPanes(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("fourth message type = %v, want pane output for hidden window pane", msg.Type)
 	}
 	if msg.PaneID != pane2.ID {
@@ -293,11 +293,11 @@ func TestHandleAttachOnlySendsPaneHistoryForActiveWindowPanes(t *testing.T) {
 		t.Fatalf("hidden pane output = %q, want latest hidden pane screen", msg.PaneData)
 	}
 
-	readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypeLayout && msg.Layout != nil && msg.Layout.ActiveWindowID == w1.ID
+	readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypeLayout && msg.Layout != nil && msg.Layout.ActiveWindowID == w1.ID
 	})
 
-	if err := writeMsgOnConn(peerConn, &Message{Type: MsgTypeDetach}); err != nil {
+	if err := writeMsgOnConn(peerConn, &proto.Message{Type: proto.MsgTypeDetach}); err != nil {
 		t.Fatalf("WriteMsg detach: %v", err)
 	}
 
@@ -786,7 +786,7 @@ func TestResetCommandBroadcastsClearedHistoryAndBlankScreen(t *testing.T) {
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneHistory {
+	if msg.Type != proto.MsgTypePaneHistory {
 		t.Fatalf("first broadcast type = %v, want pane history", msg.Type)
 	}
 	if msg.PaneID != pane.ID {
@@ -797,7 +797,7 @@ func TestResetCommandBroadcastsClearedHistoryAndBlankScreen(t *testing.T) {
 	}
 
 	msg = readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second broadcast type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != pane.ID {
@@ -893,7 +893,7 @@ func TestCommandMutationBroadcastsLayoutBeforeQueuedPaneOutput(t *testing.T) {
 	}
 
 	first := readMsgWithTimeout(t, peerConn)
-	if first.Type != MsgTypeLayout {
+	if first.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout before pane output", first.Type)
 	}
 	if first.Layout == nil || first.Layout.Width != 80 || first.Layout.Height != 23 {
@@ -901,7 +901,7 @@ func TestCommandMutationBroadcastsLayoutBeforeQueuedPaneOutput(t *testing.T) {
 	}
 
 	second := readMsgWithTimeout(t, peerConn)
-	if second.Type != MsgTypePaneOutput {
+	if second.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second message type = %v, want pane output", second.Type)
 	}
 	if second.PaneID != pane.ID || string(second.PaneData) != "queued-output" {
@@ -960,7 +960,7 @@ func TestCommandMutationBroadcastsDeferredHistoryWhenActiveWindowChanges(t *test
 	}
 
 	first := readMsgWithTimeout(t, peerConn)
-	if first.Type != MsgTypeLayout {
+	if first.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", first.Type)
 	}
 	if first.Layout == nil || first.Layout.ActiveWindowID != w2.ID {
@@ -968,7 +968,7 @@ func TestCommandMutationBroadcastsDeferredHistoryWhenActiveWindowChanges(t *test
 	}
 
 	second := readMsgWithTimeout(t, peerConn)
-	if second.Type != MsgTypePaneHistory {
+	if second.Type != proto.MsgTypePaneHistory {
 		t.Fatalf("second message type = %v, want deferred pane history", second.Type)
 	}
 	if second.PaneID != pane2.ID {
@@ -976,7 +976,7 @@ func TestCommandMutationBroadcastsDeferredHistoryWhenActiveWindowChanges(t *test
 	}
 
 	third := readMsgWithTimeout(t, peerConn)
-	if third.Type != MsgTypePaneOutput {
+	if third.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("third message type = %v, want pane output", third.Type)
 	}
 	if third.PaneID != pane2.ID {
@@ -1034,7 +1034,7 @@ func TestHandleAttachBroadcastsResizeLayoutBeforeQueuedPaneOutput(t *testing.T) 
 	pane.FeedOutput([]byte("resize-redraw"))
 
 	first := readMsgWithTimeout(t, peerConn)
-	if first.Type != MsgTypeLayout {
+	if first.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout before queued pane output", first.Type)
 	}
 	if first.Layout == nil || first.Layout.Width != 120 || first.Layout.Height != 39 {
@@ -1042,7 +1042,7 @@ func TestHandleAttachBroadcastsResizeLayoutBeforeQueuedPaneOutput(t *testing.T) 
 	}
 
 	second := readMsgWithTimeout(t, peerConn)
-	if second.Type != MsgTypePaneOutput {
+	if second.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second message type = %v, want pane output", second.Type)
 	}
 	if second.PaneID != pane.ID || string(second.PaneData) != "resize-redraw" {
@@ -1160,7 +1160,7 @@ func TestResizeFromNonInteractiveClientDoesNotResizeSession(t *testing.T) {
 	waitForPause(t, paused)
 	release()
 
-	if err := writeMsgOnConn(attachConn, &Message{Type: MsgTypeResize, Cols: 60, Rows: 20}); err != nil {
+	if err := writeMsgOnConn(attachConn, &proto.Message{Type: proto.MsgTypeResize, Cols: 60, Rows: 20}); err != nil {
 		t.Fatalf("WriteMsg resize: %v", err)
 	}
 
@@ -2209,13 +2209,13 @@ func TestUIEventCmdClientFocusAlwaysIncrementsGeneration(t *testing.T) {
 	}
 }
 
-func readMsgWithTimeout(t *testing.T, conn net.Conn) *Message {
+func readMsgWithTimeout(t *testing.T, conn net.Conn) *proto.Message {
 	t.Helper()
 
 	return readMsgWithTimeoutDuration(t, conn, time.Second)
 }
 
-func readMsgWithTimeoutDuration(t *testing.T, conn net.Conn, timeout time.Duration) *Message {
+func readMsgWithTimeoutDuration(t *testing.T, conn net.Conn, timeout time.Duration) *proto.Message {
 	t.Helper()
 
 	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
@@ -2231,7 +2231,7 @@ func readMsgWithTimeoutDuration(t *testing.T, conn net.Conn, timeout time.Durati
 	return msg
 }
 
-func readUntil(t *testing.T, conn net.Conn, want func(*Message) bool) *Message {
+func readUntil(t *testing.T, conn net.Conn, want func(*proto.Message) bool) *proto.Message {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {

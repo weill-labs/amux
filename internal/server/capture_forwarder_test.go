@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/weill-labs/amux/internal/proto"
+)
 
 func TestCaptureForwarderRoutesOnlyMatchingResponses(t *testing.T) {
 	t.Parallel()
@@ -14,36 +18,36 @@ func TestCaptureForwarderRoutesOnlyMatchingResponses(t *testing.T) {
 		// modelling a request that timed out on the server.
 		cancelStale bool
 		from        *clientConn
-		response    *Message
+		response    *proto.Message
 		wantRoute   bool
 	}{
 		{
 			name:        "late reply to cancelled request is dropped",
 			cancelStale: true,
 			from:        sentTo,
-			response:    &Message{Type: MsgTypeCaptureResponse, CmdOutput: "stale", CaptureRequestID: 1},
+			response:    &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "stale", CaptureRequestID: 1},
 		},
 		{
 			name:     "reply from another client is dropped",
 			from:     otherClient,
-			response: &Message{Type: MsgTypeCaptureResponse, CmdOutput: "other", CaptureRequestID: 2},
+			response: &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "other", CaptureRequestID: 2},
 		},
 		{
 			name:     "legacy reply without id from another client is dropped",
 			from:     otherClient,
-			response: &Message{Type: MsgTypeCaptureResponse, CmdOutput: "other"},
+			response: &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "other"},
 		},
 		{
 			name:        "reply echoing current id is delivered",
 			cancelStale: true,
 			from:        sentTo,
-			response:    &Message{Type: MsgTypeCaptureResponse, CmdOutput: "fresh", CaptureRequestID: 2},
+			response:    &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "fresh", CaptureRequestID: 2},
 			wantRoute:   true,
 		},
 		{
 			name:      "legacy reply without id from same client is delivered",
 			from:      sentTo,
-			response:  &Message{Type: MsgTypeCaptureResponse, CmdOutput: "legacy"},
+			response:  &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: "legacy"},
 			wantRoute: true,
 		},
 	}
@@ -56,23 +60,23 @@ func TestCaptureForwarderRoutesOnlyMatchingResponses(t *testing.T) {
 			send := func(*captureRequest) {}
 
 			if tt.cancelStale {
-				stale := &captureRequest{id: 1, client: sentTo, reply: make(chan *Message, 1)}
+				stale := &captureRequest{id: 1, client: sentTo, reply: make(chan *proto.Message, 1)}
 				f.enqueue(stale, send)
 				f.cancel(stale.id, send)
 			}
-			live := &captureRequest{id: 2, client: sentTo, reply: make(chan *Message, 1)}
-			queued := &captureRequest{id: 3, client: sentTo, reply: make(chan *Message, 1)}
+			live := &captureRequest{id: 2, client: sentTo, reply: make(chan *proto.Message, 1)}
+			queued := &captureRequest{id: 3, client: sentTo, reply: make(chan *proto.Message, 1)}
 			f.enqueue(live, send)
 			f.enqueue(queued, send)
 
 			f.routeResponse(tt.from, tt.response, send)
 
-			var got *Message
+			var got *proto.Message
 			select {
 			case got = <-live.reply:
 			default:
 			}
-			wantReply, wantCurrent := (*Message)(nil), live.id
+			wantReply, wantCurrent := (*proto.Message)(nil), live.id
 			if tt.wantRoute {
 				wantReply, wantCurrent = tt.response, queued.id
 			}

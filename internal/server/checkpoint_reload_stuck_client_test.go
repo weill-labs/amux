@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/testenv"
 )
 
@@ -66,7 +67,7 @@ func TestReloadProceedsPastClientThatStoppedReading(t *testing.T) {
 	reloaded := make(chan error, 1)
 	go func() { reloaded <- srv.Reload("/injected/amux") }()
 
-	if msg := readMsgWithTimeout(t, healthyPeer); msg.Type != MsgTypeServerReload {
+	if msg := readMsgWithTimeout(t, healthyPeer); msg.Type != proto.MsgTypeServerReload {
 		t.Fatalf("healthy client got message type %v, want server reload", msg.Type)
 	}
 	select {
@@ -144,14 +145,14 @@ func TestReloadLeavesReturningClientsToTheNewServer(t *testing.T) {
 			t.Fatalf("net.Dial: %v", err)
 		}
 		t.Cleanup(func() { _ = conn.Close() })
-		if err := writeMsgOnConn(conn, &Message{Type: MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 24}); err != nil {
+		if err := writeMsgOnConn(conn, &proto.Message{Type: proto.MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 24}); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 		return conn
 	}
 	healthy := []net.Conn{attach(), attach()}
 	for _, conn := range healthy {
-		readUntilType(t, conn, MsgTypeLayout)
+		readUntilType(t, conn, proto.MsgTypeLayout)
 	}
 	stuckConn, stuckPeer := net.Pipe()
 	defer stuckPeer.Close()
@@ -166,7 +167,7 @@ func TestReloadLeavesReturningClientsToTheNewServer(t *testing.T) {
 	go func() { reloaded <- srv.Reload("/injected/amux") }()
 
 	for i, conn := range healthy {
-		readUntilType(t, conn, MsgTypeServerReload)
+		readUntilType(t, conn, proto.MsgTypeServerReload)
 		_ = conn.Close()
 		healthy[i] = attach()
 	}
@@ -183,12 +184,12 @@ func TestReloadLeavesReturningClientsToTheNewServer(t *testing.T) {
 		t.Errorf("old server had accepted %d returning clients at the exec, want 0", attachedAtExec)
 	}
 	for _, conn := range healthy {
-		readUntilType(t, conn, MsgTypeLayout)
+		readUntilType(t, conn, proto.MsgTypeLayout)
 	}
 }
 
 // readUntilType reads messages from conn until one has type want.
-func readUntilType(t *testing.T, conn net.Conn, want MsgType) {
+func readUntilType(t *testing.T, conn net.Conn, want proto.MsgType) {
 	t.Helper()
 	for readMsgWithTimeoutDuration(t, conn, 5*time.Second).Type != want {
 	}
@@ -201,7 +202,7 @@ func TestSendBroadcastSyncClosesClientThatStoppedReading(t *testing.T) {
 	defer peer.Close()
 	w := newClientWriter(conn)
 
-	if w.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, 10*time.Millisecond) {
+	if w.sendBroadcastSync(&proto.Message{Type: proto.MsgTypeServerReload}, 10*time.Millisecond) {
 		t.Fatal("sendBroadcastSync() = true, want false for a client that never reads")
 	}
 	select {

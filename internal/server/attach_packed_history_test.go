@@ -35,7 +35,7 @@ func TestPackedPaneHistoryMessages(t *testing.T) {
 
 			var parts []string
 			for i, msg := range msgs {
-				if msg.Type != MsgTypePaneHistory || msg.PaneID != 7 {
+				if msg.Type != proto.MsgTypePaneHistory || msg.PaneID != 7 {
 					t.Fatalf("message %d = type %v pane %d, want pane history for pane 7", i, msg.Type, msg.PaneID)
 				}
 				if want := i < len(msgs)-1; msg.HistoryPagesMore != want {
@@ -53,7 +53,7 @@ func TestPackedPaneHistoryMessages(t *testing.T) {
 // attachHistoryMessages attaches a client with caps to a session whose
 // only pane holds rows lines of history, and returns the history messages
 // of the attach bootstrap.
-func attachHistoryMessages(t *testing.T, caps proto.ClientCapabilities, rows int) (*mux.Pane, []*Message) {
+func attachHistoryMessages(t *testing.T, caps proto.ClientCapabilities, rows int) (*mux.Pane, []*proto.Message) {
 	t.Helper()
 
 	srv, sess, cleanup := newCommandTestSession(t)
@@ -84,8 +84,8 @@ func attachHistoryMessages(t *testing.T, caps proto.ClientCapabilities, rows int
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.handleAttach(newClientConn(serverConn), &Message{
-			Type:               MsgTypeAttach,
+		srv.handleAttach(newClientConn(serverConn), &proto.Message{
+			Type:               proto.MsgTypeAttach,
 			Session:            sess.Name,
 			Cols:               width,
 			Rows:               3,
@@ -101,16 +101,16 @@ func attachHistoryMessages(t *testing.T, caps proto.ClientCapabilities, rows int
 		}
 	})
 
-	if msg := readMsgWithTimeoutDuration(t, peerConn, 15*time.Second); msg.Type != MsgTypeLayout {
+	if msg := readMsgWithTimeoutDuration(t, peerConn, 15*time.Second); msg.Type != proto.MsgTypeLayout {
 		t.Fatalf("first message type = %v, want layout", msg.Type)
 	}
-	var history []*Message
+	var history []*proto.Message
 	for {
 		msg := readMsgWithTimeoutDuration(t, peerConn, 15*time.Second)
-		if msg.Type == MsgTypePaneOutput {
+		if msg.Type == proto.MsgTypePaneOutput {
 			return pane, history
 		}
-		if msg.Type != MsgTypePaneHistory {
+		if msg.Type != proto.MsgTypePaneHistory {
 			t.Fatalf("unexpected bootstrap message: %+v", msg)
 		}
 		history = append(history, msg)
@@ -188,7 +188,7 @@ func TestResetCommandBroadcastsClearedPackedHistory(t *testing.T) {
 	}
 
 	msg := readMsgWithTimeout(t, peerConn)
-	if msg.Type != MsgTypePaneHistory || msg.HistoryPages == nil || msg.HistoryPagesMore {
+	if msg.Type != proto.MsgTypePaneHistory || msg.HistoryPages == nil || msg.HistoryPagesMore {
 		t.Fatalf("first broadcast = %+v, want one packed pane history message", msg)
 	}
 	emu := vt.NewEmulator(80, 22)

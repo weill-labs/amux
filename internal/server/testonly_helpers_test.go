@@ -74,7 +74,7 @@ func (s *Session) notifyClipboardWaiters(gen uint64, payload string) {
 	s.ensureWaiters().clipboardWaiters.notify(gen, payload)
 }
 
-func chunkPaneHistoryMessages(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool) ([]*Message, error) {
+func chunkPaneHistoryMessages(paneID uint32, history []proto.StyledLine, maxChunkSize int, binaryPaneHistory bool) ([]*proto.Message, error) {
 	if len(history) == 0 {
 		return nil, nil
 	}
@@ -82,7 +82,7 @@ func chunkPaneHistoryMessages(paneID uint32, history []proto.StyledLine, maxChun
 		return nil, fmt.Errorf("invalid pane history chunk size: %d", maxChunkSize)
 	}
 
-	messages := make([]*Message, 0, 1)
+	messages := make([]*proto.Message, 0, 1)
 	for start := 0; start < len(history); {
 		end, err := findPaneHistoryChunkEnd(paneID, history, start, maxChunkSize, proto.MaxPaneHistoryCells, binaryPaneHistory)
 		if err != nil {

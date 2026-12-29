@@ -16,6 +16,7 @@ import (
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/eventloop"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // Reload checkpoints the server state and exec's the new binary.
@@ -186,7 +187,7 @@ func (s *Server) notifyClientsOfReload(sess *Session, clients []*clientConn) {
 	var wg sync.WaitGroup
 	for _, c := range clients {
 		wg.Go(func() {
-			if !c.sendBroadcastSync(&Message{Type: MsgTypeServerReload, Text: BuildVersion}, timeout) {
+			if !c.sendBroadcastSync(&proto.Message{Type: proto.MsgTypeServerReload, Text: BuildVersion}, timeout) {
 				sess.logger.Warn("dropped unresponsive client during hot reload",
 					"event", "hot_reload",
 					"client_id", c.ID,

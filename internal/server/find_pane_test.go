@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func TestSessionFindPaneByRef(t *testing.T) {
@@ -157,15 +158,15 @@ func TestKillOrphanedPaneViaFallback(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if msg.Type == MsgTypeCmdResult {
+			if msg.Type == proto.MsgTypeCmdResult {
 				results <- cmdResult{output: msg.CmdOutput, cmdErr: msg.CmdErr}
 				return
 			}
 		}
 	}()
 
-	go cc.handleCommand(srv, sess, &Message{
-		Type:    MsgTypeCommand,
+	go cc.handleCommand(srv, sess, &proto.Message{
+		Type:    proto.MsgTypeCommand,
 		CmdName: "kill",
 		CmdArgs: []string{"orphan-pane"},
 	})

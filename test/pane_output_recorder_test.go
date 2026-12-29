@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/server"
 )
 
 // paneOutputRecorder attaches a second client to a test session and records
@@ -35,8 +34,8 @@ func newPaneOutputRecorder(tb testing.TB, sockPath, session string, cols, rows i
 	}
 
 	caps := proto.KnownClientCapabilities()
-	if err := writeMsgOnConn(conn, &server.Message{
-		Type:               server.MsgTypeAttach,
+	if err := writeMsgOnConn(conn, &proto.Message{
+		Type:               proto.MsgTypeAttach,
 		Session:            session,
 		Cols:               cols,
 		Rows:               rows,
@@ -129,14 +128,14 @@ func (r *paneOutputRecorder) readLoop() {
 			return
 		}
 		switch msg.Type {
-		case server.MsgTypeLayout:
+		case proto.MsgTypeLayout:
 			r.readyOnce.Do(func() { close(r.ready) })
-		case server.MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			r.mu.Lock()
 			r.paneData[msg.PaneID] = append(r.paneData[msg.PaneID], msg.PaneData...)
 			r.mu.Unlock()
 			r.notifyUpdate()
-		case server.MsgTypeExit:
+		case proto.MsgTypeExit:
 			r.readyOnce.Do(func() { close(r.ready) })
 			return
 		}

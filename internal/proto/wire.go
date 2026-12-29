@@ -212,17 +212,8 @@ const (
 	wireFormatBinary byte = 0x01
 )
 
-// WriteMsg encodes and writes a message to w.
-//
-// The stateless helper only uses the always-on compact PaneOutput frame.
-// Connection-scoped writers can also opt PaneHistory into compact binary via
-// SetBinaryPaneHistory when both peers negotiated support.
-func WriteMsg(w io.Writer, msg *Message) error {
-	if msg.Type == MsgTypePaneOutput {
-		return writePaneOutputBinary(w, msg)
-	}
-	return writeMsgGob(w, msg)
-}
+// WriteMsg writes one self-contained message to w.
+func WriteMsg(w io.Writer, msg *Message) error { return NewWriter(w).WriteMsg(msg) }
 
 // writePaneOutputBinary writes a PaneOutput message using compact binary
 // framing: [0x01][paneID:4 BE][length:4 BE][data].
@@ -244,16 +235,6 @@ func writePaneOutputBinary(w io.Writer, msg *Message) error {
 	return nil
 }
 
-// writeMsgGob writes a gob-encoded message with format:
-// [0x00][length:4 BE][gob payload].
-func writeMsgGob(w io.Writer, msg *Message) error {
-	var buf bytes.Buffer
-	if err := gob.NewEncoder(&buf).Encode(msg); err != nil {
-		return fmt.Errorf("encoding message: %w", err)
-	}
-	return writeGobFrame(w, buf.Bytes())
-}
-
 func writeGobFrame(w io.Writer, payload []byte) error {
 	// Header: 1 (discriminator) + 4 (length) = 5 bytes
 	var hdr [5]byte
@@ -267,22 +248,8 @@ func writeGobFrame(w io.Writer, payload []byte) error {
 	return err
 }
 
-// ReadMsg reads a message from r. It inspects the first byte to determine
-// whether the message uses binary PaneOutput encoding or gob encoding.
-func ReadMsg(r io.Reader) (*Message, error) {
-	var disc [1]byte
-	if _, err := io.ReadFull(r, disc[:]); err != nil {
-		return nil, err
-	}
-
-	if disc[0] == wireFormatBinary {
-		return readPaneOutputBinary(r)
-	}
-	if disc[0] == wireFormatPaneHistory {
-		return readPaneHistoryBinary(r)
-	}
-	return readMsgGob(r)
-}
+// ReadMsg reads one self-contained message from r.
+func ReadMsg(r io.Reader) (*Message, error) { return NewReader(r).ReadMsg() }
 
 // readPaneOutputBinary reads the remainder of a binary PaneOutput message
 // after the discriminator byte has been consumed.
@@ -312,35 +279,6 @@ func readPaneOutputBinary(r io.Reader) (*Message, error) {
 		PaneID:   paneID,
 		PaneData: data,
 	}, nil
-}
-
-// readMsgGob reads the remainder of a gob-encoded message after the
-// discriminator byte has been consumed. Format: [length:4 BE][gob payload].
-func readMsgGob(r io.Reader) (*Message, error) {
-	var lenBuf [4]byte
-	if _, err := io.ReadFull(r, lenBuf[:]); err != nil {
-		return nil, err
-	}
-	length := binary.BigEndian.Uint32(lenBuf[:])
-
-	if length > maxMessageSize {
-		return nil, fmt.Errorf("message too large: %d bytes", length)
-	}
-
-	msg := &Message{}
-	lr := &io.LimitedReader{R: r, N: int64(length)}
-	// Stream gob directly from the connection so large bootstrap history
-	// messages do not require a second full-message buffer on the client.
-	if err := gob.NewDecoder(lr).Decode(msg); err != nil {
-		return nil, fmt.Errorf("decoding message: %w", err)
-	}
-	if lr.N > 0 {
-		if _, err := io.Copy(io.Discard, lr); err != nil {
-			return nil, fmt.Errorf("discarding message tail: %w", err)
-		}
-	}
-
-	return msg, nil
 }
 
 func (r *Reader) readMsgGob() (*Message, error) {

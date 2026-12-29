@@ -488,13 +488,7 @@ func (p *Pane) drainResponsesDiscard(emulator TerminalEmulator, done chan struct
 		defer close(done)
 	}
 	defer closeTerminalResponsePipe(emulator)
-	buf := make([]byte, 1024)
-	for {
-		_, err := emulator.Read(buf)
-		if err != nil {
-			return
-		}
-	}
+	_, _ = io.Copy(io.Discard, emulator)
 }
 
 type terminalResponsePipeCloser interface {

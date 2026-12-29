@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 const respawnWaitTimeout = 10 * time.Second
@@ -76,10 +77,10 @@ func TestRespawnCommandRestartsLocalPaneInPlace(t *testing.T) {
 		t.Fatalf("respawn output = %q, want confirmation", res.output)
 	}
 
-	msg := readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypePaneHistory && msg.PaneID == pane.ID
+	msg := readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypePaneHistory && msg.PaneID == pane.ID
 	})
-	if msg.Type != MsgTypePaneHistory {
+	if msg.Type != proto.MsgTypePaneHistory {
 		t.Fatalf("first broadcast type = %v, want pane history", msg.Type)
 	}
 	if msg.PaneID != pane.ID {
@@ -89,10 +90,10 @@ func TestRespawnCommandRestartsLocalPaneInPlace(t *testing.T) {
 		t.Fatalf("history after respawn = %#v, want empty", msg.History)
 	}
 
-	msg = readUntil(t, peerConn, func(msg *Message) bool {
-		return msg.Type == MsgTypePaneOutput && msg.PaneID == pane.ID && bytes.HasPrefix(msg.PaneData, []byte("\x1bc"))
+	msg = readUntil(t, peerConn, func(msg *proto.Message) bool {
+		return msg.Type == proto.MsgTypePaneOutput && msg.PaneID == pane.ID && bytes.HasPrefix(msg.PaneData, []byte("\x1bc"))
 	})
-	if msg.Type != MsgTypePaneOutput {
+	if msg.Type != proto.MsgTypePaneOutput {
 		t.Fatalf("second broadcast type = %v, want pane output", msg.Type)
 	}
 	if msg.PaneID != pane.ID {

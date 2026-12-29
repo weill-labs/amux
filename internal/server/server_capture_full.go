@@ -285,40 +285,40 @@ func serverWindowInfo(windows []*mux.Window, activeWindowID uint32) []render.Win
 	return out
 }
 
-func (s *Session) captureFullSessionDirect(args []string) *Message {
+func (s *Session) captureFullSessionDirect(args []string) *proto.Message {
 	req := caputil.ParseArgs(args)
 	if err := caputil.ValidateScreenRequest(req); err != nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 	if req.HistoryMode && !req.FormatJSON {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "--history requires a pane target"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "--history requires a pane target"}
 	}
 
 	snap, err := s.captureFullSessionSnapshot(caputil.IncludeStyles(req) && req.HistoryMode)
 	if err != nil {
 		if req.FormatJSON {
-			return &Message{Type: MsgTypeCmdResult, CmdOutput: caputil.JSONErrorOutput(false, "state_unavailable", err.Error()) + "\n"}
+			return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: caputil.JSONErrorOutput(false, "state_unavailable", err.Error()) + "\n"}
 		}
-		return &Message{Type: MsgTypeCmdResult, CmdErr: err.Error()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 	}
 
 	switch {
 	case req.FormatJSON:
 		capture := snap.buildJSON(req, s.captureAgentStatus(snap.agentStatusPanes()))
 		out, _ := json.MarshalIndent(capture, "", "  ")
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: string(out) + "\n"}
 	case req.ColorMap:
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: render.ExtractColorMap(snap.renderANSI(), snap.width, snap.height) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: render.ExtractColorMap(snap.renderANSI(), snap.width, snap.height) + "\n"}
 	case req.IncludeANSI:
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: snap.renderANSI()}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: snap.renderANSI()}
 	default:
-		return &Message{Type: MsgTypeCmdResult, CmdOutput: render.MaterializeGrid(snap.renderANSI(), snap.width, snap.height)}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: render.MaterializeGrid(snap.renderANSI(), snap.width, snap.height)}
 	}
 }
 
-func captureFullSessionLocally(ctx *CommandContext, args []string) *Message {
+func captureFullSessionLocally(ctx *CommandContext, args []string) *proto.Message {
 	if ctx == nil || ctx.Sess == nil {
-		return &Message{Type: MsgTypeCmdResult, CmdErr: "no session"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "no session"}
 	}
 	return ctx.Sess.captureFullSessionDirect(args)
 }

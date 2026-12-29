@@ -8,6 +8,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 func newActorRecordingPane(sess *Session, id uint32, name string, sink *bytes.Buffer) *mux.Pane {
@@ -43,7 +44,7 @@ func runTestCommandWithActor(t *testing.T, srv *Server, sess *Session, actorPane
 			if err != nil {
 				return
 			}
-			if msg.Type == MsgTypeCmdResult {
+			if msg.Type == proto.MsgTypeCmdResult {
 				results <- struct {
 					output string
 					cmdErr string
@@ -53,8 +54,8 @@ func runTestCommandWithActor(t *testing.T, srv *Server, sess *Session, actorPane
 		}
 	}()
 
-	msg := &Message{
-		Type:        MsgTypeCommand,
+	msg := &proto.Message{
+		Type:        proto.MsgTypeCommand,
 		CmdName:     name,
 		CmdArgs:     args,
 		ActorPaneID: actorPaneID,

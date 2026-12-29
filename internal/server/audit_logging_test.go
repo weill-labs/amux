@@ -13,6 +13,7 @@ import (
 	charmlog "github.com/charmbracelet/log"
 	"github.com/weill-labs/amux/internal/auditlog"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // newAuditTestLogger returns a logger that writes into a locked buffer.
@@ -170,8 +171,8 @@ func TestHandleCommandAuditLogsCommandAndDuration(t *testing.T) {
 	commandDone := make(chan struct{})
 	go func() {
 		defer close(commandDone)
-		cc.handleCommand(srv, sess, &Message{
-			Type:    MsgTypeCommand,
+		cc.handleCommand(srv, sess, &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: "audit-ok",
 		})
 	}()

@@ -11,8 +11,8 @@ import (
 func TestCloneMessageDeepCopiesPaneHistorySlices(t *testing.T) {
 	t.Parallel()
 
-	original := &Message{
-		Type:    MsgTypePaneHistory,
+	original := &proto.Message{
+		Type:    proto.MsgTypePaneHistory,
 		PaneID:  9,
 		History: []string{"plain"},
 		StyledHistory: []proto.StyledLine{

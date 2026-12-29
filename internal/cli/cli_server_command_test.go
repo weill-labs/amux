@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weill-labs/amux/internal/server"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // fakeCommandServer reads one command message from conn, reports it on got,
 // then writes replies in order and closes conn.
-func fakeCommandServer(conn net.Conn, replies []*server.Message, got chan<- *server.Message) {
+func fakeCommandServer(conn net.Conn, replies []*proto.Message, got chan<- *proto.Message) {
 	defer conn.Close()
-	msg, err := server.NewReader(conn).ReadMsg()
+	msg, err := proto.NewReader(conn).ReadMsg()
 	if err != nil {
 		got <- nil
 		return
 	}
 	got <- msg
-	w := server.NewWriter(conn)
+	w := proto.NewWriter(conn)
 	for _, reply := range replies {
 		if err := w.WriteMsg(reply); err != nil {
 			return
@@ -40,29 +40,29 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write fa
 func TestExchangeServerCommand(t *testing.T) {
 	t.Parallel()
 
-	result := func(out, errText string) *server.Message {
-		return &server.Message{Type: server.MsgTypeCmdResult, CmdOutput: out, CmdErr: errText}
+	result := func(out, errText string) *proto.Message {
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: out, CmdErr: errText}
 	}
-	bell := &server.Message{Type: server.MsgTypeBell}
-	layout := &server.Message{Type: server.MsgTypeLayout}
+	bell := &proto.Message{Type: proto.MsgTypeBell}
+	layout := &proto.Message{Type: proto.MsgTypeLayout}
 
 	tests := []struct {
 		name    string
 		opts    serverCommandOptions
-		replies []*server.Message
+		replies []*proto.Message
 		failOut bool
 		wantOut string
 		wantErr string
 		wantEOF bool
 	}{
-		{name: "writes result output", replies: []*server.Message{result("ok\n", "")}, wantOut: "ok\n"},
-		{name: "returns result error", replies: []*server.Message{result("ignored", "boom")}, wantErr: "boom"},
-		{name: "skips non-result messages", replies: []*server.Message{layout, result("ok", "")}, wantOut: "ok"},
-		{name: "echoes bells when asked", opts: serverCommandOptions{echoBell: true}, replies: []*server.Message{bell, result("ok", "")}, wantOut: "\aok"},
-		{name: "skips bells by default", replies: []*server.Message{bell, result("ok", "")}, wantOut: "ok"},
-		{name: "connection closed before result", replies: []*server.Message{layout}, wantEOF: true},
-		{name: "bell write error", opts: serverCommandOptions{echoBell: true}, replies: []*server.Message{bell}, failOut: true, wantErr: "write failed"},
-		{name: "output write error", replies: []*server.Message{result("ok", "")}, failOut: true, wantErr: "write failed"},
+		{name: "writes result output", replies: []*proto.Message{result("ok\n", "")}, wantOut: "ok\n"},
+		{name: "returns result error", replies: []*proto.Message{result("ignored", "boom")}, wantErr: "boom"},
+		{name: "skips non-result messages", replies: []*proto.Message{layout, result("ok", "")}, wantOut: "ok"},
+		{name: "echoes bells when asked", opts: serverCommandOptions{echoBell: true}, replies: []*proto.Message{bell, result("ok", "")}, wantOut: "\aok"},
+		{name: "skips bells by default", replies: []*proto.Message{bell, result("ok", "")}, wantOut: "ok"},
+		{name: "connection closed before result", replies: []*proto.Message{layout}, wantEOF: true},
+		{name: "bell write error", opts: serverCommandOptions{echoBell: true}, replies: []*proto.Message{bell}, failOut: true, wantErr: "write failed"},
+		{name: "output write error", replies: []*proto.Message{result("ok", "")}, failOut: true, wantErr: "write failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestExchangeServerCommand(t *testing.T) {
 
 			clientConn, serverConn := net.Pipe()
 			defer clientConn.Close()
-			got := make(chan *server.Message, 1)
+			got := make(chan *proto.Message, 1)
 			go fakeCommandServer(serverConn, tt.replies, got)
 
 			var out bytes.Buffer
@@ -81,7 +81,7 @@ func TestExchangeServerCommand(t *testing.T) {
 			err := exchangeServerCommand(clientConn, w, "list", []string{"--no-cwd"}, tt.opts)
 
 			msg := <-got
-			if msg == nil || msg.Type != server.MsgTypeCommand || msg.CmdName != "list" || len(msg.CmdArgs) != 1 || msg.CmdArgs[0] != "--no-cwd" {
+			if msg == nil || msg.Type != proto.MsgTypeCommand || msg.CmdName != "list" || len(msg.CmdArgs) != 1 || msg.CmdArgs[0] != "--no-cwd" {
 				t.Fatalf("server got %+v, want list command with --no-cwd", msg)
 			}
 			switch {
@@ -184,8 +184,8 @@ func TestRunServerCommandAtPath(t *testing.T) {
 						conn.Close()
 						return
 					}
-					got := make(chan *server.Message, 1)
-					fakeCommandServer(conn, []*server.Message{{Type: server.MsgTypeCmdResult, CmdOutput: "ok"}}, got)
+					got := make(chan *proto.Message, 1)
+					fakeCommandServer(conn, []*proto.Message{{Type: proto.MsgTypeCmdResult, CmdOutput: "ok"}}, got)
 				}()
 			}
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/server"
 )
 
@@ -21,8 +22,8 @@ func TestHealthyClientsSurviveReloadThatDropsStuckClient(t *testing.T) {
 		t.Fatalf("dial server: %v", err)
 	}
 	defer stuck.Close()
-	attach := &server.Message{Type: server.MsgTypeAttach, Session: h.session, Cols: 80, Rows: 24}
-	if err := server.NewWriter(stuck).WriteMsg(attach); err != nil {
+	attach := &proto.Message{Type: proto.MsgTypeAttach, Session: h.session, Cols: 80, Rows: 24}
+	if err := proto.NewWriter(stuck).WriteMsg(attach); err != nil {
 		t.Fatalf("attach stuck client: %v", err)
 	}
 	// More output than the socket buffers hold, so the server's write to the

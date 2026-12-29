@@ -14,7 +14,6 @@ import (
 	"github.com/weill-labs/amux/internal/client"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
-	"github.com/weill-labs/amux/internal/server"
 )
 
 // headlessClient is a lightweight attached client that maintains emulators
@@ -31,7 +30,7 @@ type headlessClient struct {
 	conn       net.Conn
 	renderer   *client.Renderer
 	cmdReqs    chan headlessCommand
-	cmdResults chan *server.Message
+	cmdResults chan *proto.Message
 	closing    chan struct{}
 	done       chan struct{}
 	ready      chan struct{} // closed after first MsgTypeLayout is processed
@@ -40,8 +39,8 @@ type headlessClient struct {
 }
 
 type headlessCommand struct {
-	msg   *server.Message
-	reply chan *server.Message
+	msg   *proto.Message
+	reply chan *proto.Message
 }
 
 const defaultHeadlessCommandTimeout = 10 * time.Second
@@ -67,7 +66,7 @@ func newHeadlessClient(sockPath, session string, cols, rows int) (*headlessClien
 		caps:       caps,
 		renderer:   newTestRenderer(cols, rows),
 		cmdReqs:    make(chan headlessCommand),
-		cmdResults: make(chan *server.Message, 16),
+		cmdResults: make(chan *proto.Message, 16),
 		closing:    make(chan struct{}),
 		done:       make(chan struct{}),
 		ready:      make(chan struct{}),
@@ -97,7 +96,7 @@ func (hc *headlessClient) currentConn() net.Conn {
 	return hc.conn
 }
 
-func (hc *headlessClient) writeConn(conn net.Conn, msg *server.Message) error {
+func (hc *headlessClient) writeConn(conn net.Conn, msg *proto.Message) error {
 	if conn == nil {
 		return fmt.Errorf("headless client not connected")
 	}
@@ -139,8 +138,8 @@ func (hc *headlessClient) reconnect(timeout time.Duration) error {
 
 		conn, err := dialHeadlessSocket(hc.sockPath, 250*time.Millisecond)
 		if err == nil {
-			if err := writeMsgOnConn(conn, &server.Message{
-				Type:               server.MsgTypeAttach,
+			if err := writeMsgOnConn(conn, &proto.Message{
+				Type:               proto.MsgTypeAttach,
 				Session:            hc.session,
 				Cols:               hc.cols,
 				Rows:               hc.rows,
@@ -179,8 +178,8 @@ func (hc *headlessClient) resize(cols, rows int) {
 	if conn == nil {
 		return
 	}
-	_ = hc.writeConn(conn, &server.Message{
-		Type: server.MsgTypeResize,
+	_ = hc.writeConn(conn, &proto.Message{
+		Type: proto.MsgTypeResize,
 		Cols: cols,
 		Rows: rows,
 	})
@@ -198,54 +197,54 @@ func (hc *headlessClient) sendUIEvent(name string) {
 	if conn == nil {
 		return
 	}
-	_ = hc.writeConn(conn, &server.Message{
-		Type:    server.MsgTypeUIEvent,
+	_ = hc.writeConn(conn, &proto.Message{
+		Type:    proto.MsgTypeUIEvent,
 		UIEvent: name,
 	})
 }
 
 // runCommand sends a server command over the attached client connection and
 // waits for the single CmdResult reply.
-func (hc *headlessClient) runCommand(cmdName string, args ...string) *server.Message {
+func (hc *headlessClient) runCommand(cmdName string, args ...string) *proto.Message {
 	return hc.runCommandWithTimeout(defaultHeadlessCommandTimeout, cmdName, args...)
 }
 
-func (hc *headlessClient) runCommandWithTimeout(timeout time.Duration, cmdName string, args ...string) *server.Message {
+func (hc *headlessClient) runCommandWithTimeout(timeout time.Duration, cmdName string, args ...string) *proto.Message {
 	req := headlessCommand{
-		msg: &server.Message{
-			Type:    server.MsgTypeCommand,
+		msg: &proto.Message{
+			Type:    proto.MsgTypeCommand,
 			CmdName: cmdName,
 			CmdArgs: args,
 		},
-		reply: make(chan *server.Message, 1),
+		reply: make(chan *proto.Message, 1),
 	}
 
 	select {
 	case hc.cmdReqs <- req:
 	case <-hc.closing:
-		return &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 	case <-hc.done:
-		return &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 	}
 
 	select {
 	case msg := <-req.reply:
 		return msg
 	case <-time.After(timeout):
-		return &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "timeout waiting for command result"}
+		return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "timeout waiting for command result"}
 	case <-hc.closing:
 		select {
 		case msg := <-req.reply:
 			return msg
 		default:
-			return &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+			return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 		}
 	case <-hc.done:
 		select {
 		case msg := <-req.reply:
 			return msg
 		default:
-			return &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+			return &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 		}
 	}
 }
@@ -260,11 +259,11 @@ func (hc *headlessClient) commandLoop() {
 		case req := <-hc.cmdReqs:
 			conn := hc.currentConn()
 			if conn == nil {
-				req.reply <- &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client not connected"}
+				req.reply <- &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client not connected"}
 				continue
 			}
 			if err := hc.writeConn(conn, req.msg); err != nil {
-				req.reply <- &server.Message{Type: server.MsgTypeCmdResult, CmdErr: err.Error()}
+				req.reply <- &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: err.Error()}
 				hc.clearConn(conn)
 				_ = conn.Close()
 				continue
@@ -274,10 +273,10 @@ func (hc *headlessClient) commandLoop() {
 			case msg := <-hc.cmdResults:
 				req.reply <- msg
 			case <-hc.closing:
-				req.reply <- &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+				req.reply <- &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 				return
 			case <-hc.done:
-				req.reply <- &server.Message{Type: server.MsgTypeCmdResult, CmdErr: "headless client closed"}
+				req.reply <- &proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: "headless client closed"}
 				return
 			}
 		}
@@ -300,7 +299,7 @@ func (hc *headlessClient) shutdown(sendDetach bool) error {
 		waitForPeerClose := false
 		if conn != nil {
 			if sendDetach {
-				err = hc.writeConn(conn, &server.Message{Type: server.MsgTypeDetach})
+				err = hc.writeConn(conn, &proto.Message{Type: proto.MsgTypeDetach})
 				if err == nil {
 					// Half-close after detach so the server can decode the detach
 					// frame before observing EOF on the socket.
@@ -364,29 +363,29 @@ func (hc *headlessClient) readLoop() {
 			continue
 		}
 		switch msg.Type {
-		case server.MsgTypeLayout:
+		case proto.MsgTypeLayout:
 			hc.renderer.HandleLayout(msg.Layout)
 			hc.readyOnce.Do(func() { close(hc.ready) })
-		case server.MsgTypeCmdResult:
+		case proto.MsgTypeCmdResult:
 			hc.cmdResults <- msg
-		case server.MsgTypePaneHistory:
+		case proto.MsgTypePaneHistory:
 			// Headless clients only serve screen captures, so retained history
 			// bootstrap can be ignored here.
-		case server.MsgTypePaneOutput:
+		case proto.MsgTypePaneOutput:
 			hc.renderer.HandlePaneOutput(msg.PaneID, msg.PaneData)
-		case server.MsgTypeCaptureRequest:
+		case proto.MsgTypeCaptureRequest:
 			resp := hc.renderer.HandleCaptureRequest(msg.CmdArgs, msg.AgentStatus)
 			resp.CaptureRequestID = msg.CaptureRequestID
 			if err := hc.writeConn(conn, resp); err != nil {
 				hc.clearConn(conn)
 				_ = conn.Close()
 			}
-		case server.MsgTypeTypeKeys:
+		case proto.MsgTypeTypeKeys:
 			// no-op: headless client doesn't process keystrokes
-		case server.MsgTypeServerReload:
+		case proto.MsgTypeServerReload:
 			hc.clearConn(conn)
 			_ = conn.Close()
-		case server.MsgTypeExit:
+		case proto.MsgTypeExit:
 			return
 		}
 	}
@@ -426,7 +425,7 @@ func TestNewHeadlessClientWaitsForCommandReadyState(t *testing.T) {
 		if err != nil {
 			return
 		}
-		if msg.Type != server.MsgTypeAttach {
+		if msg.Type != proto.MsgTypeAttach {
 			return
 		}
 
@@ -445,7 +444,7 @@ func TestNewHeadlessClientWaitsForCommandReadyState(t *testing.T) {
 			},
 			Panes: []proto.PaneSnapshot{{ID: 1, Name: "pane-1"}},
 		}
-		if err := writeMsgOnConn(conn, &server.Message{Type: server.MsgTypeLayout, Layout: layout}); err != nil {
+		if err := writeMsgOnConn(conn, &proto.Message{Type: proto.MsgTypeLayout, Layout: layout}); err != nil {
 			return
 		}
 		close(serverReady)
@@ -456,10 +455,10 @@ func TestNewHeadlessClientWaitsForCommandReadyState(t *testing.T) {
 		if err != nil {
 			return
 		}
-		if cmd.Type != server.MsgTypeCommand || cmd.CmdName != "cursor" || len(cmd.CmdArgs) != 1 || cmd.CmdArgs[0] != "layout" {
+		if cmd.Type != proto.MsgTypeCommand || cmd.CmdName != "cursor" || len(cmd.CmdArgs) != 1 || cmd.CmdArgs[0] != "layout" {
 			return
 		}
-		_ = writeMsgOnConn(conn, &server.Message{Type: server.MsgTypeCmdResult, CmdOutput: "1\n"})
+		_ = writeMsgOnConn(conn, &proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: "1\n"})
 		time.Sleep(20 * time.Millisecond)
 	}()
 
@@ -544,7 +543,7 @@ func TestHeadlessClientRunCommandConcurrent(t *testing.T) {
 
 	h := newServerHarness(t)
 
-	results := make(chan *server.Message, 2)
+	results := make(chan *proto.Message, 2)
 	var wg sync.WaitGroup
 	wg.Add(2)
 

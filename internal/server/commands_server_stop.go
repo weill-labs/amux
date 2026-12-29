@@ -77,7 +77,7 @@ func cmdStopServer(ctx *CommandContext) {
 			if err := sender.Flush(); err != nil {
 				return err
 			}
-			ctx.Sess.broadcast(&Message{Type: MsgTypeExit, Text: "server stopped by amux kill-server"})
+			ctx.Sess.broadcast(&proto.Message{Type: proto.MsgTypeExit, Text: "server stopped by amux kill-server"})
 			go ctx.Srv.Stop()
 			return nil
 		},
