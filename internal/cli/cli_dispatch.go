@@ -106,6 +106,12 @@ func runCLI(runtime Runtime, rawArgs []string) int {
 		runtime.PrintUsage()
 		return 1
 	}
+	if commandHelpRequested(args) {
+		// The command has no usage text (see commandUsage). Asking for help
+		// must still never run it.
+		fmt.Fprintf(runtime.Stderr, "amux %s: no help available\n", args[0])
+		return 1
+	}
 	return handler(invocation, args[1:])
 }
 

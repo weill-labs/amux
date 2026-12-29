@@ -60,11 +60,13 @@ var commandUsageByName = map[string]string{
 	"events":           "usage: amux events [--filter type1,type2] [--pane <ref>] [--client <id>] [--no-reconnect]",
 	"install-terminfo": "usage: amux install-terminfo",
 	"kill":             "usage: amux kill [--cleanup] [--timeout <duration>] [pane]",
+	"kill-server":      stopServerUsage,
 	"lead":             leadUsage,
 	"log":              logUsage,
 	"meta":             metaUsage,
 	"move":             moveUsage,
 	"new":              "usage: amux new [name]",
+	"reload-server":    "usage: amux reload-server",
 	"send-keys":        sendKeysUsage,
 	"spawn":            spawnUsage,
 	"swap":             swapUsage,
@@ -84,11 +86,30 @@ func isHelpFlag(arg string) bool {
 	return arg == "--help" || arg == "-h"
 }
 
-func MaybePrintCommandHelp(stdout io.Writer, args []string) bool {
+// takesNoArgs reports whether a command has no arguments, so that a help flag
+// after a stray one can only be a request for help.
+func takesNoArgs(name string) bool {
+	switch name {
+	case "install-terminfo", "reload-server":
+		return true
+	}
+	spec, ok := sessionCommandSpecs()[name]
+	return ok && spec.forward == forwardNoArgs
+}
+
+// commandHelpRequested reports whether args, a command name and its
+// arguments, ask for the command's help: a help flag as the first argument,
+// or anywhere for a command that takes none. Other commands look for a later
+// help flag themselves, because it may be data, as in the keys of send-keys.
+func commandHelpRequested(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
-	if !isHelpFlag(args[1]) {
+	return isHelpFlag(args[1]) || (takesNoArgs(args[0]) && hasHelpFlag(args[1:]))
+}
+
+func MaybePrintCommandHelp(stdout io.Writer, args []string) bool {
+	if !commandHelpRequested(args) {
 		return false
 	}
 	text, ok := commandUsage(args[0])

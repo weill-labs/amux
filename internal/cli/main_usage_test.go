@@ -407,7 +407,7 @@ func TestMainAllCommandsSupportLongHelp(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("%s --help exit code = %d, want 0\n%s", command, code, out)
 			}
-			want := "usage: amux " + command
+			want, _ := commandUsage(command)
 			if !strings.Contains(out, want) {
 				t.Fatalf("%s --help output = %q, want substring %q", command, out, want)
 			}
