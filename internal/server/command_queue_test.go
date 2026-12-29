@@ -403,7 +403,7 @@ func TestQueuedCommandCloseWindowLastWindowExitsSession(t *testing.T) {
 	w := newTestWindowWithPanes(t, sess, 1, "main", p1, p2)
 	setSessionLayoutForTest(t, sess, w.ID, []*mux.Window{w}, p1, p2)
 
-	res := runCloseWindow(&CommandContext{Sess: sess})
+	res := (*CommandContext).CloseWindow(&CommandContext{Sess: sess})
 
 	if res.Err != nil {
 		t.Fatalf("close-window error: %v", res.Err)

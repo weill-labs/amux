@@ -149,7 +149,7 @@ func TestCmdSendKeysShowsUsageWhenNoKeysProvided(t *testing.T) {
 	stopCrashCheckpointLoop(t, sess)
 	defer stopSessionBackgroundLoops(t, sess)
 
-	msg := runOneShotCommand(t, sess, []string{"pane-1", "--hex"}, cmdSendKeys)
+	msg := runOneShotCommand(t, sess, []string{"pane-1", "--hex"}, commandRegistry["send-keys"])
 	if got := msg.CmdErr; got != sendKeysUsage {
 		t.Fatalf("send-keys usage error = %q", got)
 	}
@@ -303,7 +303,7 @@ func TestCmdCopyModeUsesActivePaneByDefault(t *testing.T) {
 	_, sess, _, cleanup := setupSendKeysWaitIdleTestPane(t, nil)
 	defer cleanup()
 
-	msg := runOneShotCommand(t, sess, nil, cmdCopyMode)
+	msg := runOneShotCommand(t, sess, nil, commandRegistry["copy-mode"])
 	if got := msg.CmdOutput; got != "Copy mode entered for pane-1\n" {
 		t.Fatalf("copy-mode default pane output = %q", got)
 	}
@@ -319,7 +319,7 @@ func TestCmdCopyModeErrorPaths(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		msg := runOneShotCommand(t, sess, []string{"--wait"}, cmdCopyMode)
+		msg := runOneShotCommand(t, sess, []string{"--wait"}, commandRegistry["copy-mode"])
 		if got := msg.CmdErr; got != "missing value for --wait" {
 			t.Fatalf("copy-mode parse error = %q", got)
 		}
@@ -331,7 +331,7 @@ func TestCmdCopyModeErrorPaths(t *testing.T) {
 		_, sess, _, cleanup := setupSendKeysWaitIdleTestPane(t, nil)
 		defer cleanup()
 
-		msg := runOneShotCommand(t, sess, []string{"pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "25ms"}, cmdCopyMode)
+		msg := runOneShotCommand(t, sess, []string{"pane-1", "--wait", "ui=copy-mode-shown", "--timeout", "25ms"}, commandRegistry["copy-mode"])
 		if got := msg.CmdErr; got != "no client attached" {
 			t.Fatalf("copy-mode no-client error = %q", got)
 		}
@@ -527,7 +527,7 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		msg := runOneShotCommand(t, sess, []string{"ui", "not-a-ui-event"}, cmdWait)
+		msg := runOneShotCommand(t, sess, []string{"ui", "not-a-ui-event"}, commandRegistry["wait"])
 		if !strings.Contains(msg.CmdErr, "unknown ui event") {
 			t.Fatalf("cmdWait ui error = %q, want unknown ui event", msg.CmdErr)
 		}
@@ -553,7 +553,7 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdWait(&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "copy-mode-shown", "--after", "2"}})
+			commandRegistry["wait"](&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "copy-mode-shown", "--after", "2"}})
 		}()
 
 		msg := readMsgWithTimeout(t, peerConn)
@@ -591,7 +591,7 @@ func TestCmdWaitUIUnknownImmediateAndTimeout(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdWait(&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "input-busy", "--timeout", "20ms"}})
+			commandRegistry["wait"](&CommandContext{CC: cc, Sess: sess, Args: []string{"ui", "input-busy", "--timeout", "20ms"}})
 		}()
 
 		msg := readMsgWithTimeout(t, peerConn)
@@ -621,7 +621,7 @@ func TestCmdListClientsFormatsClientsAndEmptyState(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		msg := runOneShotCommand(t, sess, nil, cmdListClients)
+		msg := runOneShotCommand(t, sess, nil, commandRegistry["list-clients"])
 		if got := msg.CmdOutput; got != "No clients attached.\n" {
 			t.Fatalf("cmdListClients empty output = %q", got)
 		}
@@ -655,7 +655,7 @@ func TestCmdListClientsFormatsClientsAndEmptyState(t *testing.T) {
 			return struct{}{}
 		})
 
-		msg := runOneShotCommand(t, sess, nil, cmdListClients)
+		msg := runOneShotCommand(t, sess, nil, commandRegistry["list-clients"])
 		for _, want := range []string{"CLIENT", "client-1", "client-2", "80x24", "60x20", "shown", "window", "hyperlinks", "*"} {
 			if !strings.Contains(msg.CmdOutput, want) {
 				t.Fatalf("cmdListClients missing %q:\n%s", want, msg.CmdOutput)
@@ -696,7 +696,7 @@ func TestCmdEventsStreamsAndThrottlesOutput(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdEvents(&CommandContext{CC: cc, Sess: sess, Args: []string{"--throttle", "0s"}})
+			commandRegistry["events"](&CommandContext{CC: cc, Sess: sess, Args: []string{"--throttle", "0s"}})
 		}()
 
 		drainInitialPaneState(t, peerConn, 1)
@@ -746,7 +746,7 @@ func TestCmdEventsStreamsAndThrottlesOutput(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			cmdEvents(&CommandContext{CC: cc, Sess: sess, Args: []string{"--throttle", "20ms"}})
+			commandRegistry["events"](&CommandContext{CC: cc, Sess: sess, Args: []string{"--throttle", "20ms"}})
 		}()
 
 		drainInitialPaneState(t, peerConn, 2)

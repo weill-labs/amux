@@ -4,28 +4,7 @@ import (
 	"fmt"
 
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
-	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
-
-func cmdNewWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.NewWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func cmdCloseWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.CloseWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func cmdSelectWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.SelectWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func cmdNextWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.NextWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func cmdPrevWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.PrevWindow(layoutCommandContext{ctx}, ctx.Args))
-}
 
 func cmdLastWindow(ctx *CommandContext) {
 	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(ctx *MutationContext) commandpkg.Result {
@@ -38,14 +17,6 @@ func cmdLastWindow(ctx *CommandContext) {
 			PaneRenders:     activePaneRender(ctx.activeWindow()),
 		}
 	}))
-}
-
-func cmdRenameWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.RenameWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func cmdReorderWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.ReorderWindow(layoutCommandContext{ctx}, ctx.Args))
 }
 
 func cmdMovePaneToWindow(ctx *CommandContext) {

@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
-	inputcmd "github.com/weill-labs/amux/internal/server/commands/input"
 	keyscmd "github.com/weill-labs/amux/internal/server/commands/input/keys"
 )
 
@@ -114,10 +113,6 @@ func disableAutomaticEnterPacingForIdlePane(chunks []encodedKeyChunk, pane *mux.
 	}
 }
 
-type inputCommandContext struct {
-	*CommandContext
-}
-
 type sendKeysTarget struct {
 	paneRef   string
 	windowRef string
@@ -136,7 +131,7 @@ func parseSendKeysTarget(args []string) (sendKeysTarget, []string, error) {
 	return sendKeysTarget{paneRef: args[0]}, args[1:], nil
 }
 
-func (ctx inputCommandContext) SendKeys(actorPaneID uint32, args []string) (string, int, bool, error) {
+func (ctx *CommandContext) SendKeys(actorPaneID uint32, args []string) (string, int, bool, error) {
 	target, optionArgs, err := parseSendKeysTarget(args)
 	if err != nil {
 		return "", 0, false, err
@@ -185,10 +180,6 @@ func (ctx inputCommandContext) SendKeys(actorPaneID uint32, args []string) (stri
 		}
 	}
 	return pane.paneName, totalEncodedKeyBytes(chunks), opts.submit, nil
-}
-
-func cmdSendKeys(ctx *CommandContext) {
-	ctx.applyCommandResult(inputcmd.SendKeys(inputCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
 }
 
 func enqueueSendKeysInput(ctx context.Context, sess *Session, pane resolvedPaneRef, chunks []encodedKeyChunk, opts sendKeysOptions, uiWait *uiClientSnapshot) error {
@@ -254,7 +245,7 @@ type broadcastCommandArgs struct {
 	keys         []string
 }
 
-func (ctx inputCommandContext) Broadcast(actorPaneID uint32, args []string) ([]string, int, error) {
+func (ctx *CommandContext) Broadcast(actorPaneID uint32, args []string) ([]string, int, error) {
 	parsed, err := parseBroadcastCommandArgs(args)
 	if err != nil {
 		return nil, 0, err
@@ -278,10 +269,6 @@ func (ctx inputCommandContext) Broadcast(actorPaneID uint32, args []string) ([]s
 		names = append(names, target.paneName)
 	}
 	return names, totalEncodedKeyBytes(chunks), nil
-}
-
-func cmdBroadcast(ctx *CommandContext) {
-	ctx.applyCommandResult(inputcmd.Broadcast(inputCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
 }
 
 func parseBroadcastCommandArgs(args []string) (broadcastCommandArgs, error) {

@@ -104,20 +104,16 @@ func toListingPaneLogEntries(entries []PaneLogEntry) []listingcmd.PaneLogEntry {
 	return out
 }
 
-type listingCommandContext struct {
-	*CommandContext
-}
-
-func (ctx listingCommandContext) HomeDir() string {
+func (ctx *CommandContext) HomeDir() string {
 	home, _ := os.UserHomeDir()
 	return home
 }
 
-func (ctx listingCommandContext) BuildVersion() string {
+func (ctx *CommandContext) BuildVersion() string {
 	return BuildVersion
 }
 
-func (ctx listingCommandContext) QueryPaneList() ([]listingcmd.PaneEntry, error) {
+func (ctx *CommandContext) QueryPaneList() ([]listingcmd.PaneEntry, error) {
 	entries, err := ctx.Sess.queryPaneListContext(ctx.context())
 	if err != nil {
 		return nil, err
@@ -125,7 +121,7 @@ func (ctx listingCommandContext) QueryPaneList() ([]listingcmd.PaneEntry, error)
 	return toListingPaneEntries(entries), nil
 }
 
-func (ctx listingCommandContext) QuerySessionStatus() (listingcmd.SessionStatus, error) {
+func (ctx *CommandContext) QuerySessionStatus() (listingcmd.SessionStatus, error) {
 	snap, err := ctx.Sess.querySessionStatusContext(ctx.context())
 	if err != nil {
 		return listingcmd.SessionStatus{}, err
@@ -133,7 +129,7 @@ func (ctx listingCommandContext) QuerySessionStatus() (listingcmd.SessionStatus,
 	return toListingStatus(snap), nil
 }
 
-func (ctx listingCommandContext) QueryWindowList() ([]listingcmd.WindowEntry, error) {
+func (ctx *CommandContext) QueryWindowList() ([]listingcmd.WindowEntry, error) {
 	entries, err := ctx.Sess.queryWindowListContext(ctx.context())
 	if err != nil {
 		return nil, err
@@ -141,7 +137,7 @@ func (ctx listingCommandContext) QueryWindowList() ([]listingcmd.WindowEntry, er
 	return toListingWindowEntries(entries), nil
 }
 
-func (ctx listingCommandContext) QueryClientList() ([]listingcmd.ClientEntry, error) {
+func (ctx *CommandContext) QueryClientList() ([]listingcmd.ClientEntry, error) {
 	clients, err := ctx.Sess.queryClientListContext(ctx.context())
 	if err != nil {
 		return nil, err
@@ -149,7 +145,7 @@ func (ctx listingCommandContext) QueryClientList() ([]listingcmd.ClientEntry, er
 	return toListingClientEntries(clients), nil
 }
 
-func (ctx listingCommandContext) QueryConnectionLog() ([]listingcmd.ConnectionLogEntry, error) {
+func (ctx *CommandContext) QueryConnectionLog() ([]listingcmd.ConnectionLogEntry, error) {
 	entries, err := ctx.Sess.queryConnectionLogContext(ctx.context())
 	if err != nil {
 		return nil, err
@@ -157,34 +153,10 @@ func (ctx listingCommandContext) QueryConnectionLog() ([]listingcmd.ConnectionLo
 	return toListingConnectionLogEntries(entries), nil
 }
 
-func (ctx listingCommandContext) QueryPaneLog() ([]listingcmd.PaneLogEntry, error) {
+func (ctx *CommandContext) QueryPaneLog() ([]listingcmd.PaneLogEntry, error) {
 	entries, err := ctx.Sess.queryPaneLogContext(ctx.context())
 	if err != nil {
 		return nil, err
 	}
 	return toListingPaneLogEntries(entries), nil
-}
-
-func cmdList(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.List(listingCommandContext{ctx}, ctx.Args))
-}
-
-func cmdStatus(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.Status(listingCommandContext{ctx}, ctx.Args))
-}
-
-func cmdListWindows(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.ListWindows(listingCommandContext{ctx}, ctx.Args))
-}
-
-func cmdListClients(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.ListClients(listingCommandContext{ctx}, ctx.Args))
-}
-
-func cmdConnectionLog(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.ConnectionLog(listingCommandContext{ctx}, ctx.Args))
-}
-
-func cmdPaneLog(ctx *CommandContext) {
-	ctx.applyCommandResult(listingcmd.PaneLog(listingCommandContext{ctx}, ctx.Args))
 }

@@ -8,19 +8,11 @@ import (
 	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
 )
 
-func cmdEvents(ctx *CommandContext) {
-	ctx.applyCommandResult(eventscmd.Events(eventsCommandContext{ctx}, ctx.Args))
-}
-
-type eventsCommandContext struct {
-	*CommandContext
-}
-
-func (ctx eventsCommandContext) DefaultThrottle() time.Duration {
+func (ctx *CommandContext) DefaultThrottle() time.Duration {
 	return DefaultEventThrottle
 }
 
-func (ctx eventsCommandContext) Subscribe(filter eventscmd.Filter) (eventscmd.Subscription, error) {
+func (ctx *CommandContext) Subscribe(filter eventscmd.Filter) (eventscmd.Subscription, error) {
 	res := ctx.Sess.enqueueEventSubscribe(ctx.context(), eventFilter{
 		Types:    append([]string(nil), filter.Types...),
 		PaneName: filter.PaneName,

@@ -5,6 +5,14 @@ import (
 
 	"github.com/weill-labs/amux/internal/proto"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+	capturecmd "github.com/weill-labs/amux/internal/server/commands/capture"
+	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
+	inputcmd "github.com/weill-labs/amux/internal/server/commands/input"
+	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
+	treecmd "github.com/weill-labs/amux/internal/server/commands/layout/tree"
+	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
+	metacmd "github.com/weill-labs/amux/internal/server/commands/meta"
+	waitcmd "github.com/weill-labs/amux/internal/server/commands/wait"
 )
 
 // CommandHandler processes a single CLI command.
@@ -119,60 +127,82 @@ func (ctx *CommandContext) applyCommandResult(res commandpkg.Result) {
 	}
 }
 
+// command and actorCommand adapt a parsed command from the commands/* packages,
+// whose Context interfaces *CommandContext implements, to a CommandHandler.
+func command[C any](run func(C, []string) commandpkg.Result) CommandHandler {
+	return func(ctx *CommandContext) { ctx.applyCommandResult(run(any(ctx).(C), ctx.Args)) }
+}
+
+func actorCommand[C any](run func(C, uint32, []string) commandpkg.Result) CommandHandler {
+	return func(ctx *CommandContext) { ctx.applyCommandResult(run(any(ctx).(C), ctx.ActorPaneID, ctx.Args)) }
+}
+
+// Checks at compile time what the adapters assert at run time.
+var _ interface {
+	capturecmd.Context
+	eventscmd.Context
+	inputcmd.Context
+	layoutcmd.Context
+	listingcmd.Context
+	metacmd.Context
+	treecmd.Context
+	waitcmd.Context
+} = (*CommandContext)(nil)
+
 // commandRegistry maps command names to their handlers, following
 // tmux's pattern of one entry per command.
 var commandRegistry = map[string]CommandHandler{
-	"list":                cmdList,
-	"split":               cmdSplit,
-	"focus":               cmdFocus,
-	"rename":              cmdRename,
+	"list":                command(listingcmd.List),
+	"split":               actorCommand(layoutcmd.Split),
+	"focus":               actorCommand(layoutcmd.Focus),
+	"rename":              actorCommand(layoutcmd.Rename),
 	"capture":             cmdCapture,
 	"debug-frames":        cmdDebugFrames,
 	"debug-scrollback":    cmdDebugScrollback,
-	"spawn":               cmdSpawn,
-	"zoom":                cmdZoom,
-	"reset":               cmdReset,
+	"spawn":               actorCommand(layoutcmd.Spawn),
+	"zoom":                actorCommand(layoutcmd.Zoom),
+	"reset":               actorCommand(layoutcmd.Reset),
 	"respawn":             cmdRespawn,
-	"kill":                cmdKill,
-	"undo":                cmdUndo,
-	"send-keys":           cmdSendKeys,
-	"broadcast":           cmdBroadcast,
-	"status":              cmdStatus,
-	"new-window":          cmdNewWindow,
-	"close-window":        cmdCloseWindow,
-	"list-windows":        cmdListWindows,
-	"list-clients":        cmdListClients,
-	"connection-log":      cmdConnectionLog,
-	"pane-log":            cmdPaneLog,
-	"select-window":       cmdSelectWindow,
+	"kill":                actorCommand(layoutcmd.Kill),
+	"undo":                command(layoutcmd.Undo),
+	"send-keys":           actorCommand(inputcmd.SendKeys),
+	"broadcast":           actorCommand(inputcmd.Broadcast),
+	"status":              command(listingcmd.Status),
+	"new-window":          command(layoutcmd.NewWindow),
+	"close-window":        command(layoutcmd.CloseWindow),
+	"list-windows":        command(listingcmd.ListWindows),
+	"list-clients":        command(listingcmd.ListClients),
+	"connection-log":      command(listingcmd.ConnectionLog),
+	"pane-log":            command(listingcmd.PaneLog),
+	"select-window":       command(layoutcmd.SelectWindow),
 	"move-pane-to-window": cmdMovePaneToWindow,
-	"next-window":         cmdNextWindow,
-	"prev-window":         cmdPrevWindow,
+	"next-window":         command(layoutcmd.NextWindow),
+	"prev-window":         command(layoutcmd.PrevWindow),
 	"last-window":         cmdLastWindow,
-	"rename-window":       cmdRenameWindow,
-	"reorder-window":      cmdReorderWindow,
-	"resize-border":       cmdResizeBorder,
-	"resize-active":       cmdResizeActive,
-	"resize-pane":         cmdResizePane,
-	"equalize":            cmdEqualize,
-	"resize-window":       cmdResizeWindow,
-	"swap":                cmdSwap,
-	"swap-tree":           cmdSwapTree,
-	"move":                cmdMove,
-	"move-up":             cmdMoveUp,
-	"move-down":           cmdMoveDown,
-	"move-to":             cmdMoveTo,
+	"rename-window":       command(layoutcmd.RenameWindow),
+	"reorder-window":      command(layoutcmd.ReorderWindow),
+	"resize-border":       command(layoutcmd.ResizeBorder),
+	"resize-active":       command(layoutcmd.ResizeActive),
+	"resize-pane":         actorCommand(layoutcmd.ResizePane),
+	"equalize":            command(layoutcmd.Equalize),
+	"resize-window":       command(layoutcmd.ResizeWindow),
+	"swap":                actorCommand(treecmd.Swap),
+	"swap-tree":           actorCommand(treecmd.SwapTree),
+	"move":                actorCommand(treecmd.Move),
+	"move-up":             actorCommand(treecmd.MoveUp),
+	"move-down":           actorCommand(treecmd.MoveDown),
+	"move-to":             actorCommand(treecmd.MoveTo),
 	"drop-pane":           cmdDropPane,
-	"rotate":              cmdRotate,
-	"copy-mode":           cmdCopyMode,
-	"cursor":              cmdCursor,
-	"meta":                cmdMeta,
-	"wait":                cmdWait,
-	"_layout-json":        cmdLayoutJSON,
-	"events":              cmdEvents,
+	"rotate":              command(treecmd.Rotate),
+	"copy-mode":           actorCommand(layoutcmd.CopyMode),
+	"cursor":              command(waitcmd.Cursor),
+	"meta":                command(metacmd.Meta),
+	"wait":                actorCommand(waitcmd.Wait),
+	"_layout-json":        command(waitcmd.LayoutJSON),
+	"events":              command(eventscmd.Events),
 	"reload-server":       cmdReloadServer,
 	"kill-server":         cmdStopServer,
-	"set-lead":            cmdSetLead,
-	"unset-lead":          cmdUnsetLead,
-	"toggle-lead":         cmdToggleLead,
+	"set-lead":            actorCommand(layoutcmd.SetLead),
+	"unset-lead":          actorCommand(layoutcmd.UnsetLead),
+	"toggle-lead":         actorCommand(layoutcmd.ToggleLead),
 }

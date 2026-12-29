@@ -11,12 +11,6 @@ import (
 	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
 
-type killCommandArgs struct {
-	paneRef string
-	cleanup bool
-	timeout time.Duration
-}
-
 // ValidateKillCommandArgs validates kill CLI arguments without mutating state.
 func ValidateKillCommandArgs(args []string) error {
 	return layoutcmd.ValidateKillCommandArgs(args)
@@ -290,114 +284,6 @@ func createPaneOutput(command string, dir mux.SplitDir, pane *mux.Pane) string {
 	}
 }
 
-type layoutCommandContext struct {
-	*CommandContext
-}
-
-func (ctx layoutCommandContext) Split(actorPaneID uint32, args layoutcmd.SplitArgs) commandpkg.Result {
-	return runSplit(ctx.CommandContext, actorPaneID, args)
-}
-
-func (ctx layoutCommandContext) Focus(actorPaneID uint32, direction string) commandpkg.Result {
-	return runFocus(ctx.CommandContext, actorPaneID, direction)
-}
-
-func (ctx layoutCommandContext) Rename(actorPaneID uint32, paneRef, name string) commandpkg.Result {
-	return runRename(ctx.CommandContext, actorPaneID, paneRef, name)
-}
-
-func (ctx layoutCommandContext) Spawn(actorPaneID uint32, args layoutcmd.SpawnArgs) commandpkg.Result {
-	return runSpawn(ctx.CommandContext, actorPaneID, args)
-}
-
-func (ctx layoutCommandContext) Zoom(actorPaneID uint32, paneRef string) commandpkg.Result {
-	return runZoom(ctx.CommandContext, actorPaneID, paneRef)
-}
-
-func (ctx layoutCommandContext) Reset(actorPaneID uint32, paneRef string) commandpkg.Result {
-	return runReset(ctx.CommandContext, actorPaneID, paneRef)
-}
-
-func (ctx layoutCommandContext) Kill(actorPaneID uint32, args layoutcmd.KillArgs) commandpkg.Result {
-	return runKill(ctx.CommandContext, actorPaneID, killCommandArgs{
-		paneRef: args.PaneRef,
-		cleanup: args.Cleanup,
-		timeout: args.Timeout,
-	})
-}
-
-func (ctx layoutCommandContext) Undo() commandpkg.Result {
-	return runUndo(ctx.CommandContext)
-}
-
-func (ctx layoutCommandContext) CopyMode(actorPaneID uint32, opts layoutcmd.CopyModeOptions) commandpkg.Result {
-	return runCopyMode(ctx.CommandContext, actorPaneID, copyModeOptions{
-		paneRef:           opts.PaneRef,
-		waitCopyModeShown: opts.WaitCopyModeShown,
-		waitTimeout:       opts.WaitTimeout,
-	})
-}
-
-func (ctx layoutCommandContext) NewWindow(name string) commandpkg.Result {
-	return runNewWindow(ctx.CommandContext, name)
-}
-
-func (ctx layoutCommandContext) CloseWindow() commandpkg.Result {
-	return runCloseWindow(ctx.CommandContext)
-}
-
-func (ctx layoutCommandContext) SelectWindow(ref string) commandpkg.Result {
-	return runSelectWindow(ctx.CommandContext, ref)
-}
-
-func (ctx layoutCommandContext) NextWindow() commandpkg.Result {
-	return runNextWindow(ctx.CommandContext)
-}
-
-func (ctx layoutCommandContext) PrevWindow() commandpkg.Result {
-	return runPrevWindow(ctx.CommandContext)
-}
-
-func (ctx layoutCommandContext) RenameWindow(name string) commandpkg.Result {
-	return runRenameWindow(ctx.CommandContext, name)
-}
-
-func (ctx layoutCommandContext) ReorderWindow(from, to int) commandpkg.Result {
-	return runReorderWindow(ctx.CommandContext, from, to)
-}
-
-func (ctx layoutCommandContext) ResizeBorder(x, y, delta int) commandpkg.Result {
-	return runResizeBorder(ctx.CommandContext, x, y, delta)
-}
-
-func (ctx layoutCommandContext) ResizeActive(direction string, delta int) commandpkg.Result {
-	return runResizeActive(ctx.CommandContext, direction, delta)
-}
-
-func (ctx layoutCommandContext) ResizePane(actorPaneID uint32, paneRef, direction string, delta int) commandpkg.Result {
-	return runResizePane(ctx.CommandContext, actorPaneID, paneRef, direction, delta)
-}
-
-func (ctx layoutCommandContext) Equalize(widths, heights bool) commandpkg.Result {
-	return runEqualize(ctx.CommandContext, widths, heights)
-}
-
-func (ctx layoutCommandContext) ResizeWindow(cols, rows int) commandpkg.Result {
-	return runResizeWindow(ctx.CommandContext, cols, rows)
-}
-
-func (ctx layoutCommandContext) SetLead(actorPaneID uint32, paneRef string) commandpkg.Result {
-	return runSetLead(ctx.CommandContext, actorPaneID, paneRef)
-}
-
-func (ctx layoutCommandContext) UnsetLead(actorPaneID uint32) commandpkg.Result {
-	return runUnsetLead(ctx.CommandContext, actorPaneID)
-}
-
-func (ctx layoutCommandContext) ToggleLead(actorPaneID uint32) commandpkg.Result {
-	return runToggleLead(ctx.CommandContext, actorPaneID)
-}
-
 func createPaneRequestFromSplitArgs(args layoutcmd.SplitArgs) createPaneRequest {
 	return createPaneRequest{
 		paneRef: args.PaneRef,
@@ -419,7 +305,7 @@ func createPaneRequestFromSpawnArgs(args layoutcmd.SpawnArgs) createPaneRequest 
 	}
 }
 
-func runSplit(ctx *CommandContext, actorPaneID uint32, args layoutcmd.SplitArgs) commandpkg.Result {
+func (ctx *CommandContext) Split(actorPaneID uint32, args layoutcmd.SplitArgs) commandpkg.Result {
 	placement := createPanePlacementSplitAt
 	if args.RootLevel {
 		placement = createPanePlacementRootSplit
@@ -427,11 +313,7 @@ func runSplit(ctx *CommandContext, actorPaneID uint32, args layoutcmd.SplitArgs)
 	return runCreatePane(ctx, actorPaneID, "split", placement, createPaneRequestFromSplitArgs(args), !args.Focus)
 }
 
-func cmdSplit(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Split(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runFocus(ctx *CommandContext, actorPaneID uint32, direction string) commandpkg.Result {
+func (ctx *CommandContext) Focus(actorPaneID uint32, direction string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
@@ -464,11 +346,7 @@ func runFocus(ctx *CommandContext, actorPaneID uint32, direction string) command
 	})
 }
 
-func cmdFocus(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Focus(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runRename(ctx *CommandContext, actorPaneID uint32, paneRef, name string) commandpkg.Result {
+func (ctx *CommandContext) Rename(actorPaneID uint32, paneRef, name string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, _, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 		if err != nil {
@@ -493,11 +371,7 @@ func runRename(ctx *CommandContext, actorPaneID uint32, paneRef, name string) co
 	})
 }
 
-func cmdRename(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Rename(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runSpawn(ctx *CommandContext, actorPaneID uint32, args layoutcmd.SpawnArgs) commandpkg.Result {
+func (ctx *CommandContext) Spawn(actorPaneID uint32, args layoutcmd.SpawnArgs) commandpkg.Result {
 	placement := createPanePlacementSplitAt
 	if args.Auto {
 		placement = createPanePlacementColumnFill
@@ -507,11 +381,7 @@ func runSpawn(ctx *CommandContext, actorPaneID uint32, args layoutcmd.SpawnArgs)
 	return runCreatePane(ctx, actorPaneID, "spawn", placement, createPaneRequestFromSpawnArgs(args), !args.Focus)
 }
 
-func cmdSpawn(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Spawn(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runZoom(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
+func (ctx *CommandContext) Zoom(actorPaneID uint32, paneRef string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if paneRef != "" {
@@ -550,11 +420,7 @@ func runZoom(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg
 	})
 }
 
-func cmdZoom(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Zoom(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runReset(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
+func (ctx *CommandContext) Reset(actorPaneID uint32, paneRef string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, w, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 		if err != nil {
@@ -671,12 +537,8 @@ func clearedPaneRenderResult(output string, pane *mux.Pane, includeRender bool, 
 	return res
 }
 
-func cmdReset(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Reset(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) commandpkg.Result {
-	target, err := ctx.Sess.queryKillTargetContext(ctx.context(), actorPaneID, opts.paneRef)
+func (ctx *CommandContext) Kill(actorPaneID uint32, opts layoutcmd.KillArgs) commandpkg.Result {
+	target, err := ctx.Sess.queryKillTargetContext(ctx.context(), actorPaneID, opts.PaneRef)
 	if err != nil {
 		return commandpkg.Result{Err: err}
 	}
@@ -689,8 +551,8 @@ func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) comm
 		if pane == nil {
 			return commandpkg.Result{Err: fmt.Errorf("pane %q not found", target.paneName)}
 		}
-		if opts.cleanup {
-			if err := mctx.beginPaneCleanupKill(pane, opts.timeout); err != nil {
+		if opts.Cleanup {
+			if err := mctx.beginPaneCleanupKill(pane, opts.Timeout); err != nil {
 				return commandpkg.Result{Err: err}
 			}
 			return commandpkg.Result{
@@ -733,11 +595,7 @@ func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) comm
 	})
 }
 
-func cmdKill(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Kill(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runUndo(ctx *CommandContext) commandpkg.Result {
+func (ctx *CommandContext) Undo() commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, err := mctx.undoClosePane()
 		if err != nil {
@@ -750,20 +608,10 @@ func runUndo(ctx *CommandContext) commandpkg.Result {
 	})
 }
 
-func cmdUndo(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Undo(layoutCommandContext{ctx}, ctx.Args))
-}
-
-type copyModeOptions struct {
-	paneRef           string
-	waitCopyModeShown bool
-	waitTimeout       time.Duration
-}
-
-func runCopyMode(ctx *CommandContext, actorPaneID uint32, opts copyModeOptions) commandpkg.Result {
+func (ctx *CommandContext) CopyMode(actorPaneID uint32, opts layoutcmd.CopyModeOptions) commandpkg.Result {
 	var err error
 	var pane resolvedPaneRef
-	if opts.paneRef == "" {
+	if opts.PaneRef == "" {
 		pane, err = enqueueSessionQueryOnState(ctx.context(), ctx.Sess, func(sess *Session) (resolvedPaneRef, error) {
 			w := sess.activeWindow()
 			if w == nil || w.ActivePane == nil {
@@ -778,14 +626,14 @@ func runCopyMode(ctx *CommandContext, actorPaneID uint32, opts copyModeOptions) 
 			}, nil
 		})
 	} else {
-		pane, err = ctx.Sess.queryResolvedPaneForActorContext(ctx.context(), actorPaneID, opts.paneRef)
+		pane, err = ctx.Sess.queryResolvedPaneForActorContext(ctx.context(), actorPaneID, opts.PaneRef)
 	}
 	if err != nil {
 		return commandpkg.Result{Err: err}
 	}
 
 	var uiWait uiClientSnapshot
-	if opts.waitCopyModeShown {
+	if opts.WaitCopyModeShown {
 		uiWait, err = ctx.Sess.queryUIClientContext(ctx.context(), "", proto.UIEventCopyModeShown)
 		if err != nil {
 			return commandpkg.Result{Err: err}
@@ -793,19 +641,15 @@ func runCopyMode(ctx *CommandContext, actorPaneID uint32, opts copyModeOptions) 
 	}
 
 	ctx.Sess.broadcast(&proto.Message{Type: proto.MsgTypeCopyMode, PaneID: pane.paneID})
-	if opts.waitCopyModeShown {
-		if err := waitForNextUIEventContext(ctx.context(), ctx.Sess, uiWait, proto.UIEventCopyModeShown, opts.waitTimeout); err != nil {
+	if opts.WaitCopyModeShown {
+		if err := waitForNextUIEventContext(ctx.context(), ctx.Sess, uiWait, proto.UIEventCopyModeShown, opts.WaitTimeout); err != nil {
 			return commandpkg.Result{Err: err}
 		}
 	}
 	return commandpkg.Result{Output: fmt.Sprintf("Copy mode entered for %s\n", pane.paneName)}
 }
 
-func cmdCopyMode(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.CopyMode(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runNewWindow(ctx *CommandContext, name string) commandpkg.Result {
+func (ctx *CommandContext) NewWindow(name string) commandpkg.Result {
 	snap, err := ctx.Sess.queryActiveWindowSnapshotContext(ctx.context())
 	if err != nil {
 		return commandpkg.Result{Err: err}
@@ -842,7 +686,7 @@ func runNewWindow(ctx *CommandContext, name string) commandpkg.Result {
 	})
 }
 
-func runCloseWindow(ctx *CommandContext) commandpkg.Result {
+func (ctx *CommandContext) CloseWindow() commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
@@ -900,7 +744,7 @@ func paneCountLabel(n int) string {
 	return fmt.Sprintf("%d panes", n)
 }
 
-func runSelectWindow(ctx *CommandContext, ref string) commandpkg.Result {
+func (ctx *CommandContext) SelectWindow(ref string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.resolveWindow(ref)
 		if w == nil {
@@ -915,7 +759,7 @@ func runSelectWindow(ctx *CommandContext, ref string) commandpkg.Result {
 	})
 }
 
-func runNextWindow(ctx *CommandContext) commandpkg.Result {
+func (ctx *CommandContext) NextWindow() commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		mctx.nextWindow()
 		return commandpkg.Result{
@@ -926,7 +770,7 @@ func runNextWindow(ctx *CommandContext) commandpkg.Result {
 	})
 }
 
-func runPrevWindow(ctx *CommandContext) commandpkg.Result {
+func (ctx *CommandContext) PrevWindow() commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		mctx.prevWindow()
 		return commandpkg.Result{
@@ -937,7 +781,7 @@ func runPrevWindow(ctx *CommandContext) commandpkg.Result {
 	})
 }
 
-func runRenameWindow(ctx *CommandContext, name string) commandpkg.Result {
+func (ctx *CommandContext) RenameWindow(name string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
@@ -951,7 +795,7 @@ func runRenameWindow(ctx *CommandContext, name string) commandpkg.Result {
 	})
 }
 
-func runReorderWindow(ctx *CommandContext, from, to int) commandpkg.Result {
+func (ctx *CommandContext) ReorderWindow(from, to int) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if len(mctx.Windows) == 0 {
 			return commandpkg.Result{Err: fmt.Errorf("no window")}
@@ -970,7 +814,7 @@ func runReorderWindow(ctx *CommandContext, from, to int) commandpkg.Result {
 	})
 }
 
-func runResizeBorder(ctx *CommandContext, x, y, delta int) commandpkg.Result {
+func (ctx *CommandContext) ResizeBorder(x, y, delta int) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if w := mctx.activeWindow(); w != nil {
 			w.ResizeBorder(x, y, delta)
@@ -979,7 +823,7 @@ func runResizeBorder(ctx *CommandContext, x, y, delta int) commandpkg.Result {
 	})
 }
 
-func runResizeActive(ctx *CommandContext, direction string, delta int) commandpkg.Result {
+func (ctx *CommandContext) ResizeActive(direction string, delta int) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if w := mctx.activeWindow(); w != nil {
 			if w.ActivePane != nil && w.IsLeadPane(w.ActivePane.ID) {
@@ -991,7 +835,7 @@ func runResizeActive(ctx *CommandContext, direction string, delta int) commandpk
 	})
 }
 
-func runResizePane(ctx *CommandContext, actorPaneID uint32, paneRef, direction string, delta int) commandpkg.Result {
+func (ctx *CommandContext) ResizePane(actorPaneID uint32, paneRef, direction string, delta int) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		p, w, err := mctx.resolvePaneWindowForActor(actorPaneID, "resize-pane", []string{paneRef})
 		if err != nil {
@@ -1019,7 +863,7 @@ func runResizePane(ctx *CommandContext, actorPaneID uint32, paneRef, direction s
 	})
 }
 
-func runEqualize(ctx *CommandContext, widths, heights bool) commandpkg.Result {
+func (ctx *CommandContext) Equalize(widths, heights bool) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
@@ -1037,11 +881,7 @@ func runEqualize(ctx *CommandContext, widths, heights bool) commandpkg.Result {
 	})
 }
 
-func cmdEqualize(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.Equalize(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func runResizeWindow(ctx *CommandContext, cols, rows int) commandpkg.Result {
+func (ctx *CommandContext) ResizeWindow(cols, rows int) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		layoutH := rows - render.GlobalBarHeight
 		for _, w := range mctx.Windows {
@@ -1054,11 +894,7 @@ func runResizeWindow(ctx *CommandContext, cols, rows int) commandpkg.Result {
 	})
 }
 
-func cmdResizeWindow(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.ResizeWindow(layoutCommandContext{ctx}, ctx.Args))
-}
-
-func runSetLead(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
+func (ctx *CommandContext) SetLead(actorPaneID uint32, paneRef string) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
@@ -1085,11 +921,7 @@ func runSetLead(ctx *CommandContext, actorPaneID uint32, paneRef string) command
 	})
 }
 
-func cmdSetLead(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.SetLead(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runUnsetLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
+func (ctx *CommandContext) UnsetLead(actorPaneID uint32) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
@@ -1105,11 +937,7 @@ func runUnsetLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
 	})
 }
 
-func cmdUnsetLead(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.UnsetLead(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runToggleLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
+func (ctx *CommandContext) ToggleLead(actorPaneID uint32) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
@@ -1135,10 +963,6 @@ func runToggleLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
 			BroadcastLayout: true,
 		}
 	})
-}
-
-func cmdToggleLead(ctx *CommandContext) {
-	ctx.applyCommandResult(layoutcmd.ToggleLead(layoutCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
 }
 
 func windowPaneIDs(w *mux.Window) []uint32 {

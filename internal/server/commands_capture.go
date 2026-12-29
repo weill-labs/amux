@@ -7,19 +7,15 @@ import (
 	capturecmd "github.com/weill-labs/amux/internal/server/commands/capture"
 )
 
-type captureCommandContext struct {
-	*CommandContext
-}
-
-func (ctx captureCommandContext) CaptureHistory(args []string) *proto.Message {
+func (ctx *CommandContext) CaptureHistory(args []string) *proto.Message {
 	return ctx.Sess.captureHistory(ctx.ActorPaneID, args)
 }
 
-func (ctx captureCommandContext) CapturePaneWithFallback(args []string) *proto.Message {
+func (ctx *CommandContext) CapturePaneWithFallback(args []string) *proto.Message {
 	return ctx.Sess.capturePaneWithFallback(ctx.ActorPaneID, args)
 }
 
-func (ctx captureCommandContext) ForwardCapture(args []string) *proto.Message {
+func (ctx *CommandContext) ForwardCapture(args []string) *proto.Message {
 	return ctx.Sess.forwardCaptureForActor(ctx.ActorPaneID, args)
 }
 
@@ -62,5 +58,5 @@ func cmdCapture(ctx *CommandContext) {
 		ctx.applyCommandResult(commandpkg.Result{Message: captureLocally(ctx, ctx.Args)})
 		return
 	}
-	ctx.applyCommandResult(capturecmd.Capture(captureCommandContext{ctx}, ctx.Args))
+	ctx.applyCommandResult(capturecmd.Capture(ctx, ctx.Args))
 }

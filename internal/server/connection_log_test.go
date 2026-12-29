@@ -192,7 +192,7 @@ func TestCmdConnectionLogFormatsEntriesAndEmptyState(t *testing.T) {
 		stopCrashCheckpointLoop(t, sess)
 		defer stopSessionBackgroundLoops(t, sess)
 
-		msg := runOneShotCommand(t, sess, nil, cmdConnectionLog)
+		msg := runOneShotCommand(t, sess, nil, commandRegistry["connection-log"])
 		if got := msg.CmdOutput; got != "No client connections recorded.\n" {
 			t.Fatalf("empty output = %q", got)
 		}
@@ -227,7 +227,7 @@ func TestCmdConnectionLogFormatsEntriesAndEmptyState(t *testing.T) {
 			return struct{}{}
 		})
 
-		msg := runOneShotCommand(t, sess, nil, cmdConnectionLog)
+		msg := runOneShotCommand(t, sess, nil, commandRegistry["connection-log"])
 		for _, want := range []string{
 			"TS",
 			"EVENT",

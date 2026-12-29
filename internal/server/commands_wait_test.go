@@ -98,7 +98,7 @@ func TestCmdWaitSubcommandsUsageAndParseErrors(t *testing.T) {
 			stopCrashCheckpointLoop(t, sess)
 			defer stopSessionBackgroundLoops(t, sess)
 
-			msg := runOneShotCommand(t, sess, tt.args, cmdWait)
+			msg := runOneShotCommand(t, sess, tt.args, commandRegistry["wait"])
 			if got := msg.CmdErr; got != tt.wantErr {
 				t.Fatalf("command error = %q, want %q", got, tt.wantErr)
 			}

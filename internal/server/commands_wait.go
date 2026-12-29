@@ -11,15 +11,11 @@ import (
 	waitcmd "github.com/weill-labs/amux/internal/server/commands/wait"
 )
 
-type waitCommandContext struct {
-	*CommandContext
-}
-
-func (ctx waitCommandContext) Generation() uint64 {
+func (ctx *CommandContext) Generation() uint64 {
 	return ctx.Sess.generation.Load()
 }
 
-func (ctx waitCommandContext) LayoutJSON() (string, error) {
+func (ctx *CommandContext) LayoutJSON() (string, error) {
 	snap, err := enqueueSessionQueryOnState(ctx.context(), ctx.Sess, func(sess *Session) (*proto.LayoutSnapshot, error) {
 		return sess.snapshotLayout(nil), nil
 	})
@@ -33,25 +29,25 @@ func (ctx waitCommandContext) LayoutJSON() (string, error) {
 	return string(data) + "\n", nil
 }
 
-func (ctx waitCommandContext) WaitLayout(afterGen uint64, afterSet bool, timeout time.Duration) (uint64, bool) {
+func (ctx *CommandContext) WaitLayout(afterGen uint64, afterSet bool, timeout time.Duration) (uint64, bool) {
 	if afterSet {
 		return ctx.Sess.waitGeneration(afterGen, timeout)
 	}
 	return ctx.Sess.waitGenerationAfterCurrent(timeout)
 }
 
-func (ctx waitCommandContext) ClipboardGeneration() uint64 {
+func (ctx *CommandContext) ClipboardGeneration() uint64 {
 	return ctx.Sess.clipboardGeneration()
 }
 
-func (ctx waitCommandContext) WaitClipboard(afterGen uint64, afterSet bool, timeout time.Duration) (string, bool) {
+func (ctx *CommandContext) WaitClipboard(afterGen uint64, afterSet bool, timeout time.Duration) (string, bool) {
 	if afterSet {
 		return ctx.Sess.waitClipboard(afterGen, timeout)
 	}
 	return ctx.Sess.waitClipboardAfterCurrent(timeout)
 }
 
-func (ctx waitCommandContext) WaitCheckpoint(afterGen uint64, afterSet bool, timeout time.Duration) (waitcmd.CheckpointRecord, bool) {
+func (ctx *CommandContext) WaitCheckpoint(afterGen uint64, afterSet bool, timeout time.Duration) (waitcmd.CheckpointRecord, bool) {
 	var (
 		record crashCheckpointRecord
 		ok     bool
@@ -67,7 +63,7 @@ func (ctx waitCommandContext) WaitCheckpoint(afterGen uint64, afterSet bool, tim
 	}, ok
 }
 
-func (ctx waitCommandContext) UIGeneration(requestedClientID string) (uint64, error) {
+func (ctx *CommandContext) UIGeneration(requestedClientID string) (uint64, error) {
 	client, err := ctx.Sess.queryUIClientContext(ctx.context(), requestedClientID, "")
 	if err != nil {
 		return 0, err
@@ -75,7 +71,7 @@ func (ctx waitCommandContext) UIGeneration(requestedClientID string) (uint64, er
 	return client.currentGen, nil
 }
 
-func (ctx waitCommandContext) WaitContent(actorPaneID uint32, paneRef, substr string, timeout time.Duration) error {
+func (ctx *CommandContext) WaitContent(actorPaneID uint32, paneRef, substr string, timeout time.Duration) error {
 	pane, err := ctx.Sess.queryResolvedPaneForActorContext(ctx.context(), actorPaneID, paneRef)
 	if err != nil {
 		return err
@@ -110,7 +106,7 @@ func (ctx waitCommandContext) WaitContent(actorPaneID uint32, paneRef, substr st
 	}
 }
 
-func (ctx waitCommandContext) WaitExited(actorPaneID uint32, paneRef string, timeout time.Duration) error {
+func (ctx *CommandContext) WaitExited(actorPaneID uint32, paneRef string, timeout time.Duration) error {
 	pane, err := ctx.Sess.queryResolvedPaneForActorContext(ctx.context(), actorPaneID, paneRef)
 	if err != nil {
 		return err
@@ -159,7 +155,7 @@ func (ctx waitCommandContext) WaitExited(actorPaneID uint32, paneRef string, tim
 	}
 }
 
-func (ctx waitCommandContext) WaitBusy(actorPaneID uint32, paneRef string, timeout time.Duration) error {
+func (ctx *CommandContext) WaitBusy(actorPaneID uint32, paneRef string, timeout time.Duration) error {
 	pane, err := ctx.Sess.queryResolvedPaneForActorContext(ctx.context(), actorPaneID, paneRef)
 	if err != nil {
 		return err
@@ -167,12 +163,12 @@ func (ctx waitCommandContext) WaitBusy(actorPaneID uint32, paneRef string, timeo
 	return waitForPaneBusy(ctx.context(), ctx.Sess, pane.paneID, paneRef, timeout)
 }
 
-func (ctx waitCommandContext) WaitUI(eventName, requestedClientID string, afterGen uint64, afterSet bool, timeout time.Duration) error {
+func (ctx *CommandContext) WaitUI(eventName, requestedClientID string, afterGen uint64, afterSet bool, timeout time.Duration) error {
 	_, err := waitForUIEvent(ctx.context(), ctx.Sess, requestedClientID, eventName, afterGen, afterSet, timeout)
 	return err
 }
 
-func (ctx waitCommandContext) WaitReady(actorPaneID uint32, args []string) error {
+func (ctx *CommandContext) WaitReady(actorPaneID uint32, args []string) error {
 	paneRef, opts, err := parseWaitReadyArgs(args)
 	if err != nil {
 		return err
@@ -185,7 +181,7 @@ func (ctx waitCommandContext) WaitReady(actorPaneID uint32, args []string) error
 	return waitForPaneReady(ctx.context(), ctx.Sess, paneRef, pane, opts)
 }
 
-func (ctx waitCommandContext) WaitIdle(actorPaneID uint32, args []string) error {
+func (ctx *CommandContext) WaitIdle(actorPaneID uint32, args []string) error {
 	idle := ctx.Sess.ensureIdleTracker()
 	paneRef, opts, err := parseWaitIdleArgsWithDefaults(args, idle.Settle(), idle.Timeout())
 	if err != nil {
@@ -197,18 +193,6 @@ func (ctx waitCommandContext) WaitIdle(actorPaneID uint32, args []string) error 
 		return err
 	}
 	return waitForPaneIdle(ctx.context(), ctx.Sess, paneRef, pane.paneID, opts)
-}
-
-func cmdCursor(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.Cursor(waitCommandContext{ctx}, ctx.Args))
-}
-
-func cmdWait(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.Wait(waitCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func cmdLayoutJSON(ctx *CommandContext) {
-	ctx.applyCommandResult(waitcmd.LayoutJSON(waitCommandContext{ctx}, ctx.Args))
 }
 
 func waitForPaneBusy(ctx context.Context, sess *Session, paneID uint32, paneRef string, timeout time.Duration) error {

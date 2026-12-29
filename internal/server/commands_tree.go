@@ -6,7 +6,6 @@ import (
 
 	"github.com/weill-labs/amux/internal/mux"
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
-	treecmd "github.com/weill-labs/amux/internal/server/commands/layout/tree"
 )
 
 const dropPaneUsage = "usage: drop-pane <pane> <target|root> <left|right|top|bottom>"
@@ -39,10 +38,6 @@ func dropPanePlacement(edge string) (mux.SplitDir, bool) {
 	}
 }
 
-type treeCommandContext struct {
-	*CommandContext
-}
-
 func runActorWindowMutation(ctx *CommandContext, actorPaneID uint32, mutate func(*mux.Window) commandpkg.Result) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
@@ -65,39 +60,7 @@ func resolvePanePair(w *mux.Window, firstRef, secondRef string) (*mux.Pane, *mux
 	return first, second, nil
 }
 
-func (ctx treeCommandContext) SwapForward(actorPaneID uint32) commandpkg.Result {
-	return runSwapForward(ctx.CommandContext, actorPaneID)
-}
-
-func (ctx treeCommandContext) SwapBackward(actorPaneID uint32) commandpkg.Result {
-	return runSwapBackward(ctx.CommandContext, actorPaneID)
-}
-
-func (ctx treeCommandContext) Swap(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runSwap(ctx.CommandContext, actorPaneID, paneRef, targetRef)
-}
-
-func (ctx treeCommandContext) SwapTree(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runSwapTree(ctx.CommandContext, actorPaneID, paneRef, targetRef)
-}
-
-func (ctx treeCommandContext) Move(actorPaneID uint32, paneRef, targetRef string, before bool) commandpkg.Result {
-	return runMove(ctx.CommandContext, actorPaneID, paneRef, targetRef, before)
-}
-
-func (ctx treeCommandContext) MoveTo(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runMoveTo(ctx.CommandContext, actorPaneID, paneRef, targetRef)
-}
-
-func (ctx treeCommandContext) MoveSibling(actorPaneID uint32, paneRef, direction string) commandpkg.Result {
-	return runMoveSibling(ctx.CommandContext, actorPaneID, paneRef, direction)
-}
-
-func (ctx treeCommandContext) Rotate(forward bool) commandpkg.Result {
-	return runRotate(ctx.CommandContext, forward)
-}
-
-func runSwapForward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
+func (ctx *CommandContext) SwapForward(actorPaneID uint32) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		if err := w.SwapPaneForward(); err != nil {
 			return commandpkg.Result{Err: err}
@@ -106,7 +69,7 @@ func runSwapForward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
 	})
 }
 
-func runSwapBackward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
+func (ctx *CommandContext) SwapBackward(actorPaneID uint32) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		if err := w.SwapPaneBackward(); err != nil {
 			return commandpkg.Result{Err: err}
@@ -115,7 +78,7 @@ func runSwapBackward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result 
 	})
 }
 
-func runSwap(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
+func (ctx *CommandContext) Swap(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane1, pane2, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
@@ -128,11 +91,7 @@ func runSwap(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string)
 	})
 }
 
-func cmdSwap(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.Swap(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runSwapTree(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
+func (ctx *CommandContext) SwapTree(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane1, pane2, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
@@ -145,11 +104,7 @@ func runSwapTree(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef str
 	})
 }
 
-func cmdSwapTree(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.SwapTree(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runMove(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string, before bool) commandpkg.Result {
+func (ctx *CommandContext) Move(actorPaneID uint32, paneRef, targetRef string, before bool) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, target, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
@@ -170,11 +125,7 @@ func runMove(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string,
 	})
 }
 
-func cmdMove(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.Move(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runMoveTo(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
+func (ctx *CommandContext) MoveTo(actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, target, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
@@ -189,10 +140,6 @@ func runMoveTo(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef strin
 			BroadcastLayout: true,
 		}
 	})
-}
-
-func cmdMoveTo(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.MoveTo(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
 }
 
 func runDropPane(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef, edge string) commandpkg.Result {
@@ -258,7 +205,7 @@ func cmdDropPane(ctx *CommandContext) {
 	ctx.applyCommandResult(runDropPane(ctx, ctx.ActorPaneID, paneRef, targetRef, edge))
 }
 
-func runMoveSibling(ctx *CommandContext, actorPaneID uint32, paneRef, direction string) commandpkg.Result {
+func (ctx *CommandContext) MoveSibling(actorPaneID uint32, paneRef, direction string) commandpkg.Result {
 	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, err := w.ResolvePane(paneRef)
 		if err != nil {
@@ -284,15 +231,7 @@ func runMoveSibling(ctx *CommandContext, actorPaneID uint32, paneRef, direction 
 	})
 }
 
-func cmdMoveUp(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.MoveUp(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func cmdMoveDown(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.MoveDown(treeCommandContext{ctx}, ctx.ActorPaneID, ctx.Args))
-}
-
-func runRotate(ctx *CommandContext, forward bool) commandpkg.Result {
+func (ctx *CommandContext) Rotate(forward bool) commandpkg.Result {
 	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
@@ -303,8 +242,4 @@ func runRotate(ctx *CommandContext, forward bool) commandpkg.Result {
 		}
 		return commandpkg.Result{Output: "Rotated\n", BroadcastLayout: true}
 	})
-}
-
-func cmdRotate(ctx *CommandContext) {
-	ctx.applyCommandResult(treecmd.Rotate(treeCommandContext{ctx}, ctx.Args))
 }
