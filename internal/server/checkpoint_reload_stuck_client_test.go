@@ -84,6 +84,116 @@ func TestReloadProceedsPastClientThatStoppedReading(t *testing.T) {
 	}
 }
 
+// A client reconnects as soon as it gets the reload notice, while the reload
+// may still be waiting for a stuck one. The old server must leave it in the
+// listener's backlog for the new one: a client it accepted would be cut off by
+// the exec. If the exec fails, the old server must then accept it.
+func TestReloadLeavesReturningClientsToTheNewServer(t *testing.T) {
+	t.Parallel()
+
+	sockPath := filepath.Join(testenv.ShortTempDir(t), "r.sock")
+	listener, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+
+	sess := newSession("reload-returning-clients")
+	stopCrashCheckpointLoop(t, sess)
+	defer stopSessionBackgroundLoops(t, sess)
+
+	pane, _ := startPTYBackedTestPane(t, sess)
+	mustSessionMutation(t, sess, func(sess *Session) {
+		sess.ownPane(pane)
+		window := newTestWindowWithPanes(t, sess, 1, "window-1", pane)
+		seedSessionPanesForTest(sess, pane)
+		sess.Windows = []*mux.Window{window}
+		sess.ActiveWindowID = window.ID
+		sess.windowCounter.Store(1)
+		sess.refreshInputTarget()
+		sess.checkpointCoordinator = writtenCrashCheckpointCoordinator{}
+	})
+
+	errInjected := errors.New("injected exec failure")
+	var attachedAtExec int
+	srv := &Server{
+		listener:            listener,
+		sessions:            map[string]*Session{sess.Name: sess},
+		shutdownDone:        make(chan struct{}),
+		reloadNoticeTimeout: 500 * time.Millisecond,
+	}
+	srv.reloadExec = func(string, []string, []string) error {
+		attachedAtExec = mustSessionQuery(t, sess, func(sess *Session) int {
+			return len(sess.ensureClientManager().snapshotClients())
+		})
+		return errInjected
+	}
+	sess.exitServer = srv
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_ = srv.Run()
+	}()
+	defer func() {
+		_ = listener.Close()
+		<-served
+	}()
+
+	attach := func() net.Conn {
+		conn, err := net.Dial("unix", sockPath)
+		if err != nil {
+			t.Fatalf("net.Dial: %v", err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		if err := writeMsgOnConn(conn, &Message{Type: MsgTypeAttach, Session: sess.Name, Cols: 80, Rows: 24}); err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+		return conn
+	}
+	healthy := []net.Conn{attach(), attach()}
+	for _, conn := range healthy {
+		readUntilType(t, conn, MsgTypeLayout)
+	}
+	stuckConn, stuckPeer := net.Pipe()
+	defer stuckPeer.Close()
+	stuck := newClientConn(stuckConn)
+	stuck.ID = "stuck"
+	defer stuck.Close()
+	mustSessionMutation(t, sess, func(sess *Session) {
+		sess.ensureClientManager().setClientsForTest(append(sess.ensureClientManager().snapshotClients(), stuck)...)
+	})
+
+	reloaded := make(chan error, 1)
+	go func() { reloaded <- srv.Reload("/injected/amux") }()
+
+	for i, conn := range healthy {
+		readUntilType(t, conn, MsgTypeServerReload)
+		_ = conn.Close()
+		healthy[i] = attach()
+	}
+
+	select {
+	case err := <-reloaded:
+		if !errors.Is(err, errInjected) {
+			t.Fatalf("Reload() error = %v, want %v", err, errInjected)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Reload did not return")
+	}
+	if attachedAtExec != 0 {
+		t.Errorf("old server had accepted %d returning clients at the exec, want 0", attachedAtExec)
+	}
+	for _, conn := range healthy {
+		readUntilType(t, conn, MsgTypeLayout)
+	}
+}
+
+// readUntilType reads messages from conn until one has type want.
+func readUntilType(t *testing.T, conn net.Conn, want MsgType) {
+	t.Helper()
+	for readMsgWithTimeoutDuration(t, conn, 5*time.Second).Type != want {
+	}
+}
+
 func TestSendBroadcastSyncClosesClientThatStoppedReading(t *testing.T) {
 	t.Parallel()
 

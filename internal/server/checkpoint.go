@@ -42,12 +42,14 @@ func (s *Server) Reload(execPath string) error {
 		"exec_path", execPath,
 	)
 
-	clients, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) ([]*clientConn, error) {
-		return sess.ensureClientManager().snapshotClients(), nil
-	})
-	if err != nil {
-		return err
-	}
+	// A client re-execs and reconnects as soon as it gets the reload notice,
+	// while this server may still be waiting for a stuck one. Accepting it
+	// here would cut it off, with no notice, at the exec. Leave it in the
+	// listener's backlog for the new server instead. Every return below means
+	// the exec did not happen, so this server must accept again.
+	resumeAccepts := s.accepts.pause(s.listener)
+	defer resumeAccepts()
+
 	// Stop PTY read broadcasts
 	sess.shutdown.Store(true)
 
@@ -111,7 +113,16 @@ func (s *Server) Reload(execPath string) error {
 	defer restoreCloexec()
 
 	// Deliver the reload notice only after checkpointing succeeds so a failed
-	// checkpoint doesn't disrupt attached clients.
+	// checkpoint doesn't disrupt attached clients. List them only now, to
+	// include any whose attach was in progress when accepting stopped.
+	clients, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) ([]*clientConn, error) {
+		return sess.ensureClientManager().snapshotClients(), nil
+	})
+	if err != nil {
+		sess.shutdown.Store(false)
+		os.Remove(cpPath)
+		return err
+	}
 	s.notifyClientsOfReload(sess, clients)
 	if _, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (struct{}, error) {
 		sess.disconnectClientsForReload(clients)

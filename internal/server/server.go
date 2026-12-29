@@ -443,6 +443,7 @@ type Server struct {
 	// zero keeps the default.
 	CheckpointDebounce time.Duration
 	listener           net.Listener
+	accepts            acceptGate // closed while a reload runs
 	sessions           map[string]*Session
 	sockPath           string
 	sessionLock        *os.File
@@ -739,7 +740,7 @@ func (s *Server) Run() error {
 	s.applyCheckpointDebounce(s.CheckpointDebounce)
 	s.startPaneMetaRefresh()
 	for {
-		conn, err := s.listener.Accept()
+		conn, err := s.accepts.accept(s.listener)
 		if err != nil {
 			return err
 		}
