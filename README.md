@@ -208,7 +208,7 @@ Subscribe to real-time session events as NDJSON:
 amux events [--filter layout,idle,busy,exited,client-connect,client-disconnect,display-panes-shown,choose-window-shown] [--pane pane-1] [--client client-1] [--throttle 50ms] [--no-reconnect]
 ```
 
-Use `amux list-clients` to discover attached client IDs for `send-keys --client`, `--client` event filters, and `wait ui`.
+Use `amux list-clients` to discover attached client IDs for `send-keys --client`, `--client` event filters, and `wait ui`. With several clients attached, `send-keys --via client` defaults to the one marked in the `OWNER` column; `wait ui` and `cursor ui` need `--client`.
 
 ```json
 {"type":"layout","ts":"2025-06-15T10:30:00.123Z","generation":42,"active_pane":"pane-1"}

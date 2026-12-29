@@ -129,7 +129,7 @@ amux send-keys pane-1 --via client C-a z
 - `--wait ready` waits, before sending, until the pane is screen-quiet **and** has no foreground process, so it is for shell panes. In an agent pane the agent is the foreground process: the wait times out and nothing is sent. Run `wait idle` first instead.
 - `--wait ui=input-idle` sends through the client (it implies `--via client`) and then waits until the client has handled the keys.
 - `--timeout` (default 10s) needs one of the `--wait` forms.
-- `--via client` sends keys through an attached client, which interprets amux keybindings. Everything else, special keys included, works without it.
+- `--via client` sends keys through an attached client, which interprets amux keybindings. With several attached it uses the size owner (`OWNER` in `amux list-clients`) unless you pass `--client <id>`. Everything else, special keys included, works without it.
 
 ### Wait Primitives
 

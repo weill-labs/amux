@@ -205,8 +205,22 @@ func enqueueSendKeysInput(ctx context.Context, sess *Session, pane resolvedPaneR
 	return sess.enqueuePacedPaneInput(pane.pane, chunks)
 }
 
+// querySendKeysClient picks the client that keys sent with --via client go
+// through: the requested one, or else the size owner, the client the user is
+// at. Only send-keys has that default. `wait ui`, `cursor ui` and
+// `copy-mode --wait` report one client's UI state or generation, and the
+// size owner can change between two such calls, so with several clients they
+// still require --client.
 func querySendKeysClient(ctx context.Context, sess *Session, requestedClientID, eventName string) (*uiClientSnapshot, error) {
-	snap, err := sess.queryUIClientContext(ctx, requestedClientID, eventName)
+	snap, err := enqueueSessionQueryOnState(ctx, sess, func(s *Session) (uiClientSnapshot, error) {
+		clientID := requestedClientID
+		if clientID == "" {
+			if owner := s.effectiveSizeClient(); owner != nil {
+				clientID = owner.ID
+			}
+		}
+		return s.resolveUIClientSnapshot(clientID, eventName)
+	})
 	if err != nil {
 		return nil, err
 	}
