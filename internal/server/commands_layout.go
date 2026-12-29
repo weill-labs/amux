@@ -31,13 +31,13 @@ func dirName(d mux.SplitDir) string {
 	return layoutcmd.DirName(d)
 }
 
-func activePaneRender(w *mux.Window) []paneRender {
+func activePaneRender(w *mux.Window) []commandpkg.PaneRender {
 	if w == nil || w.ActivePane == nil {
 		return nil
 	}
-	return []paneRender{{
-		paneID: w.ActivePane.ID,
-		data:   []byte(w.ActivePane.RenderScreen()),
+	return []commandpkg.PaneRender{{
+		PaneID: w.ActivePane.ID,
+		Data:   []byte(w.ActivePane.RenderScreen()),
 	}}
 }
 
@@ -115,25 +115,25 @@ func runCreatePane(ctx *CommandContext, actorPaneID uint32, command string, plac
 		Color: req.color,
 		Dir:   resolveInheritedPaneDir(ctx.Sess, snapshot.inheritPane),
 	}
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w, err := resolveCreatePaneWindow(mctx, snapshot)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		prepared, err := mctx.preparePendingLocalPane(ctx.Srv, meta, w.Width, mux.PaneContentHeight(w.Height), "")
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		pane := prepared.pane
 		if err := placeCreatedPaneInWindow(w, placement, snapshot, pane, req.dir, keepFocus); err != nil {
 			return cleanupFailedPaneMutationContext(mctx, pane, err)
 		}
 		mctx.startPendingLocalPaneBuild(ctx.Srv, pane, prepared.build)
-		return commandMutationResult{
-			output:          createPaneOutput(command, req.dir, pane),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          createPaneOutput(command, req.dir, pane),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func queryCreatePaneSnapshot(sess *Session, actorPaneID uint32, command string, placement createPanePlacement, paneRef, windowRef string) (createPaneSnapshot, error) {
@@ -432,36 +432,36 @@ func cmdSplit(ctx *CommandContext) {
 }
 
 func runFocus(ctx *CommandContext, actorPaneID uint32, direction string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		switch direction {
 		case "next", "left", "right", "up", "down":
 			w.Focus(direction)
 			pane := w.ActivePane
-			return commandMutationResult{
-				output:          fmt.Sprintf("Focused %s\n", pane.Meta.Name),
-				broadcastLayout: true,
-				paneRenders:     activePaneRender(w),
+			return commandpkg.Result{
+				Output:          fmt.Sprintf("Focused %s\n", pane.Meta.Name),
+				BroadcastLayout: true,
+				PaneRenders:     activePaneRender(w),
 			}
 		default:
 			pane, pw, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, direction)
 			if err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
 			if pw != nil {
 				mctx.activateWindow(pw)
 				pw.FocusPane(pane)
 			}
-			return commandMutationResult{
-				output:          fmt.Sprintf("Focused %s\n", pane.Meta.Name),
-				broadcastLayout: true,
-				paneRenders:     activePaneRender(pw),
+			return commandpkg.Result{
+				Output:          fmt.Sprintf("Focused %s\n", pane.Meta.Name),
+				BroadcastLayout: true,
+				PaneRenders:     activePaneRender(pw),
 			}
 		}
-	}))
+	})
 }
 
 func cmdFocus(ctx *CommandContext) {
@@ -469,28 +469,28 @@ func cmdFocus(ctx *CommandContext) {
 }
 
 func runRename(ctx *CommandContext, actorPaneID uint32, paneRef, name string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, _, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		oldName := pane.Meta.Name
 		if oldName == name {
-			return commandMutationResult{output: "Pane name unchanged\n"}
+			return commandpkg.Result{Output: "Pane name unchanged\n"}
 		}
 		for _, candidate := range mctx.Panes {
 			if candidate.ID != pane.ID && candidate.Meta.Name == name {
-				return commandMutationResult{err: fmt.Errorf("pane %q already exists", name)}
+				return commandpkg.Result{Err: fmt.Errorf("pane %q already exists", name)}
 			}
 		}
 
 		pane.Meta.Name = name
 		mctx.prunePaneEventSubs(oldName)
-		return commandMutationResult{
-			output:          fmt.Sprintf("Renamed %s to %s\n", oldName, name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Renamed %s to %s\n", oldName, name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdRename(ctx *CommandContext) {
@@ -512,7 +512,7 @@ func cmdSpawn(ctx *CommandContext) {
 }
 
 func runZoom(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if paneRef != "" {
 			// When zooming a named pane, resolve from the actor's window.
@@ -520,34 +520,34 @@ func runZoom(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg
 			w = mctx.windowForActor(actorPaneID)
 		}
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		var pane *mux.Pane
 		if paneRef != "" {
 			var err error
 			pane, err = w.ResolvePane(paneRef)
 			if err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
 		} else {
 			pane = w.ActivePane
 		}
 		if pane == nil {
-			return commandMutationResult{err: fmt.Errorf("no active pane")}
+			return commandpkg.Result{Err: fmt.Errorf("no active pane")}
 		}
 		willUnzoom := w.ZoomedPaneID == pane.ID
 		if err := w.Zoom(pane.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		verb := "Zoomed"
 		if willUnzoom {
 			verb = "Unzoomed"
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("%s %s\n", verb, pane.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("%s %s\n", verb, pane.Meta.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdZoom(ctx *CommandContext) {
@@ -555,15 +555,15 @@ func cmdZoom(ctx *CommandContext) {
 }
 
 func runReset(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, w, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 
 		pane.ResetState()
 		return clearedPaneRenderResult(fmt.Sprintf("Reset %s\n", pane.Meta.Name), pane, w != nil, nil, nil)
-	}))
+	})
 }
 
 func cmdRespawn(ctx *CommandContext) {
@@ -598,28 +598,28 @@ func cmdRespawn(ctx *CommandContext) {
 		return
 	}
 
-	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane := mctx.findPaneByID(target.pane.ID)
 		if pane == nil {
 			newPane.SuppressCallbacks()
 			mctx.ScheduleClose(newPane)
-			return commandMutationResult{err: fmt.Errorf("pane %q not found", target.pane.Meta.Name)}
+			return commandpkg.Result{Err: fmt.Errorf("pane %q not found", target.pane.Meta.Name)}
 		}
 		if pane != target.pane {
 			newPane.SuppressCallbacks()
 			mctx.ScheduleClose(newPane)
-			return commandMutationResult{err: fmt.Errorf("pane %q changed during respawn", target.pane.Meta.Name)}
+			return commandpkg.Result{Err: fmt.Errorf("pane %q changed during respawn", target.pane.Meta.Name)}
 		}
 		w := mctx.findWindowByPaneID(pane.ID)
 		if w == nil {
 			newPane.SuppressCallbacks()
 			mctx.ScheduleClose(newPane)
-			return commandMutationResult{err: fmt.Errorf("pane not in any window")}
+			return commandpkg.Result{Err: fmt.Errorf("pane not in any window")}
 		}
 		if err := mctx.replacePaneInstance(pane, newPane, w); err != nil {
 			newPane.SuppressCallbacks()
 			mctx.ScheduleClose(newPane)
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 
 		pane.SuppressCallbacks()
@@ -652,20 +652,20 @@ func queryRespawnTarget(sess *Session, actorPaneID uint32, args []string) (respa
 	})
 }
 
-func clearedPaneRenderResult(output string, pane *mux.Pane, includeRender bool, startPanes, closePanes []*mux.Pane) commandMutationResult {
-	res := commandMutationResult{
-		output: output,
-		paneHistories: []paneHistoryUpdate{{
-			paneID:  pane.ID,
-			history: nil,
+func clearedPaneRenderResult(output string, pane *mux.Pane, includeRender bool, startPanes, closePanes []*mux.Pane) commandpkg.Result {
+	res := commandpkg.Result{
+		Output: output,
+		PaneHistories: []commandpkg.PaneHistoryUpdate{{
+			PaneID:  pane.ID,
+			History: nil,
 		}},
-		startPanes: startPanes,
-		closePanes: closePanes,
+		StartPanes: startPanes,
+		ClosePanes: closePanes,
 	}
 	if includeRender {
-		res.paneRenders = []paneRender{{
-			paneID: pane.ID,
-			data:   append([]byte("\x1bc"), []byte(pane.RenderScreen())...),
+		res.PaneRenders = []commandpkg.PaneRender{{
+			PaneID: pane.ID,
+			Data:   append([]byte("\x1bc"), []byte(pane.RenderScreen())...),
 		}}
 	}
 	return res
@@ -684,23 +684,23 @@ func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) comm
 		return commandpkg.Result{}
 	}
 
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane := mctx.findPaneByID(target.paneID)
 		if pane == nil {
-			return commandMutationResult{err: fmt.Errorf("pane %q not found", target.paneName)}
+			return commandpkg.Result{Err: fmt.Errorf("pane %q not found", target.paneName)}
 		}
 		if opts.cleanup {
 			if err := mctx.beginPaneCleanupKill(pane, opts.timeout); err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
-			return commandMutationResult{
-				output: fmt.Sprintf("Cleaning up %s\n", pane.Meta.Name),
+			return commandpkg.Result{
+				Output: fmt.Sprintf("Cleaning up %s\n", pane.Meta.Name),
 			}
 		}
 
 		removed := mctx.softClosePane(pane.ID)
 		if removed.pane == nil {
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		}
 
 		mctx.appendPaneLog(paneLogEventExit, removed.pane, "killed")
@@ -714,23 +714,23 @@ func runKill(ctx *CommandContext, actorPaneID uint32, opts killCommandArgs) comm
 
 		if removed.sendExit {
 			mctx.ScheduleClose(removed.pane)
-			return commandMutationResult{
-				output:         fmt.Sprintf("Killed %s (session exiting)\n", removed.paneName),
-				sendExit:       true,
-				shutdownServer: true,
+			return commandpkg.Result{
+				Output:         fmt.Sprintf("Killed %s (session exiting)\n", removed.paneName),
+				SendExit:       true,
+				ShutdownServer: true,
 			}
 		}
 
-		res := commandMutationResult{
-			broadcastLayout: removed.broadcastLayout,
+		res := commandpkg.Result{
+			BroadcastLayout: removed.broadcastLayout,
 		}
 		if removed.closedWindow != "" {
-			res.output = fmt.Sprintf("Killed %s (closed %s)\n", removed.paneName, removed.closedWindow)
+			res.Output = fmt.Sprintf("Killed %s (closed %s)\n", removed.paneName, removed.closedWindow)
 		} else {
-			res.output = fmt.Sprintf("Killed %s\n", removed.paneName)
+			res.Output = fmt.Sprintf("Killed %s\n", removed.paneName)
 		}
 		return res
-	}))
+	})
 }
 
 func cmdKill(ctx *CommandContext) {
@@ -738,16 +738,16 @@ func cmdKill(ctx *CommandContext) {
 }
 
 func runUndo(ctx *CommandContext) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, err := mctx.undoClosePane()
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Restored %s\n", pane.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Restored %s\n", pane.Meta.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdUndo(ctx *CommandContext) {
@@ -811,14 +811,14 @@ func runNewWindow(ctx *CommandContext, name string) commandpkg.Result {
 		return commandpkg.Result{Err: err}
 	}
 	meta := mux.PaneMeta{Dir: resolveInheritedPaneDir(ctx.Sess, snap.activePane)}
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		prepared, err := mctx.preparePendingLocalPane(ctx.Srv, meta, w.Width, mux.PaneContentHeight(w.Height), "")
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		pane := prepared.pane
 
@@ -835,23 +835,23 @@ func runNewWindow(ctx *CommandContext, name string) commandpkg.Result {
 		mctx.activateWindow(newWin)
 		mctx.startPendingLocalPaneBuild(ctx.Srv, pane, prepared.build)
 
-		return commandMutationResult{
-			output:          fmt.Sprintf("Created %s\n", newWin.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Created %s\n", newWin.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func runCloseWindow(ctx *CommandContext) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no window")}
+			return commandpkg.Result{Err: fmt.Errorf("no window")}
 		}
 		name := w.Name
 		paneIDs := windowPaneIDs(w)
 		if len(paneIDs) == 0 {
-			return commandMutationResult{err: fmt.Errorf("window %q has no panes", name)}
+			return commandpkg.Result{Err: fmt.Errorf("window %q has no panes", name)}
 		}
 
 		removedPanes := make([]*mux.Pane, 0, len(paneIDs))
@@ -875,22 +875,22 @@ func runCloseWindow(ctx *CommandContext) commandpkg.Result {
 				for _, pane := range removedPanes {
 					mctx.ScheduleClose(pane)
 				}
-				return commandMutationResult{
-					output:         fmt.Sprintf("Closed window %s (session exiting)\n", name),
-					sendExit:       true,
-					shutdownServer: true,
+				return commandpkg.Result{
+					Output:         fmt.Sprintf("Closed window %s (session exiting)\n", name),
+					SendExit:       true,
+					ShutdownServer: true,
 				}
 			}
 		}
 		if removedCount == 0 {
-			return commandMutationResult{err: fmt.Errorf("window %q has no panes to close", name)}
+			return commandpkg.Result{Err: fmt.Errorf("window %q has no panes to close", name)}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Closed window %s (%s)\n", name, paneCountLabel(removedCount)),
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(mctx.activeWindow()),
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Closed window %s (%s)\n", name, paneCountLabel(removedCount)),
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(mctx.activeWindow()),
 		}
-	}))
+	})
 }
 
 func paneCountLabel(n int) string {
@@ -901,140 +901,140 @@ func paneCountLabel(n int) string {
 }
 
 func runSelectWindow(ctx *CommandContext, ref string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.resolveWindow(ref)
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("window %q not found", ref)}
+			return commandpkg.Result{Err: fmt.Errorf("window %q not found", ref)}
 		}
 		mctx.activateWindow(w)
-		return commandMutationResult{
-			output:          "Switched window\n",
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(w),
+		return commandpkg.Result{
+			Output:          "Switched window\n",
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(w),
 		}
-	}))
+	})
 }
 
 func runNextWindow(ctx *CommandContext) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		mctx.nextWindow()
-		return commandMutationResult{
-			output:          "Next window\n",
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(mctx.activeWindow()),
+		return commandpkg.Result{
+			Output:          "Next window\n",
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(mctx.activeWindow()),
 		}
-	}))
+	})
 }
 
 func runPrevWindow(ctx *CommandContext) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		mctx.prevWindow()
-		return commandMutationResult{
-			output:          "Previous window\n",
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(mctx.activeWindow()),
+		return commandpkg.Result{
+			Output:          "Previous window\n",
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(mctx.activeWindow()),
 		}
-	}))
+	})
 }
 
 func runRenameWindow(ctx *CommandContext, name string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no window")}
+			return commandpkg.Result{Err: fmt.Errorf("no window")}
 		}
 		w.Name = name
-		return commandMutationResult{
-			output:          fmt.Sprintf("Renamed window to %s\n", name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Renamed window to %s\n", name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func runReorderWindow(ctx *CommandContext, from, to int) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if len(mctx.Windows) == 0 {
-			return commandMutationResult{err: fmt.Errorf("no window")}
+			return commandpkg.Result{Err: fmt.Errorf("no window")}
 		}
 		if from < 1 || from > len(mctx.Windows) || to < 1 || to > len(mctx.Windows) {
-			return commandMutationResult{err: fmt.Errorf("reorder-window: window indices out of range")}
+			return commandpkg.Result{Err: fmt.Errorf("reorder-window: window indices out of range")}
 		}
 		if !mctx.reorderWindow(from, to) {
-			return commandMutationResult{output: "Window order unchanged\n"}
+			return commandpkg.Result{Output: "Window order unchanged\n"}
 		}
-		return commandMutationResult{
-			output:          "Reordered window\n",
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(mctx.activeWindow()),
+		return commandpkg.Result{
+			Output:          "Reordered window\n",
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(mctx.activeWindow()),
 		}
-	}))
+	})
 }
 
 func runResizeBorder(ctx *CommandContext, x, y, delta int) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if w := mctx.activeWindow(); w != nil {
 			w.ResizeBorder(x, y, delta)
 		}
-		return commandMutationResult{broadcastLayout: true}
-	}))
+		return commandpkg.Result{BroadcastLayout: true}
+	})
 }
 
 func runResizeActive(ctx *CommandContext, direction string, delta int) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if w := mctx.activeWindow(); w != nil {
 			if w.ActivePane != nil && w.IsLeadPane(w.ActivePane.ID) {
-				return commandMutationResult{err: fmt.Errorf("cannot operate on lead pane")}
+				return commandpkg.Result{Err: fmt.Errorf("cannot operate on lead pane")}
 			}
 			w.ResizeActive(direction, delta)
 		}
-		return commandMutationResult{broadcastLayout: true}
-	}))
+		return commandpkg.Result{BroadcastLayout: true}
+	})
 }
 
 func runResizePane(ctx *CommandContext, actorPaneID uint32, paneRef, direction string, delta int) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		p, w, err := mctx.resolvePaneWindowForActor(actorPaneID, "resize-pane", []string{paneRef})
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if w.IsLeadPane(p.ID) {
-			return commandMutationResult{err: fmt.Errorf("cannot operate on lead pane")}
+			return commandpkg.Result{Err: fmt.Errorf("cannot operate on lead pane")}
 		}
 		wasZoomed := w.ZoomedPaneID != 0
 		if !w.ResizePane(p.ID, direction, delta) {
 			if wasZoomed && w.ZoomedPaneID == 0 {
 				// ResizePane unzooms before it looks for a border, so the
 				// layout changed even though no border moved.
-				return commandMutationResult{
-					output:          fmt.Sprintf("Unzoomed window; %s was not resized %s (no adjustable border)\n", p.Meta.Name, direction),
-					broadcastLayout: true,
+				return commandpkg.Result{
+					Output:          fmt.Sprintf("Unzoomed window; %s was not resized %s (no adjustable border)\n", p.Meta.Name, direction),
+					BroadcastLayout: true,
 				}
 			}
-			return commandMutationResult{err: fmt.Errorf("resize-pane: %s cannot be resized %s (no adjustable border in that direction, or already at minimum size)", p.Meta.Name, direction)}
+			return commandpkg.Result{Err: fmt.Errorf("resize-pane: %s cannot be resized %s (no adjustable border in that direction, or already at minimum size)", p.Meta.Name, direction)}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Resized %s %s by %d\n", p.Meta.Name, direction, delta),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Resized %s %s by %d\n", p.Meta.Name, direction, delta),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func runEqualize(ctx *CommandContext, widths, heights bool) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no window")}
+			return commandpkg.Result{Err: fmt.Errorf("no window")}
 		}
 		changed := w.Equalize(widths, heights)
 		output := "Already equalized\n"
 		if changed {
 			output = "Equalized layout\n"
 		}
-		return commandMutationResult{
-			output:          output,
-			broadcastLayout: changed,
+		return commandpkg.Result{
+			Output:          output,
+			BroadcastLayout: changed,
 		}
-	}))
+	})
 }
 
 func cmdEqualize(ctx *CommandContext) {
@@ -1042,16 +1042,16 @@ func cmdEqualize(ctx *CommandContext) {
 }
 
 func runResizeWindow(ctx *CommandContext, cols, rows int) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		layoutH := rows - render.GlobalBarHeight
 		for _, w := range mctx.Windows {
 			w.Resize(cols, layoutH)
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Resized to %dx%d\n", cols, rows),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Resized to %dx%d\n", cols, rows),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdResizeWindow(ctx *CommandContext) {
@@ -1059,30 +1059,30 @@ func cmdResizeWindow(ctx *CommandContext) {
 }
 
 func runSetLead(ctx *CommandContext, actorPaneID uint32, paneRef string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		pane := w.ActivePane
 		if paneRef != "" {
 			resolved, err := w.ResolvePane(paneRef)
 			if err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
 			pane = resolved
 		}
 		if pane == nil {
-			return commandMutationResult{err: fmt.Errorf("no active pane")}
+			return commandpkg.Result{Err: fmt.Errorf("no active pane")}
 		}
 		if err := w.SetLead(pane.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Set lead: %s\n", pane.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Set lead: %s\n", pane.Meta.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdSetLead(ctx *CommandContext) {
@@ -1090,19 +1090,19 @@ func cmdSetLead(ctx *CommandContext) {
 }
 
 func runUnsetLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		if err := w.UnsetLead(); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{
-			output:          "Lead cleared\n",
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          "Lead cleared\n",
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdUnsetLead(ctx *CommandContext) {
@@ -1110,31 +1110,31 @@ func cmdUnsetLead(ctx *CommandContext) {
 }
 
 func runToggleLead(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		if w.ActivePane == nil {
-			return commandMutationResult{err: fmt.Errorf("no active pane")}
+			return commandpkg.Result{Err: fmt.Errorf("no active pane")}
 		}
 		if w.IsLeadPane(w.ActivePane.ID) {
 			if err := w.UnsetLead(); err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
-			return commandMutationResult{
-				output:          "Lead cleared\n",
-				broadcastLayout: true,
+			return commandpkg.Result{
+				Output:          "Lead cleared\n",
+				BroadcastLayout: true,
 			}
 		}
 		if err := w.SetLead(w.ActivePane.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Set lead: %s\n", w.ActivePane.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Set lead: %s\n", w.ActivePane.Meta.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func cmdToggleLead(ctx *CommandContext) {

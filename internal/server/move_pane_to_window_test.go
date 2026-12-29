@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 )
 
@@ -34,12 +36,12 @@ func TestMovePaneToWindowMovesPaneAcrossWindows(t *testing.T) {
 
 	setSessionLayoutForTest(t, sess, source.ID, []*mux.Window{source, target}, sourcePane, sourcePeer, targetPane)
 
-	res := toCommandResult(sess.enqueueCommandMutation(func(mctx *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(mctx *MutationContext) commandpkg.Result {
 		if err := movePaneToWindow(mctx, 1, "1", "2"); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{broadcastLayout: true}
-	}))
+		return commandpkg.Result{BroadcastLayout: true}
+	})
 	if res.Err != nil {
 		t.Fatalf("move-pane-to-window error = %v", res.Err)
 	}
@@ -77,12 +79,12 @@ func TestMovePaneToWindowClosesSourceWindowWhenLastPaneMoves(t *testing.T) {
 
 	setSessionLayoutForTest(t, sess, source.ID, []*mux.Window{source, target}, sourcePane, targetPane)
 
-	res := toCommandResult(sess.enqueueCommandMutation(func(mctx *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(mctx *MutationContext) commandpkg.Result {
 		if err := movePaneToWindow(mctx, 1, "1", "2"); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{broadcastLayout: true}
-	}))
+		return commandpkg.Result{BroadcastLayout: true}
+	})
 	if res.Err != nil {
 		t.Fatalf("move-pane-to-window error = %v", res.Err)
 	}
@@ -133,12 +135,12 @@ func TestMovePaneToWindowSameWindowIsNoOp(t *testing.T) {
 
 	setSessionLayoutForTest(t, sess, window.ID, []*mux.Window{window}, p1, p2)
 
-	res := toCommandResult(sess.enqueueCommandMutation(func(mctx *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(mctx *MutationContext) commandpkg.Result {
 		if err := movePaneToWindow(mctx, 1, "1", "1"); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{broadcastLayout: true}
-	}))
+		return commandpkg.Result{BroadcastLayout: true}
+	})
 	if res.Err != nil {
 		t.Fatalf("move-pane-to-window error = %v", res.Err)
 	}

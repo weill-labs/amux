@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 )
@@ -42,10 +44,10 @@ func TestWaitGeneration_WakesOnIncrement(t *testing.T) {
 		})
 	})
 
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		gen := s.generation.Add(1)
 		s.notifyLayoutWaiters(gen)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	select {
@@ -170,10 +172,10 @@ func TestWaitGenerationAfterCurrent_WaitsForNextGeneration(t *testing.T) {
 		})
 	})
 
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		gen := s.generation.Add(1)
 		s.notifyLayoutWaiters(gen)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	select {
@@ -211,9 +213,9 @@ func TestWaitClipboardAfterCurrent_WaitsForNextClipboard(t *testing.T) {
 		})
 	})
 
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.waiters.recordClipboard([]byte("new"))
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	select {
@@ -237,9 +239,9 @@ func TestNotifyPaneOutputSubs(t *testing.T) {
 	ch := sess.enqueuePaneOutputSubscribe(sess.context(), 1)
 
 	// Notification should be received (routed through event loop).
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.notifyPaneOutputSubs(1)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 	select {
 	case <-ch:
@@ -249,9 +251,9 @@ func TestNotifyPaneOutputSubs(t *testing.T) {
 	}
 
 	// Notification for a different pane should NOT be received.
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.notifyPaneOutputSubs(2)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 	select {
 	case <-ch:
@@ -262,14 +264,14 @@ func TestNotifyPaneOutputSubs(t *testing.T) {
 
 	// Unsubscribe, then synchronize via a no-op mutation to ensure it's processed.
 	sess.enqueuePaneOutputUnsubscribe(1, ch)
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
-		return commandMutationResult{}
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
+		return commandpkg.Result{}
 	})
 
 	// After unsubscribe, notification should NOT be received.
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.notifyPaneOutputSubs(1)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 	select {
 	case <-ch:
@@ -296,7 +298,7 @@ func TestBeginPaneOutputWait(t *testing.T) {
 		})
 
 		pane.FeedOutput([]byte("hello"))
-		sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult { return commandMutationResult{} })
+		sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result { return commandpkg.Result{} })
 
 		start, err := sess.beginPaneOutputWait(pane.ID, "hello")
 		if err != nil {

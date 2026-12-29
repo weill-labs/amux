@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -454,14 +456,14 @@ func subscribeAttachTestPaneOutput(sess *Session, paneID uint32) (chan struct{},
 }
 
 func queueAttachTestSplit(sess *Session, pane *mux.Pane, dir mux.SplitDir, rootLevel bool) error {
-	res := sess.enqueueCommandMutation(func(sess *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(sess *MutationContext) commandpkg.Result {
 		if err := sess.insertPreparedPaneIntoActiveWindow(pane, dir, rootLevel, false); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{broadcastLayout: true}
+		return commandpkg.Result{BroadcastLayout: true}
 	})
-	if res.err != nil {
-		return res.err
+	if res.Err != nil {
+		return res.Err
 	}
 	return nil
 }

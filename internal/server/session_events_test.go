@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/auditlog"
 	"github.com/weill-labs/amux/internal/checkpoint"
 	"github.com/weill-labs/amux/internal/eventloop"
@@ -879,17 +881,17 @@ func TestCommandMutationBroadcastsLayoutBeforeQueuedPaneOutput(t *testing.T) {
 	t.Cleanup(cc.Close)
 	sess.ensureClientManager().setClientsForTest(cc)
 
-	res := sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
-		return commandMutationResult{
-			broadcastLayout: true,
-			paneRenders: []paneRender{{
-				paneID: pane.ID,
-				data:   []byte("queued-output"),
+	res := sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
+		return commandpkg.Result{
+			BroadcastLayout: true,
+			PaneRenders: []commandpkg.PaneRender{{
+				PaneID: pane.ID,
+				Data:   []byte("queued-output"),
 			}},
 		}
 	})
-	if res.err != nil {
-		t.Fatalf("enqueueCommandMutation error = %v", res.err)
+	if res.Err != nil {
+		t.Fatalf("enqueueCommandMutation error = %v", res.Err)
 	}
 
 	first := readMsgWithTimeout(t, peerConn)
@@ -948,15 +950,15 @@ func TestCommandMutationBroadcastsDeferredHistoryWhenActiveWindowChanges(t *test
 	t.Cleanup(cc.Close)
 	sess.ensureClientManager().setClientsForTest(cc)
 
-	res := sess.enqueueCommandMutation(func(mctx *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(mctx *MutationContext) commandpkg.Result {
 		mctx.activateWindow(w2)
-		return commandMutationResult{
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(mctx.activeWindow()),
+		return commandpkg.Result{
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(mctx.activeWindow()),
 		}
 	})
-	if res.err != nil {
-		t.Fatalf("enqueueCommandMutation error = %v", res.err)
+	if res.Err != nil {
+		t.Fatalf("enqueueCommandMutation error = %v", res.Err)
 	}
 
 	first := readMsgWithTimeout(t, peerConn)

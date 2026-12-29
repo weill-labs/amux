@@ -4,6 +4,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 )
 
 func TestHandleCommandPanicSendsError(t *testing.T) {
@@ -44,25 +46,25 @@ func TestCommandMutationPanicReturnsError(t *testing.T) {
 	defer stopSessionBackgroundLoops(t, sess)
 
 	// A panicking mutation closure should return an error result.
-	res := sess.enqueueCommandMutation(func(sess *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(sess *MutationContext) commandpkg.Result {
 		panic("mutation boom")
 	})
-	if res.err == nil {
+	if res.Err == nil {
 		t.Fatal("expected error from panicking mutation, got nil")
 	}
-	if !strings.Contains(res.err.Error(), "internal error") {
-		t.Fatalf("error should mention internal error, got: %s", res.err)
+	if !strings.Contains(res.Err.Error(), "internal error") {
+		t.Fatalf("error should mention internal error, got: %s", res.Err)
 	}
 
 	// Event loop should still be alive.
-	res = sess.enqueueCommandMutation(func(sess *MutationContext) commandMutationResult {
-		return commandMutationResult{output: "alive"}
+	res = sess.enqueueCommandMutation(func(sess *MutationContext) commandpkg.Result {
+		return commandpkg.Result{Output: "alive"}
 	})
-	if res.err != nil {
-		t.Fatalf("subsequent mutation failed: %v", res.err)
+	if res.Err != nil {
+		t.Fatalf("subsequent mutation failed: %v", res.Err)
 	}
-	if res.output != "alive" {
-		t.Fatalf("expected output 'alive', got %q", res.output)
+	if res.Output != "alive" {
+		t.Fatalf("expected output 'alive', got %q", res.Output)
 	}
 }
 

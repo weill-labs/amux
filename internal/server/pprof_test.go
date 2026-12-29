@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 )
 
 func TestPprofInfoEndpointReportsRuntimeInfo(t *testing.T) {
@@ -93,12 +95,12 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 		})
 	}
 	t.Cleanup(release)
-	wedgedDone := make(chan commandMutationResult, 1)
+	wedgedDone := make(chan commandpkg.Result, 1)
 	go func() {
-		wedgedDone <- sess.enqueueCommandMutation(func(*MutationContext) commandMutationResult {
+		wedgedDone <- sess.enqueueCommandMutation(func(*MutationContext) commandpkg.Result {
 			close(wedgeStarted)
 			<-releaseWedge
-			return commandMutationResult{output: "released\n"}
+			return commandpkg.Result{Output: "released\n"}
 		})
 	}()
 
@@ -108,10 +110,10 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 		t.Fatal("timed out waiting for wedged mutation to start")
 	}
 
-	normalDone := make(chan commandMutationResult, 1)
+	normalDone := make(chan commandpkg.Result, 1)
 	go func() {
-		normalDone <- sess.enqueueCommandMutation(func(*MutationContext) commandMutationResult {
-			return commandMutationResult{output: "normal\n"}
+		normalDone <- sess.enqueueCommandMutation(func(*MutationContext) commandpkg.Result {
+			return commandpkg.Result{Output: "normal\n"}
 		})
 	}()
 
@@ -134,16 +136,16 @@ func TestPprofEndpointRespondsWhileSessionMutationPathWedged(t *testing.T) {
 	release()
 	select {
 	case res := <-wedgedDone:
-		if res.err != nil {
-			t.Fatalf("wedged mutation error after release: %v", res.err)
+		if res.Err != nil {
+			t.Fatalf("wedged mutation error after release: %v", res.Err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for wedged mutation to release")
 	}
 	select {
 	case res := <-normalDone:
-		if res.err != nil {
-			t.Fatalf("normal mutation error after release: %v", res.err)
+		if res.Err != nil {
+			t.Fatalf("normal mutation error after release: %v", res.Err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for normal mutation after release")

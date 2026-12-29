@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 )
@@ -312,9 +314,9 @@ func TestWaitReadyFailsWhenPaneDisappearsMidWait(t *testing.T) {
 	clientConn, _, done := startAsyncCommand(t, srv, sess, "wait", "ready", "pane-1", "--timeout", "5s")
 	clk.AwaitTimers(3)
 
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.finalizePaneRemoval(pane.ID)
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	clk.Advance(110 * time.Millisecond)
@@ -373,10 +375,10 @@ func TestWaitReadyRestartsSettleTimerAfterExpiredWindowSeesNewOutput(t *testing.
 	mutationDone := make(chan struct{})
 	go func() {
 		defer close(mutationDone)
-		sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+		sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 			close(mutationStarted)
 			<-mutationRelease
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		})
 	}()
 	<-mutationStarted

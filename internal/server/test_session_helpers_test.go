@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -177,19 +179,19 @@ func (s *Server) EnsureInitialWindow(cols, rows int) error {
 	}
 
 	buildDone := (chan error)(nil)
-	res := sess.enqueueCommandMutation(func(ctx *MutationContext) commandMutationResult {
+	res := sess.enqueueCommandMutation(func(ctx *MutationContext) commandpkg.Result {
 		initRes, err := ctx.ensureInitialWindowLocked(s, cols, rows, nil)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		buildDone = initRes.buildDone
 		if !initRes.layoutChanged {
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		}
-		return commandMutationResult{broadcastLayout: true}
+		return commandpkg.Result{BroadcastLayout: true}
 	})
-	if res.err != nil {
-		return res.err
+	if res.Err != nil {
+		return res.Err
 	}
 	if buildDone != nil {
 		if err := <-buildDone; err != nil {

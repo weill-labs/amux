@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -196,6 +198,6 @@ func (ctx *MutationContext) ensureClientManager() *clientManager {
 	return manager
 }
 
-func (s *Session) enqueueCommandMutation(fn func(*MutationContext) commandMutationResult) commandMutationResult {
+func (s *Session) enqueueCommandMutation(fn func(*MutationContext) commandpkg.Result) commandpkg.Result {
 	return s.enqueueCommandMutationContext(s.context(), fn)
 }

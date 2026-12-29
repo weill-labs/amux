@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -390,9 +392,9 @@ func TestEmitEventDelivery(t *testing.T) {
 	defer sess.enqueueEventUnsubscribe(res.sub)
 
 	// Emit from within the event loop (emitEvent is event-loop-only).
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.emitEvent(Event{Type: EventLayout, Generation: 1})
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	select {
@@ -420,10 +422,10 @@ func TestEmitEventFiltered(t *testing.T) {
 	res := sess.enqueueEventSubscribe(sess.context(), eventFilter{Types: []string{EventIdle}}, false)
 	defer sess.enqueueEventUnsubscribe(res.sub)
 
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.emitEvent(Event{Type: EventLayout, Generation: 1})
 		s.emitEvent(Event{Type: EventIdle, PaneID: 1, PaneName: "pane-1"})
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	select {
@@ -454,19 +456,19 @@ func TestEmitEventDropsWhenFull(t *testing.T) {
 	res := sess.enqueueEventSubscribe(sess.context(), eventFilter{}, false)
 
 	// Fill the channel from within the event loop.
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		for i := 0; i < 64; i++ {
 			s.emitEvent(Event{Type: EventOutput, PaneID: 1})
 		}
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 
 	// This should not block — event is dropped.
 	done := make(chan struct{})
 	go func() {
-		sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+		sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 			s.emitEvent(Event{Type: EventOutput, PaneID: 1})
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		})
 		close(done)
 	}()
@@ -492,9 +494,9 @@ func TestEmitEventAfterRemove(t *testing.T) {
 	// Emit after unsubscribe: the event loop processes both sequentially,
 	// so by the time emitEvent runs the sub is already removed from the
 	// slice. No panic, no stale delivery.
-	sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+	sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 		s.emitEvent(Event{Type: EventLayout, Generation: 1})
-		return commandMutationResult{}
+		return commandpkg.Result{}
 	})
 }
 

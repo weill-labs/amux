@@ -28,14 +28,14 @@ func cmdPrevWindow(ctx *CommandContext) {
 }
 
 func cmdLastWindow(ctx *CommandContext) {
-	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(ctx *MutationContext) commandMutationResult {
+	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(ctx *MutationContext) commandpkg.Result {
 		if !ctx.lastWindow() {
-			return commandMutationResult{bell: true}
+			return commandpkg.Result{Bell: true}
 		}
-		return commandMutationResult{
-			output:          "Last window\n",
-			broadcastLayout: true,
-			paneRenders:     activePaneRender(ctx.activeWindow()),
+		return commandpkg.Result{
+			Output:          "Last window\n",
+			BroadcastLayout: true,
+			PaneRenders:     activePaneRender(ctx.activeWindow()),
 		}
 	}))
 }
@@ -53,11 +53,11 @@ func cmdMovePaneToWindow(ctx *CommandContext) {
 		ctx.applyCommandResult(commandpkg.Result{Err: fmt.Errorf("usage: move-pane-to-window <pane> <window>")})
 		return
 	}
-	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		if err := movePaneToWindow(mctx, ctx.ActorPaneID, ctx.Args[0], ctx.Args[1]); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{broadcastLayout: true}
+		return commandpkg.Result{BroadcastLayout: true}
 	}))
 }
 

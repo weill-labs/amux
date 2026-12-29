@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -239,9 +241,9 @@ func TestReplyCommandMutationSendsErrorWhilePaneCloseBlocks(t *testing.T) {
 	t.Cleanup(cc.Close)
 
 	ctx := &CommandContext{CC: cc, Sess: sess}
-	go ctx.replyCommandMutation(commandMutationResult{
-		err:        errors.New("boom"),
-		closePanes: []*mux.Pane{pane},
+	go ctx.replyCommandMutation(commandpkg.Result{
+		Err:        errors.New("boom"),
+		ClosePanes: []*mux.Pane{pane},
 	})
 
 	select {
@@ -282,22 +284,22 @@ func TestEnqueueCommandMutationSchedulesPaneCloseOffLoop(t *testing.T) {
 
 	pane := newTestPane(sess, 1, "pane-1")
 
-	resultCh := make(chan commandMutationResult, 1)
+	resultCh := make(chan commandpkg.Result, 1)
 	go func() {
-		resultCh <- sess.enqueueCommandMutation(func(ctx *MutationContext) commandMutationResult {
+		resultCh <- sess.enqueueCommandMutation(func(ctx *MutationContext) commandpkg.Result {
 			ctx.ScheduleClose(pane)
-			return commandMutationResult{err: errors.New("boom")}
+			return commandpkg.Result{Err: errors.New("boom")}
 		})
 	}()
 
-	var res commandMutationResult
+	var res commandpkg.Result
 	select {
 	case res = <-resultCh:
 	case <-time.After(time.Second):
 		t.Fatal("enqueueCommandMutation did not return")
 	}
-	if res.err == nil || res.err.Error() != "boom" {
-		t.Fatalf("enqueueCommandMutation error = %v, want boom", res.err)
+	if res.Err == nil || res.Err.Error() != "boom" {
+		t.Fatalf("enqueueCommandMutation error = %v, want boom", res.Err)
 	}
 
 	select {

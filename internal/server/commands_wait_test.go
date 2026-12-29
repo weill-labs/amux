@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -202,10 +204,10 @@ func TestCmdWaitTransitionCommandsDefaultToNextChange(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 		}
 
-		sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+		sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 			gen := s.generation.Add(1)
 			s.notifyLayoutWaiters(gen)
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		})
 
 		msg := readMsgWithTimeout(t, peerConn)
@@ -241,9 +243,9 @@ func TestCmdWaitTransitionCommandsDefaultToNextChange(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 		}
 
-		sess.enqueueCommandMutation(func(s *MutationContext) commandMutationResult {
+		sess.enqueueCommandMutation(func(s *MutationContext) commandpkg.Result {
 			s.waiters.recordClipboard([]byte("new"))
-			return commandMutationResult{}
+			return commandpkg.Result{}
 		})
 
 		msg := readMsgWithTimeout(t, peerConn)

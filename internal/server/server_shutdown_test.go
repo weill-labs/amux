@@ -9,6 +9,8 @@ import (
 	"time"
 	"unsafe"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -25,9 +27,9 @@ func TestShutdownCommandFlushesReplyBeforeShutdownStarts(t *testing.T) {
 	srv.shutdownDone = make(chan struct{})
 	srv.commands = map[string]CommandHandler{
 		"shutdown": func(ctx *CommandContext) {
-			ctx.replyCommandMutation(commandMutationResult{
-				output:         "ok\n",
-				shutdownServer: true,
+			ctx.replyCommandMutation(commandpkg.Result{
+				Output:         "ok\n",
+				ShutdownServer: true,
 			})
 		},
 	}

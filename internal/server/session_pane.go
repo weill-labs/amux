@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -58,10 +60,10 @@ func (s *Session) closePaneAsync(pane *mux.Pane) {
 	<-closeRequested
 }
 
-func cleanupFailedPaneMutationContext(ctx *MutationContext, pane *mux.Pane, err error) commandMutationResult {
+func cleanupFailedPaneMutationContext(ctx *MutationContext, pane *mux.Pane, err error) commandpkg.Result {
 	ctx.removePane(pane.ID)
 	ctx.ScheduleClose(pane)
-	return commandMutationResult{err: err}
+	return commandpkg.Result{Err: err}
 }
 
 func defaultLocalPaneBuilder(req localPaneBuildRequest) (*mux.Pane, error) {

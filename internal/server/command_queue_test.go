@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -23,10 +25,10 @@ func TestEnqueueCommandMutationReturnsOnSessionShutdown(t *testing.T) {
 		sessionEventDone: make(chan struct{}),
 	}
 
-	resultCh := make(chan commandMutationResult, 1)
+	resultCh := make(chan commandpkg.Result, 1)
 	go func() {
-		resultCh <- sess.enqueueCommandMutation(func(*MutationContext) commandMutationResult {
-			return commandMutationResult{output: "unreachable\n"}
+		resultCh <- sess.enqueueCommandMutation(func(*MutationContext) commandpkg.Result {
+			return commandpkg.Result{Output: "unreachable\n"}
 		})
 	}()
 
@@ -38,8 +40,8 @@ func TestEnqueueCommandMutationReturnsOnSessionShutdown(t *testing.T) {
 
 	select {
 	case res := <-resultCh:
-		if !errors.Is(res.err, errSessionShuttingDown) {
-			t.Fatalf("command mutation error = %v, want %v", res.err, errSessionShuttingDown)
+		if !errors.Is(res.Err, errSessionShuttingDown) {
+			t.Fatalf("command mutation error = %v, want %v", res.Err, errSessionShuttingDown)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("enqueueCommandMutation did not return after shutdown")

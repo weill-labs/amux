@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/proto"
 )
 
@@ -24,9 +26,9 @@ func TestReplyCommandMutationFlushesCmdResultBeforeExit(t *testing.T) {
 	ctx := &CommandContext{CC: cc, Sess: sess}
 	done := make(chan struct{})
 	go func() {
-		ctx.replyCommandMutation(commandMutationResult{
-			output:   "Killed pane-1 (session exiting)\n",
-			sendExit: true,
+		ctx.replyCommandMutation(commandpkg.Result{
+			Output:   "Killed pane-1 (session exiting)\n",
+			SendExit: true,
 		})
 		close(done)
 	}()

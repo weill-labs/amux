@@ -53,34 +53,34 @@ func (ctx *CommandContext) replyErr(errMsg string) {
 	ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdErr: errMsg})
 }
 
-func (ctx *CommandContext) replyCommandMutation(res commandMutationResult) {
-	for _, pane := range res.closePanes {
+func (ctx *CommandContext) replyCommandMutation(res commandpkg.Result) {
+	for _, pane := range res.ClosePanes {
 		ctx.Sess.closePaneAsync(pane)
 	}
-	if res.err != nil {
-		ctx.replyErr(res.err.Error())
+	if res.Err != nil {
+		ctx.replyErr(res.Err.Error())
 		return
 	}
-	for _, pane := range res.startPanes {
+	for _, pane := range res.StartPanes {
 		pane.Start()
 	}
-	if res.bell {
+	if res.Bell {
 		ctx.send(&proto.Message{Type: proto.MsgTypeBell})
 	}
-	if res.output != "" {
-		ctx.reply(res.output)
+	if res.Output != "" {
+		ctx.reply(res.Output)
 	} else {
 		ctx.send(&proto.Message{Type: proto.MsgTypeCmdResult})
 	}
-	if ctx.CC != nil && (res.sendExit || res.shutdownServer) {
+	if ctx.CC != nil && (res.SendExit || res.ShutdownServer) {
 		// Flush the command reply before exiting or shutting down so one-shot
 		// CLI callers do not observe EOF in place of the final CmdResult.
 		_ = ctx.CC.Flush()
 	}
-	if res.sendExit {
+	if res.SendExit {
 		ctx.Sess.broadcast(&proto.Message{Type: proto.MsgTypeExit, Text: "session exited"})
 	}
-	if res.shutdownServer {
+	if res.ShutdownServer {
 		go ctx.Srv.Shutdown()
 	}
 }
@@ -103,10 +103,10 @@ func (s commandStreamSender) Flush() error {
 func (ctx *CommandContext) applyCommandResult(res commandpkg.Result) {
 	switch {
 	case res.Mutate != nil:
-		ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+		ctx.replyCommandMutation(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 			result := res.Mutate()
 			mctx.syncFromSession()
-			return toCommandMutationResult(result)
+			return result
 		}))
 	case res.Stream != nil:
 		if err := res.Stream(commandStreamSender{cc: ctx.CC}); err != nil {
@@ -115,63 +115,7 @@ func (ctx *CommandContext) applyCommandResult(res commandpkg.Result) {
 	case res.Message != nil:
 		ctx.send(res.Message)
 	default:
-		ctx.replyCommandMutation(toCommandMutationResult(res))
-	}
-}
-
-func toCommandMutationResult(res commandpkg.Result) commandMutationResult {
-	histories := make([]paneHistoryUpdate, 0, len(res.PaneHistories))
-	for _, update := range res.PaneHistories {
-		histories = append(histories, paneHistoryUpdate{
-			paneID:  update.PaneID,
-			history: proto.CloneStyledLines(update.History),
-		})
-	}
-	renders := make([]paneRender, 0, len(res.PaneRenders))
-	for _, render := range res.PaneRenders {
-		renders = append(renders, paneRender{
-			paneID: render.PaneID,
-			data:   render.Data,
-		})
-	}
-	return commandMutationResult{
-		output:          res.Output,
-		err:             res.Err,
-		broadcastLayout: res.BroadcastLayout,
-		paneHistories:   histories,
-		paneRenders:     renders,
-		startPanes:      res.StartPanes,
-		closePanes:      res.ClosePanes,
-		sendExit:        res.SendExit,
-		shutdownServer:  res.ShutdownServer,
-	}
-}
-
-func toCommandResult(res commandMutationResult) commandpkg.Result {
-	histories := make([]commandpkg.PaneHistoryUpdate, 0, len(res.paneHistories))
-	for _, update := range res.paneHistories {
-		histories = append(histories, commandpkg.PaneHistoryUpdate{
-			PaneID:  update.paneID,
-			History: proto.CloneStyledLines(update.history),
-		})
-	}
-	renders := make([]commandpkg.PaneRender, 0, len(res.paneRenders))
-	for _, render := range res.paneRenders {
-		renders = append(renders, commandpkg.PaneRender{
-			PaneID: render.paneID,
-			Data:   render.data,
-		})
-	}
-	return commandpkg.Result{
-		Output:          res.output,
-		Err:             res.err,
-		BroadcastLayout: res.broadcastLayout,
-		PaneHistories:   histories,
-		PaneRenders:     renders,
-		StartPanes:      res.startPanes,
-		ClosePanes:      res.closePanes,
-		SendExit:        res.sendExit,
-		ShutdownServer:  res.shutdownServer,
+		ctx.replyCommandMutation(res)
 	}
 }
 

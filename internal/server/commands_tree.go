@@ -43,14 +43,14 @@ type treeCommandContext struct {
 	*CommandContext
 }
 
-func runActorWindowMutation(ctx *CommandContext, actorPaneID uint32, mutate func(*mux.Window) commandMutationResult) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+func runActorWindowMutation(ctx *CommandContext, actorPaneID uint32, mutate func(*mux.Window) commandpkg.Result) commandpkg.Result {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.windowForActor(actorPaneID)
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		return mutate(w)
-	}))
+	})
 }
 
 func resolvePanePair(w *mux.Window, firstRef, secondRef string) (*mux.Pane, *mux.Pane, error) {
@@ -98,33 +98,33 @@ func (ctx treeCommandContext) Rotate(forward bool) commandpkg.Result {
 }
 
 func runSwapForward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		if err := w.SwapPaneForward(); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{output: "Swapped\n", broadcastLayout: true}
+		return commandpkg.Result{Output: "Swapped\n", BroadcastLayout: true}
 	})
 }
 
 func runSwapBackward(ctx *CommandContext, actorPaneID uint32) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		if err := w.SwapPaneBackward(); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{output: "Swapped\n", broadcastLayout: true}
+		return commandpkg.Result{Output: "Swapped\n", BroadcastLayout: true}
 	})
 }
 
 func runSwap(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane1, pane2, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if err := w.SwapPanes(pane1.ID, pane2.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{output: "Swapped\n", broadcastLayout: true}
+		return commandpkg.Result{Output: "Swapped\n", BroadcastLayout: true}
 	})
 }
 
@@ -133,15 +133,15 @@ func cmdSwap(ctx *CommandContext) {
 }
 
 func runSwapTree(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane1, pane2, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if err := w.SwapTree(pane1.ID, pane2.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{output: "Swapped tree\n", broadcastLayout: true}
+		return commandpkg.Result{Output: "Swapped tree\n", BroadcastLayout: true}
 	})
 }
 
@@ -150,22 +150,22 @@ func cmdSwapTree(ctx *CommandContext) {
 }
 
 func runMove(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string, before bool) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, target, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if err := w.MovePane(pane.ID, target.ID, before); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 
 		pos := "after"
 		if before {
 			pos = "before"
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Moved %s %s %s\n", pane.Meta.Name, pos, target.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Moved %s %s %s\n", pane.Meta.Name, pos, target.Meta.Name),
+			BroadcastLayout: true,
 		}
 	})
 }
@@ -175,18 +175,18 @@ func cmdMove(ctx *CommandContext) {
 }
 
 func runMoveTo(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef string) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, target, err := resolvePanePair(w, paneRef, targetRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if err := w.MovePaneToColumn(pane.ID, target.ID); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 
-		return commandMutationResult{
-			output:          fmt.Sprintf("Moved %s to %s's column\n", pane.Meta.Name, target.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Moved %s to %s's column\n", pane.Meta.Name, target.Meta.Name),
+			BroadcastLayout: true,
 		}
 	})
 }
@@ -196,48 +196,48 @@ func cmdMoveTo(ctx *CommandContext) {
 }
 
 func runDropPane(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef, edge string) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		pane, sourceWindow, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, paneRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 
 		dir, insertFirst := dropPanePlacement(edge)
 		if targetRef == "root" {
 			targetWindow := mctx.windowForActor(actorPaneID)
 			if targetWindow == nil {
-				return commandMutationResult{err: fmt.Errorf("no session")}
+				return commandpkg.Result{Err: fmt.Errorf("no session")}
 			}
 			if err := ensurePaneInWindow(mctx, pane.ID, sourceWindow, targetWindow); err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
 			if err := targetWindow.MovePaneToRootEdge(pane.ID, dir, insertFirst); err != nil {
-				return commandMutationResult{err: err}
+				return commandpkg.Result{Err: err}
 			}
-			return commandMutationResult{
-				output:          fmt.Sprintf("Moved %s to root %s\n", pane.Meta.Name, edge),
-				broadcastLayout: true,
+			return commandpkg.Result{
+				Output:          fmt.Sprintf("Moved %s to root %s\n", pane.Meta.Name, edge),
+				BroadcastLayout: true,
 			}
 		}
 
 		target, targetWindow, err := mctx.resolvePaneAcrossWindowsForActor(actorPaneID, targetRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if targetWindow == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		if err := ensurePaneInWindow(mctx, pane.ID, sourceWindow, targetWindow); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		if err := targetWindow.MovePaneIntoSplit(pane.ID, target.ID, dir, insertFirst); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{
-			output:          fmt.Sprintf("Moved %s to %s %s\n", pane.Meta.Name, edge, target.Meta.Name),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Moved %s to %s %s\n", pane.Meta.Name, edge, target.Meta.Name),
+			BroadcastLayout: true,
 		}
-	}))
+	})
 }
 
 func ensurePaneInWindow(mctx *MutationContext, paneID uint32, sourceWindow, targetWindow *mux.Window) error {
@@ -259,10 +259,10 @@ func cmdDropPane(ctx *CommandContext) {
 }
 
 func runMoveSibling(ctx *CommandContext, actorPaneID uint32, paneRef, direction string) commandpkg.Result {
-	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandMutationResult {
+	return runActorWindowMutation(ctx, actorPaneID, func(w *mux.Window) commandpkg.Result {
 		pane, err := w.ResolvePane(paneRef)
 		if err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
 		var moveErr error
 		switch direction {
@@ -274,12 +274,12 @@ func runMoveSibling(ctx *CommandContext, actorPaneID uint32, paneRef, direction 
 			moveErr = fmt.Errorf("unknown move direction: %s", direction)
 		}
 		if moveErr != nil {
-			return commandMutationResult{err: moveErr}
+			return commandpkg.Result{Err: moveErr}
 		}
 
-		return commandMutationResult{
-			output:          fmt.Sprintf("Moved %s %s\n", pane.Meta.Name, direction),
-			broadcastLayout: true,
+		return commandpkg.Result{
+			Output:          fmt.Sprintf("Moved %s %s\n", pane.Meta.Name, direction),
+			BroadcastLayout: true,
 		}
 	})
 }
@@ -293,16 +293,16 @@ func cmdMoveDown(ctx *CommandContext) {
 }
 
 func runRotate(ctx *CommandContext, forward bool) commandpkg.Result {
-	return toCommandResult(ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandMutationResult {
+	return ctx.Sess.enqueueCommandMutationContext(ctx.context(), func(mctx *MutationContext) commandpkg.Result {
 		w := mctx.activeWindow()
 		if w == nil {
-			return commandMutationResult{err: fmt.Errorf("no session")}
+			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
 		if err := w.RotatePanes(forward); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{output: "Rotated\n", broadcastLayout: true}
-	}))
+		return commandpkg.Result{Output: "Rotated\n", BroadcastLayout: true}
+	})
 }
 
 func cmdRotate(ctx *CommandContext) {

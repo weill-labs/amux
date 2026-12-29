@@ -8,9 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/eventloop"
 	"github.com/weill-labs/amux/internal/mux"
-	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
 )
 
@@ -32,19 +33,6 @@ func (c sessionEventCommand) Handle(ctx context.Context, s *Session) {
 
 func (c sessionEventCommand) EventLoopCommandType() string {
 	return fmt.Sprintf("%T", c.sessionAction)
-}
-
-type commandMutationResult struct {
-	output          string
-	err             error
-	bell            bool
-	broadcastLayout bool
-	paneHistories   []paneHistoryUpdate
-	paneRenders     []paneRender
-	startPanes      []*mux.Pane
-	closePanes      []*mux.Pane
-	sendExit        bool
-	shutdownServer  bool // handled by caller goroutine, not event loop
 }
 
 // MutationContext exposes the subset of session state and helpers that command
@@ -314,18 +302,11 @@ func (ctx *MutationContext) nextWindowID() uint32 {
 	return id
 }
 
-type paneHistoryUpdate struct {
-	paneID         uint32
-	history        []proto.StyledLine
-	historyVersion uint64
-	historyCache   *proto.PaneHistoryPayloadCache
-}
-
-func windowPaneHistories(w *mux.Window) []paneHistoryUpdate {
+func windowPaneHistories(w *mux.Window) []commandpkg.PaneHistoryUpdate {
 	if w == nil || w.Root == nil {
 		return nil
 	}
-	histories := make([]paneHistoryUpdate, 0, w.PaneCount())
+	histories := make([]commandpkg.PaneHistoryUpdate, 0, w.PaneCount())
 	w.Root.Walk(func(cell *mux.LayoutCell) {
 		if cell == nil || cell.Pane == nil {
 			return
@@ -334,19 +315,14 @@ func windowPaneHistories(w *mux.Window) []paneHistoryUpdate {
 		if len(history) == 0 {
 			return
 		}
-		histories = append(histories, paneHistoryUpdate{
-			paneID:         cell.Pane.ID,
-			history:        history,
-			historyVersion: historyVersion,
-			historyCache:   historyCache,
+		histories = append(histories, commandpkg.PaneHistoryUpdate{
+			PaneID:         cell.Pane.ID,
+			History:        history,
+			HistoryVersion: historyVersion,
+			HistoryCache:   historyCache,
 		})
 	})
 	return histories
-}
-
-type paneRender struct {
-	paneID uint32
-	data   []byte
 }
 
 type ensureInitialWindowResult struct {
@@ -420,8 +396,8 @@ func (s *Session) ensureInitialWindowLocked(srv *Server, cols, rows int, preferr
 }
 
 type commandMutationEvent struct {
-	fn    func(*MutationContext) commandMutationResult
-	reply chan commandMutationResult
+	fn    func(*MutationContext) commandpkg.Result
+	reply chan commandpkg.Result
 }
 
 func (e commandMutationEvent) handle(_ context.Context, s *Session) {
@@ -430,9 +406,9 @@ func (e commandMutationEvent) handle(_ context.Context, s *Session) {
 	res := recoverCommandMutation(e.fn, ctx)
 	ctx.commit()
 	s.drainScheduledMutationPanes(ctx)
-	if res.err == nil {
+	if res.Err == nil {
 		activeWindowChanged := s.ActiveWindowID != beforeActiveWindowID
-		var deferredHistories []paneHistoryUpdate
+		var deferredHistories []commandpkg.PaneHistoryUpdate
 		if activeWindowChanged {
 			deferredHistories = windowPaneHistories(s.activeWindow())
 		}
@@ -440,21 +416,21 @@ func (e commandMutationEvent) handle(_ context.Context, s *Session) {
 		// Keep enqueueCommandMutation callers from observing stale input routing
 		// after focus/window mutations return.
 		s.refreshInputTarget()
-		if res.broadcastLayout {
+		if res.BroadcastLayout {
 			s.broadcastLayoutNow()
-			res.broadcastLayout = false
+			res.BroadcastLayout = false
 		}
 		for _, ph := range deferredHistories {
 			s.broadcastPaneHistoryNow(ph)
 		}
-		for _, ph := range res.paneHistories {
+		for _, ph := range res.PaneHistories {
 			s.broadcastPaneHistoryNow(ph)
 		}
-		res.paneHistories = nil
-		for _, pr := range res.paneRenders {
-			s.broadcastPaneOutputNow(pr.paneID, pr.data, 0)
+		res.PaneHistories = nil
+		for _, pr := range res.PaneRenders {
+			s.broadcastPaneOutputNow(pr.PaneID, pr.Data, 0)
 		}
-		res.paneRenders = nil
+		res.PaneRenders = nil
 	}
 	e.reply <- res
 }
@@ -470,10 +446,10 @@ func (s *Session) drainScheduledMutationPanes(ctx *MutationContext) {
 
 // recoverCommandMutation calls fn and converts any panic into an error result
 // so the event loop keeps running and the reply channel is always written.
-func recoverCommandMutation(fn func(*MutationContext) commandMutationResult, ctx *MutationContext) (res commandMutationResult) {
+func recoverCommandMutation(fn func(*MutationContext) commandpkg.Result, ctx *MutationContext) (res commandpkg.Result) {
 	defer func() {
 		if r := recover(); r != nil {
-			res = commandMutationResult{err: ctx.sess.logPanic("command_mutation_panic", r, debug.Stack())}
+			res = commandpkg.Result{Err: ctx.sess.logPanic("command_mutation_panic", r, debug.Stack())}
 		}
 	}()
 	return fn(ctx)
@@ -569,16 +545,16 @@ func (s *Session) enqueueEvent(ctx context.Context, ev sessionAction) bool {
 	return eventloop.Enqueue(ctx, s.sessionEvents, s.sessionEventStop, sessionEventCommand{sessionAction: ev})
 }
 
-func (s *Session) enqueueCommandMutationContext(ctx context.Context, fn func(*MutationContext) commandMutationResult) commandMutationResult {
-	reply := make(chan commandMutationResult, 1)
+func (s *Session) enqueueCommandMutationContext(ctx context.Context, fn func(*MutationContext) commandpkg.Result) commandpkg.Result {
+	reply := make(chan commandpkg.Result, 1)
 	if !s.enqueueEvent(ctx, commandMutationEvent{
 		fn:    fn,
 		reply: reply,
 	}) {
 		if err := ctx.Err(); err != nil {
-			return commandMutationResult{err: err}
+			return commandpkg.Result{Err: err}
 		}
-		return commandMutationResult{err: errSessionShuttingDown}
+		return commandpkg.Result{Err: errSessionShuttingDown}
 	}
 	select {
 	case res := <-reply:
@@ -588,7 +564,7 @@ func (s *Session) enqueueCommandMutationContext(ctx context.Context, fn func(*Mu
 		case res := <-reply:
 			return res
 		default:
-			return commandMutationResult{err: ctx.Err()}
+			return commandpkg.Result{Err: ctx.Err()}
 		}
 	case <-s.sessionEventDone:
 		// The event loop exited (e.g., wantShutdown after our handler).
@@ -597,7 +573,7 @@ func (s *Session) enqueueCommandMutationContext(ctx context.Context, fn func(*Mu
 		case res := <-reply:
 			return res
 		default:
-			return commandMutationResult{err: errSessionShuttingDown}
+			return commandpkg.Result{Err: errSessionShuttingDown}
 		}
 	}
 }

@@ -3,6 +3,8 @@ package server
 import (
 	"time"
 
+	commandpkg "github.com/weill-labs/amux/internal/server/commands"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
@@ -99,9 +101,9 @@ func (s *Session) broadcastPaneOutputNow(paneID uint32, data []byte, seq uint64)
 	s.triggerCrashCheckpoint()
 }
 
-func (s *Session) broadcastPaneHistoryNow(update paneHistoryUpdate) {
+func (s *Session) broadcastPaneHistoryNow(update commandpkg.PaneHistoryUpdate) {
 	clients := s.ensureClientManager().snapshotClients()
-	msg := newPaneHistoryMessageWithCache(update.paneID, update.history, update.historyCache, update.historyVersion)
+	msg := newPaneHistoryMessageWithCache(update.PaneID, update.History, update.HistoryCache, update.HistoryVersion)
 	var packed []*proto.Message
 	packedDone := false
 	for _, c := range clients {
@@ -111,8 +113,8 @@ func (s *Session) broadcastPaneHistoryNow(update paneHistoryUpdate) {
 		}
 		if !packedDone {
 			packedDone = true
-			if pane := s.findPaneByID(update.paneID); pane != nil {
-				packed = packedPaneHistoryMessages(update.paneID, pane.PackedHistory(), paneHistoryChunkThreshold)
+			if pane := s.findPaneByID(update.PaneID); pane != nil {
+				packed = packedPaneHistoryMessages(update.PaneID, pane.PackedHistory(), paneHistoryChunkThreshold)
 			}
 		}
 		for _, m := range packed {
