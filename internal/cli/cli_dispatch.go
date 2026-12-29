@@ -106,13 +106,18 @@ func runCLI(runtime Runtime, rawArgs []string) int {
 		runtime.PrintUsage()
 		return 1
 	}
+	return invocation.runHandler(handler, args)
+}
+
+// runHandler runs the handler of args[0], a registered command. A help
+// request only gets here when the command has no usage text (see
+// commandUsage); it fails, because asking for help must never run a command.
+func (inv invocation) runHandler(handler commandHandler, args []string) int {
 	if commandHelpRequested(args) {
-		// The command has no usage text (see commandUsage). Asking for help
-		// must still never run it.
-		fmt.Fprintf(runtime.Stderr, "amux %s: no help available\n", args[0])
+		fmt.Fprintf(inv.runtime.Stderr, "amux %s: no help available\n", args[0])
 		return 1
 	}
-	return handler(invocation, args[1:])
+	return handler(inv, args[1:])
 }
 
 func isVersionFlag(arg string) bool {

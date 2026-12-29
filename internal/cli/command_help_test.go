@@ -80,3 +80,21 @@ func TestHelpFlagAfterOtherArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestHelpNeverRunsACommandWithoutUsage(t *testing.T) {
+	t.Parallel()
+
+	h := newCLIRuntimeHarness()
+	inv := invocation{runtime: h.runtime(), sessionName: "s"}
+	ran := false
+	handler := func(invocation, []string) int {
+		ran = true
+		return 0
+	}
+	if exit := inv.runHandler(handler, []string{"undocumented", "--help"}); exit != 1 || ran {
+		t.Fatalf("exit = %d, ran = %t; want exit 1 without running the command", exit, ran)
+	}
+	if got, want := h.stderr.String(), "amux undocumented: no help available\n"; got != want {
+		t.Fatalf("stderr = %q, want %q", got, want)
+	}
+}
