@@ -153,7 +153,7 @@ func TestClientConnSendBroadcastSyncDeliversMessage(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cc.sendBroadcastSync(&Message{Type: MsgTypeServerReload})
+		cc.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
 	}()
 
 	msg := readMsgWithTimeout(t, peerConn)

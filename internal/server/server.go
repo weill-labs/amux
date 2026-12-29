@@ -462,6 +462,9 @@ type Server struct {
 	// ResolveReloadExecPath resolves the executable path for server reload.
 	// Defaults to reload.ResolveExecutable; tests inject stubs.
 	ResolveReloadExecPath func() (string, error)
+	// reloadNoticeTimeout bounds the wait for each client to accept the
+	// reload notice. Zero uses defaultReloadNoticeTimeout.
+	reloadNoticeTimeout time.Duration
 	// reloadExec replaces the process image during hot reload.
 	// Nil uses syscall.Exec; tests inject a stub.
 	reloadExec func(string, []string, []string) error

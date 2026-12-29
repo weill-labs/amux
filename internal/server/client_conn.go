@@ -153,8 +153,8 @@ func (cc *clientConn) sendBroadcast(msg *Message) {
 	cc.ensureWriter().sendBroadcast(msg)
 }
 
-func (cc *clientConn) sendBroadcastSync(msg *Message) {
-	cc.ensureWriter().sendBroadcastSync(msg)
+func (cc *clientConn) sendBroadcastSync(msg *Message, timeout time.Duration) bool {
+	return cc.ensureWriter().sendBroadcastSync(msg, timeout)
 }
 
 func (cc *clientConn) sendPaneOutput(msg *Message, paneID uint32, seq uint64) {

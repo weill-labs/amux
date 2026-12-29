@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"runtime/coverage"
+	"sync"
 	"syscall"
 	"time"
 
@@ -111,9 +112,7 @@ func (s *Server) Reload(execPath string) error {
 
 	// Deliver the reload notice only after checkpointing succeeds so a failed
 	// checkpoint doesn't disrupt attached clients.
-	for _, c := range clients {
-		c.sendBroadcastSync(&Message{Type: MsgTypeServerReload, Text: BuildVersion})
-	}
+	s.notifyClientsOfReload(sess, clients)
 	if _, err := enqueueSessionQueryOnState(sess.context(), sess, func(sess *Session) (struct{}, error) {
 		sess.disconnectClientsForReload(clients)
 		return struct{}{}, nil
@@ -158,6 +157,34 @@ func (s *Server) Reload(execPath string) error {
 		"error", execErr,
 	)
 	return fmt.Errorf("server exec: %w", execErr)
+}
+
+// defaultReloadNoticeTimeout bounds how long a reload waits for a client to
+// accept the reload notice. Panes stay paused meanwhile, so it is short.
+const defaultReloadNoticeTimeout = 2 * time.Second
+
+// notifyClientsOfReload delivers the reload notice to every client at once.
+// A client that does not accept it in time is dropped, so one that stopped
+// reading (its terminal is gone, say) cannot hold the reload and leave every
+// pane paused.
+func (s *Server) notifyClientsOfReload(sess *Session, clients []*clientConn) {
+	timeout := s.reloadNoticeTimeout
+	if timeout <= 0 {
+		timeout = defaultReloadNoticeTimeout
+	}
+	var wg sync.WaitGroup
+	for _, c := range clients {
+		wg.Go(func() {
+			if !c.sendBroadcastSync(&Message{Type: MsgTypeServerReload, Text: BuildVersion}, timeout) {
+				sess.logger.Warn("dropped unresponsive client during hot reload",
+					"event", "hot_reload",
+					"client_id", c.ID,
+					"timeout", durationField(timeout),
+				)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 var errReloadDuringShutdown = errors.New("server is shutting down; not reloading")

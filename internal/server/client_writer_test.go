@@ -321,7 +321,7 @@ func TestClientWriterSendBroadcastSyncDropsFrameWhenQueueFull(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		w.sendBroadcastSync(&Message{Type: MsgTypeServerReload})
+		w.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
 	}()
 
 	select {
@@ -376,7 +376,7 @@ func TestClientWriterHelpersReturnWhenWriterExitsAfterEnqueue(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					w.sendBroadcastSync(&Message{Type: MsgTypeServerReload})
+					w.sendBroadcastSync(&Message{Type: MsgTypeServerReload}, time.Minute)
 				}()
 
 				select {

@@ -3,6 +3,7 @@ package server
 import (
 	"net"
 	"sync"
+	"time"
 
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -288,15 +289,28 @@ func (w *clientWriter) sendBroadcast(msg *Message) {
 	w.enqueueAsync(clientWriterBroadcastCommand{msg: msg})
 }
 
-func (w *clientWriter) sendBroadcastSync(msg *Message) {
+// sendBroadcastSync waits until msg is written to the client. A client that
+// has stopped reading would block that write forever, so once timeout elapses
+// its connection is closed. It reports whether the client kept up.
+func (w *clientWriter) sendBroadcastSync(msg *Message, timeout time.Duration) bool {
 	if w == nil {
-		return
+		return true
 	}
 	reply := make(chan struct{}, 1)
 	if !w.enqueueAsync(clientWriterBroadcastCommand{msg: msg, reply: reply}) {
-		return
+		return true
 	}
-	waitClientWriterAck(w.done, reply)
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-reply:
+		return true
+	case <-w.done:
+		return true
+	case <-timer.C:
+		w.forceCloseConn()
+		return false
+	}
 }
 
 func (w *clientWriter) sendPaneOutput(msg *Message, paneID uint32, seq uint64) {
