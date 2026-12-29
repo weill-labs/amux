@@ -64,6 +64,7 @@ func TestMouseClickInsideZoomedPaneDoesNotUnzoom(t *testing.T) {
 		return strings.Contains(s, "[pane-2]") && !strings.Contains(s, "[pane-1]")
 	})
 
+	h.pinBranch("pane-2")
 	gen = h.generation()
 	h.clickAt(40, 3)
 
@@ -512,6 +513,7 @@ func TestMouseClickGlobalBarOutsideTabsDoesNothing(t *testing.T) {
 		t.Fatalf("expected panes count in global bar.\nScreen:\n%s", screen)
 	}
 
+	h.pinBranch("pane-2")
 	gen := h.generation()
 	h.clickAt(x, y)
 	if h.waitLayoutOrTimeout(gen, "500ms") {
@@ -533,6 +535,7 @@ func TestMouseClickGlobalBarSingleWindowDoesNothing(t *testing.T) {
 		t.Fatalf("expected amux prefix in global bar.\nScreen:\n%s", screen)
 	}
 
+	h.pinBranch("pane-1")
 	gen := h.generation()
 	h.clickAt(x, y)
 	if h.waitLayoutOrTimeout(gen, "500ms") {

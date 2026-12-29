@@ -239,7 +239,9 @@ func (s *Session) trackPaneActivity(paneID uint32) {
 	if pane != nil {
 		paneName = pane.Meta.Name
 		host = pane.Meta.Host
-		wasIdle = s.ensureIdleTracker().PaneStatus(paneID, pane.CreatedAt(), s.clock().Now()).idle
+		now := s.clock().Now()
+		wasIdle = s.ensureIdleTracker().PaneStatus(paneID, pane.CreatedAt(), now).idle
+		s.refreshBusyPaneMeta(pane, now)
 	}
 
 	s.ensureIdleTracker().TrackOutput(paneID, func() {

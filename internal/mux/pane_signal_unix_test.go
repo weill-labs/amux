@@ -30,7 +30,11 @@ func TestForegroundProcessGroupNonTTYReturnsError(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = f.Close() })
 
-	pgrp, err := newPaneWithPTYForTest(f).foregroundProcessGroup()
+	pane := newPaneWithPTYForTest(f)
+	if got := pane.ForegroundProcessGroup(); got != 0 {
+		t.Fatalf("ForegroundProcessGroup() on non-tty = %d, want 0", got)
+	}
+	pgrp, err := pane.foregroundProcessGroup()
 	if err == nil {
 		t.Fatalf("foregroundProcessGroup() on non-tty = (%d, nil), want error", pgrp)
 	}

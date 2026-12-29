@@ -62,13 +62,13 @@ func TestIdleTimeoutEventRefreshesPaneAgentSession(t *testing.T) {
 	}
 }
 
-func TestCwdBranchResultEventClearsPaneAgentSession(t *testing.T) {
+func TestApplyPaneMetaClearsPaneAgentSession(t *testing.T) {
 	t.Parallel()
 
 	sess, pane := newAgentSessionTestSession(t, "test-cwd-branch-agent-cleared")
 	pane.ApplyAgentSession(testClaudeAgent)
 
-	cwdBranchResultEvent{paneID: pane.ID, cwd: "/tmp", branch: "main"}.handle(sess.context(), sess)
+	sess.applyPaneMeta(pane, paneMeta{cwd: "/tmp", branch: "main"})
 
 	if got := pane.AgentSession(); !got.IsZero() {
 		t.Fatalf("AgentSession() = %+v, want cleared after the agent exited", got)

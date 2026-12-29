@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/mux"
 )
 
@@ -94,19 +93,9 @@ func (e idleTimeoutEvent) handle(_ context.Context, s *Session) {
 		s.startPendingAgentResume(p, p.ForegroundJobState)
 	}
 
-	// Refresh CWD/branch off the event loop to avoid blocking on lsof/git.
-	// Tests can disable this background path to keep integration timing
-	// deterministic when they need stable snapshots.
-	if p := s.findPaneByID(e.paneID); p != nil && !s.DisablePaneMetaAutoRefresh {
-		pane := p
-		go func() {
-			cwd, branch := s.detectPaneCwdBranch(pane)
-			agent := s.detectPaneAgent(pane)
-			s.enqueueEvent(s.context(), cwdBranchResultEvent{paneID: e.paneID, cwd: cwd, branch: branch, agent: agent})
-		}()
-	}
-
 	pane := s.findPaneByID(e.paneID)
+	s.refreshPaneMeta(pane)
+
 	paneName, host := "", ""
 	if pane != nil {
 		paneName = pane.Meta.Name
@@ -127,21 +116,6 @@ func (e idleTimeoutEvent) handle(_ context.Context, s *Session) {
 		})
 	}
 	s.broadcastLayoutNow()
-}
-
-type cwdBranchResultEvent struct {
-	paneID uint32
-	cwd    string
-	branch string
-	agent  agentsession.Info
-}
-
-func (e cwdBranchResultEvent) handle(_ context.Context, s *Session) {
-	if p := s.findPaneByID(e.paneID); p != nil {
-		p.ApplyCwdBranch(e.cwd, e.branch)
-		p.ApplyAgentSession(e.agent)
-		s.broadcastLayoutNow()
-	}
 }
 
 type metaUpdateEvent struct {

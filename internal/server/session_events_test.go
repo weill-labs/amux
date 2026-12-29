@@ -1879,7 +1879,7 @@ func TestMetaUpdateEventIgnoresMissingPane(t *testing.T) {
 	metaUpdateEvent{paneID: 999, update: mux.MetaUpdate{Task: &task}}.handle(sess.context(), sess)
 }
 
-func TestCwdBranchResultEventUpdatesPane(t *testing.T) {
+func TestApplyPaneMetaUpdatesPane(t *testing.T) {
 	t.Parallel()
 
 	sess := newSession("test-cwd-branch-result")
@@ -1898,7 +1898,7 @@ func TestCwdBranchResultEventUpdatesPane(t *testing.T) {
 	sess.ActiveWindowID = w.ID
 	sess.Panes = []*mux.Pane{pane}
 
-	cwdBranchResultEvent{paneID: 1, cwd: "/home/user/repo", branch: "main"}.handle(sess.context(), sess)
+	sess.applyPaneMeta(pane, paneMeta{cwd: "/home/user/repo", branch: "main"})
 
 	if pane.LiveCwd() != "/home/user/repo" {
 		t.Fatalf("liveCwd = %q, want %q", pane.LiveCwd(), "/home/user/repo")
@@ -1906,17 +1906,6 @@ func TestCwdBranchResultEventUpdatesPane(t *testing.T) {
 	if pane.Meta.GitBranch != "main" {
 		t.Fatalf("git_branch = %q, want %q", pane.Meta.GitBranch, "main")
 	}
-}
-
-func TestCwdBranchResultEventIgnoresMissingPane(t *testing.T) {
-	t.Parallel()
-
-	sess := newSession("test-cwd-branch-missing")
-	stopCrashCheckpointLoop(t, sess)
-	defer stopSessionBackgroundLoops(t, sess)
-
-	// No panes; should not panic
-	cwdBranchResultEvent{paneID: 999, cwd: "/tmp", branch: "main"}.handle(sess.context(), sess)
 }
 
 func TestIdleTimeoutEventRefreshesPaneMetaWhenAutoRefreshEnabled(t *testing.T) {

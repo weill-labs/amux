@@ -726,3 +726,13 @@ func (h *AmuxHarness) captureANSI() string {
 	h.tb.Helper()
 	return h.captureOuterANSI()
 }
+
+// pinBranch sets the pane's branch by hand, so the background metadata refresh
+// of a new pane cannot change the layout while a test checks that nothing does.
+func (h *AmuxHarness) pinBranch(pane string) {
+	h.tb.Helper()
+	h.runCmd("meta", "set", pane, "branch=pinned")
+	if got := h.runCmd("meta", "get", pane, "branch"); !strings.Contains(got, "pinned") {
+		h.tb.Fatalf("pinning the branch of %s: got %q", pane, got)
+	}
+}

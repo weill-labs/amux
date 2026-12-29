@@ -119,7 +119,7 @@ const harnessCheckpointDebounceFlag = "--checkpoint-debounce=50ms"
 // harnessServerOptions picks the hidden `_server` flags a harness server
 // gets. The zero value is the harness default.
 type harnessServerOptions struct {
-	// metaRefresh keeps the background cwd/git refresh on idle, which the
+	// metaRefresh keeps the background cwd, git and agent refresh, which the
 	// harness otherwise turns off.
 	metaRefresh bool
 	// reloadGate is a Unix socket the server dials and reads to EOF after

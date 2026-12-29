@@ -92,6 +92,17 @@ func shellOnlyForegroundChainWithLookups(shellPID int, shellName string, foregro
 	return false
 }
 
+// ForegroundProcessGroup returns the process group that owns the pane's
+// terminal, or 0 when it cannot be read. It is a single ioctl, much cheaper
+// than ForegroundJobState.
+func (p *Pane) ForegroundProcessGroup() int {
+	pgrp, err := p.foregroundProcessGroup()
+	if err != nil {
+		return 0
+	}
+	return pgrp
+}
+
 // ForegroundJobState reports whether the shell currently owns the terminal
 // foreground process group. Safe to call without holding any session-level
 // locks.

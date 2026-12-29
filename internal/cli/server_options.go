@@ -25,7 +25,7 @@ type ServerOptions struct {
 	// CheckpointDebounce overrides the crash checkpoint debounce; zero
 	// keeps the coordinator's default.
 	CheckpointDebounce time.Duration
-	// NoMetaRefresh turns off the background cwd/git refresh on idle.
+	// NoMetaRefresh turns off the background cwd, git and agent refresh.
 	NoMetaRefresh bool
 	// ReloadGate names a Unix socket that a reload-restored server dials
 	// and reads to EOF before it restores its checkpoint. Tests accept the

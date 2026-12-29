@@ -245,6 +245,7 @@ func (s *Session) removePane(id uint32) {
 	s.ensureWaiters().removePane(id)
 	delete(s.terminalEventState, id)
 	s.ensureIdleTracker().StopPane(id)
+	s.ensurePaneMetaRefresher().forget(id)
 	if pane == nil {
 		return
 	}
@@ -323,6 +324,7 @@ func (s *Session) softClosePane(paneID uint32) paneRemovalResult {
 	s.ensureWaiters().removePane(paneID)
 	delete(s.terminalEventState, paneID)
 	s.ensureIdleTracker().StopPane(paneID)
+	s.ensurePaneMetaRefresher().forget(paneID)
 	s.prunePaneEventSubs(pane.Meta.Name)
 
 	s.ensureUndoManager().trackSoftClosedPane(pane, s.enqueueUndoExpiry)
@@ -398,6 +400,7 @@ func (s *Session) replacePaneInstance(oldPane, newPane *mux.Pane, w *mux.Window)
 	s.Panes[index] = newPane
 	delete(s.terminalEventState, oldPane.ID)
 	s.ensureIdleTracker().StopPane(oldPane.ID)
+	s.ensurePaneMetaRefresher().forget(oldPane.ID)
 	return nil
 }
 

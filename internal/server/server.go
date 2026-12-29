@@ -83,8 +83,13 @@ type Session struct {
 	// in a pane's foreground process. Nil uses
 	// detectForegroundAgentSession.
 	PaneAgentResolver func(*mux.Pane) agentsession.Info
-	// DisablePaneMetaAutoRefresh skips background cwd/git refresh on idle
-	// transitions.
+	// PaneForegroundGroupResolver reads a pane's foreground process group.
+	// Nil asks the pane's PTY.
+	PaneForegroundGroupResolver func(*mux.Pane) int
+	// paneMeta schedules the background cwd, git and agent refresh.
+	paneMeta *paneMetaRefresher
+	// DisablePaneMetaAutoRefresh skips that refresh. Tests use it to keep
+	// snapshots stable.
 	DisablePaneMetaAutoRefresh bool
 	// pendingAgentResume holds, per pane, the agent resume that crash
 	// recovery planned; it runs when the pane first goes idle. Owned by the
@@ -732,6 +737,7 @@ func (s *Server) Run() error {
 	// a checkpoint until Accept, so applying it here needs no extra call
 	// from the bootstrap.
 	s.applyCheckpointDebounce(s.CheckpointDebounce)
+	s.startPaneMetaRefresh()
 	for {
 		conn, err := s.listener.Accept()
 		if err != nil {
