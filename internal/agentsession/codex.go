@@ -151,13 +151,21 @@ func isCodexSubcommand(arg string) bool {
 // codexRollout is one Codex session log, as far as matching needs it.
 type codexRollout struct {
 	id          string
+	path        string
 	dir         string
 	interactive bool
 	modified    time.Time
 }
 
-// MatchCodexSessions returns the session ID of the Codex TUI running as
-// each of pids, or "" where it cannot tell.
+// CodexSession is a Codex session and its log.
+type CodexSession struct {
+	ID string
+	// Path is the session's rollout-*.jsonl log.
+	Path string
+}
+
+// MatchCodexSessions returns the session of the Codex TUI running as each
+// of pids, or the zero value where it cannot tell.
 //
 // Codex writes no per-process record: every session's log is
 // <codex-home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl, whose first
@@ -168,19 +176,19 @@ type codexRollout struct {
 // since resuming the wrong session is worse than resuming none: a process
 // whose start time, argv or directory is unknown, that shares its
 // directory with another codex, or that has no candidate session or
-// several, gets "".
+// several, gets none.
 //
 // A process started as `codex resume <id>` takes that ID when no other
 // session in its directory has been written to since, which covers a
 // resumed session left idle.
-func (d Detector) MatchCodexSessions(pids []int) []string {
-	ids := make([]string, len(pids))
+func (d Detector) MatchCodexSessions(pids []int) []CodexSession {
+	sessions := make([]CodexSession, len(pids))
 	if d.CodexSessionsDir == "" || len(pids) == 0 || d.Lookup == nil {
-		return ids
+		return sessions
 	}
 	dirCount, ok := d.codexProcessDirs()
 	if !ok {
-		return ids
+		return sessions
 	}
 	type pane struct {
 		start    time.Time
@@ -204,29 +212,29 @@ func (d Detector) MatchCodexSessions(pids []int) []string {
 		}
 	}
 	if since.IsZero() {
-		return ids
+		return sessions
 	}
 	rollouts := d.codexRollouts(since.Add(-staleSlack))
 	for i, p := range panes {
 		if p.dir == "" {
 			continue
 		}
-		var candidates []string
+		var candidates []CodexSession
 		for _, r := range rollouts.recent {
 			if r.interactive && r.dir == p.dir && !r.modified.Before(p.start.Add(-staleSlack)) {
-				candidates = append(candidates, r.id)
+				candidates = append(candidates, CodexSession{ID: r.id, Path: r.path})
 			}
 		}
 		switch {
-		case p.resumeID != "" && len(candidates) == 0 && rollouts.exists[p.resumeID]:
-			ids[i] = p.resumeID
-		case p.resumeID != "" && len(candidates) == 1 && candidates[0] == p.resumeID:
-			ids[i] = p.resumeID
+		case p.resumeID != "" && len(candidates) == 0 && rollouts.paths[p.resumeID] != "":
+			sessions[i] = CodexSession{ID: p.resumeID, Path: rollouts.paths[p.resumeID]}
+		case p.resumeID != "" && len(candidates) == 1 && candidates[0].ID == p.resumeID:
+			sessions[i] = candidates[0]
 		case p.resumeID == "" && len(candidates) == 1:
-			ids[i] = candidates[0]
+			sessions[i] = candidates[0]
 		}
 	}
-	return ids
+	return sessions
 }
 
 // codexProcess reports the session directory and launch of the codex
@@ -285,14 +293,14 @@ func (d Detector) codexProcessDirs() (map[string]int, bool) {
 type codexRolloutSet struct {
 	// recent holds the logs modified at or after the cutoff.
 	recent []codexRollout
-	// exists holds the session ID of every log, recent or not.
-	exists map[string]bool
+	// paths maps the session ID of every log, recent or not, to its path.
+	paths map[string]string
 }
 
 // codexRollouts lists Codex's session logs, reading the first line of each
 // log modified at or after since.
 func (d Detector) codexRollouts(since time.Time) codexRolloutSet {
-	set := codexRolloutSet{exists: make(map[string]bool)}
+	set := codexRolloutSet{paths: make(map[string]string)}
 	_ = filepath.WalkDir(d.CodexSessionsDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return nil
@@ -301,7 +309,7 @@ func (d Detector) codexRollouts(since time.Time) codexRolloutSet {
 		if !ok || !entry.Type().IsRegular() {
 			return nil
 		}
-		set.exists[id] = true
+		set.paths[id] = path
 		info, err := entry.Info()
 		if err != nil || info.ModTime().Before(since) {
 			return nil
@@ -312,6 +320,7 @@ func (d Detector) codexRollouts(since time.Time) codexRolloutSet {
 		}
 		set.recent = append(set.recent, codexRollout{
 			id:          id,
+			path:        path,
 			dir:         canonicalDir(meta.Cwd),
 			interactive: meta.interactive(),
 			modified:    info.ModTime(),
@@ -394,7 +403,7 @@ func (d Detector) CodexRolloutExists(id string) bool {
 	if d.CodexSessionsDir == "" || !ValidSessionID(id) {
 		return false
 	}
-	return d.codexRollouts(time.Now().Add(time.Hour)).exists[id]
+	return d.codexRollouts(time.Now().Add(time.Hour)).paths[id] != ""
 }
 
 // canonicalDir resolves symlinks in dir, so /tmp and /private/tmp compare

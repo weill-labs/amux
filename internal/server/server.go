@@ -80,7 +80,8 @@ type Session struct {
 	// the pane's DetectCwdBranch implementation.
 	PaneMetaResolver func(*mux.Pane) (cwd, branch string)
 	// PaneAgentResolver identifies the agent session (Claude Code, Codex)
-	// in a pane's foreground process. Nil uses detectForegroundAgent.
+	// in a pane's foreground process. Nil uses
+	// detectForegroundAgentSession.
 	PaneAgentResolver func(*mux.Pane) agentsession.Info
 	// DisablePaneMetaAutoRefresh skips background cwd/git refresh on idle
 	// transitions.
@@ -238,7 +239,7 @@ func (s *Session) detectPaneAgent(pane *mux.Pane) agentsession.Info {
 	if s.PaneAgentResolver != nil {
 		return s.PaneAgentResolver(pane)
 	}
-	return detectForegroundAgent(pane.ForegroundJobState(), newAgentDetector())
+	return detectForegroundAgentSession(pane.ForegroundJobState(), newAgentDetector())
 }
 
 // detectForegroundAgent identifies the agent session leading the pane's
@@ -248,6 +249,19 @@ func detectForegroundAgent(state mux.ForegroundJobState, detector agentsession.D
 		return agentsession.Info{}
 	}
 	return detector.DetectPID(state.ForegroundProcessGroup)
+}
+
+// detectForegroundAgentSession is detectForegroundAgent that also matches a
+// Codex agent to its session log. That lists the machine's processes and
+// walks Codex's sessions directory, so call it off the event loop.
+func detectForegroundAgentSession(state mux.ForegroundJobState, detector agentsession.Detector) agentsession.Info {
+	info := detectForegroundAgent(state, detector)
+	if info.Kind != agentsession.KindCodex {
+		return info
+	}
+	session := detector.MatchCodexSessions([]int{state.ForegroundProcessGroup})[0]
+	info.SessionID, info.SessionPath = session.ID, session.Path
+	return info
 }
 
 type captureTimingConfig struct {

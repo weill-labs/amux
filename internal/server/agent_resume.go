@@ -71,8 +71,8 @@ func matchCodexAgents(agents []*checkpoint.PaneAgent, pgids []int, d agentsessio
 	if len(pids) == 0 {
 		return
 	}
-	for j, id := range d.MatchCodexSessions(pids) {
-		agents[idx[j]].SessionID = id
+	for j, session := range d.MatchCodexSessions(pids) {
+		agents[idx[j]].SessionID = session.ID
 	}
 }
 

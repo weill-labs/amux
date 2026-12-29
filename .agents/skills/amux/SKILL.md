@@ -19,7 +19,7 @@ amux is a terminal multiplexer designed for AI agents. It runs a background serv
 
 If `AMUX_SESSION` is set, you are an agent in amux session `$AMUX_SESSION`, pane `$AMUX_PANE` (the numeric pane ID; `amux list` shows its name).
 
-- `amux list` shows every pane: name, branch, cwd, and the agent in it (`agent=claude:<id>` in META). `amux list --json` adds `agent_session_id`, `agent_session_name` and `agent_state` per pane, so you can tell which Claude Code session runs where.
+- `amux list` shows every pane: name, branch, cwd, and the agent in it (`agent=claude:<id>` in META). `amux list --json` adds `agent_session_id`, `agent_session_name` and `agent_state` per pane, so you can tell which session runs where. For Codex it reports `agent_session_id` and `agent_session_path` (the session log), and leaves both out when it cannot tell which session is the pane's, such as two Codex panes in one directory.
 
 ### Messaging the agent in another pane
 

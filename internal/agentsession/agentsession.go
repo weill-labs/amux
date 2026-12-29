@@ -40,6 +40,8 @@ type Info struct {
 	Kind        string
 	SessionID   string
 	SessionName string
+	// SessionPath is the session's log file; set for Codex only.
+	SessionPath string
 	// State is the agent's self-reported status, verbatim (Claude Code
 	// reports idle, busy or shell).
 	State string

@@ -1,7 +1,10 @@
 package server
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/mux"
@@ -121,6 +124,76 @@ func TestDetectForegroundAgent(t *testing.T) {
 			t.Parallel()
 			if got := detectForegroundAgent(tt.state, detector); got != tt.want {
 				t.Fatalf("detectForegroundAgent() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDetectForegroundAgentSession(t *testing.T) {
+	t.Parallel()
+
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := t.TempDir()
+	logPath := filepath.Join(sessions, "rollout-2026-12-13T10-00-00-"+testCodexSessionID+".jsonl")
+	meta := `{"type":"session_meta","payload":{"id":"` + testCodexSessionID + `","cwd":"` + repo + `","originator":"codex-tui"}}` + "\n"
+	if err := os.WriteFile(logPath, []byte(meta), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const panePID = 43
+	tests := []struct {
+		name        string
+		state       mux.ForegroundJobState
+		processName string
+		codexPIDs   []int // codex TUIs running in repo
+		want        agentsession.Info
+	}{
+		{
+			name:        "the only codex in its directory",
+			state:       mux.ForegroundJobState{ForegroundProcessGroup: panePID},
+			processName: "codex",
+			codexPIDs:   []int{panePID},
+			want:        agentsession.Info{Kind: agentsession.KindCodex, SessionID: testCodexSessionID, SessionPath: logPath},
+		},
+		{
+			name:        "two codex panes in one directory",
+			state:       mux.ForegroundJobState{ForegroundProcessGroup: panePID},
+			processName: "codex",
+			codexPIDs:   []int{panePID, 44},
+			want:        agentsession.Info{Kind: agentsession.KindCodex},
+		},
+		{
+			name:        "another program",
+			state:       mux.ForegroundJobState{ForegroundProcessGroup: panePID},
+			processName: "vim",
+			codexPIDs:   []int{44},
+		},
+		{name: "shell idle", state: mux.ForegroundJobState{Idle: true}, codexPIDs: []int{44}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			start := time.Now().Add(-time.Minute)
+			detector := agentsession.Detector{
+				CodexSessionsDir: sessions,
+				Lookup: func(pid int) (agentsession.Process, bool) {
+					return agentsession.Process{PID: pid, Name: tt.processName, Start: start}, true
+				},
+				Args: func(int) ([]string, bool) { return []string{"codex"}, true },
+				Cwd:  func(int) string { return repo },
+				ListProcesses: func() ([]agentsession.Process, bool) {
+					var procs []agentsession.Process
+					for _, pid := range tt.codexPIDs {
+						procs = append(procs, agentsession.Process{PID: pid, Name: "codex", Start: start})
+					}
+					return procs, true
+				},
+			}
+			if got := detectForegroundAgentSession(tt.state, detector); got != tt.want {
+				t.Fatalf("detectForegroundAgentSession() = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

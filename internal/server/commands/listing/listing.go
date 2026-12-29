@@ -128,6 +128,7 @@ type paneListJSONEntry struct {
 	Agent            string `json:"agent,omitempty"`
 	AgentSessionID   string `json:"agent_session_id,omitempty"`
 	AgentSessionName string `json:"agent_session_name,omitempty"`
+	AgentSessionPath string `json:"agent_session_path,omitempty"`
 	AgentState       string `json:"agent_state,omitempty"`
 }
 
@@ -158,6 +159,7 @@ func FormatPaneListJSON(entries []PaneEntry) (string, error) {
 			Agent:            entry.Agent.Kind,
 			AgentSessionID:   entry.Agent.SessionID,
 			AgentSessionName: entry.Agent.SessionName,
+			AgentSessionPath: entry.Agent.SessionPath,
 			AgentState:       entry.Agent.State,
 		})
 	}

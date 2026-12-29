@@ -204,7 +204,16 @@ func TestListJSONAgentSessionFields(t *testing.T) {
 			want: `{"agent":"claude","agent_session_id":"e30397f9-656d-4f79-b56d-69e92f6672b7","agent_session_name":"amux-dev/pane-2","agent_state":"busy"}`,
 		},
 		{
-			name:  "codex without a session id",
+			name: "codex session",
+			agent: agentsession.Info{
+				Kind:        agentsession.KindCodex,
+				SessionID:   "01a2423f-2208-7472-877b-1133c5b8cdb7",
+				SessionPath: "/codex/sessions/rollout-x.jsonl",
+			},
+			want: `{"agent":"codex","agent_session_id":"01a2423f-2208-7472-877b-1133c5b8cdb7","agent_session_path":"/codex/sessions/rollout-x.jsonl"}`,
+		},
+		{
+			name:  "codex without a matched session",
 			agent: agentsession.Info{Kind: agentsession.KindCodex},
 			want:  `{"agent":"codex"}`,
 		},
@@ -225,7 +234,7 @@ func TestListJSONAgentSessionFields(t *testing.T) {
 				t.Fatalf("List --json rows = %v, err = %v\n%s", rows, err, res.Output)
 			}
 			agentFields := map[string]any{}
-			for _, key := range []string{"agent", "agent_session_id", "agent_session_name", "agent_state"} {
+			for _, key := range []string{"agent", "agent_session_id", "agent_session_name", "agent_session_path", "agent_state"} {
 				if value, ok := rows[0][key]; ok {
 					agentFields[key] = value
 				}

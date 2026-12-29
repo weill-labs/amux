@@ -27,15 +27,21 @@ process:
 | Field | Meaning |
 |-------|---------|
 | `agent` | `claude` or `codex`; omitted when no agent is detected. |
-| `agent_session_id` | Claude Code session ID (pass it to `claude --resume`). |
+| `agent_session_id` | Session ID (pass it to `claude --resume` or `codex resume`). |
 | `agent_session_name` | Claude Code session name. |
+| `agent_session_path` | Codex session log (`rollout-*.jsonl`). |
 | `agent_state` | Claude Code's own status, verbatim (`idle`, `busy`, `shell`). |
 
-`amux list` shows the same as `agent=claude:<first 8 chars of the ID>` in the
+`amux list` shows the same as `agent=<agent>:<first 8 chars of the ID>` in the
 `META` column. Claude Code panes are identified from the per-process file
 Claude Code writes under `~/.claude/sessions/` (or `$CLAUDE_CONFIG_DIR`).
-Codex keeps no per-process session record, so Codex panes report only
-`agent: codex`. amux refreshes these fields with cwd and branch, each time the
+Codex keeps no per-process session record, so amux matches a Codex pane to a
+log under `~/.codex/sessions/` (or `$CODEX_HOME`): the pane's must be the only
+Codex TUI running in its directory, and the log the only one there written
+since it started. When that is ambiguous (two Codex panes in one directory, or
+a second session after `/new`), or Codex has not written its log yet, the pane
+reports `agent: codex` without `agent_session_id` and `agent_session_path`.
+amux refreshes these fields with cwd and branch, each time the
 pane's output settles, so they can lag a `/clear` or `/resume` until the
 pane's next output.
 

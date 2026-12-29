@@ -154,6 +154,7 @@ func TestCodexRolloutID(t *testing.T) {
 type codexWorld struct {
 	t        *testing.T
 	sessions string
+	paths    map[string]string // log path by session ID
 	procs    map[int]codexProc
 	listOK   bool
 }
@@ -166,7 +167,7 @@ type codexProc struct {
 }
 
 func newCodexWorld(t *testing.T) *codexWorld {
-	return &codexWorld{t: t, sessions: filepath.Join(t.TempDir(), "sessions"), procs: map[int]codexProc{}, listOK: true}
+	return &codexWorld{t: t, sessions: filepath.Join(t.TempDir(), "sessions"), paths: map[string]string{}, procs: map[int]codexProc{}, listOK: true}
 }
 
 func (w *codexWorld) detector() Detector {
@@ -212,6 +213,7 @@ func (w *codexWorld) writeRollout(id, content string, modified time.Time) string
 	if err := os.Chtimes(path, modified, modified); err != nil {
 		w.t.Fatal(err)
 	}
+	w.paths[id] = path
 	return path
 }
 
@@ -444,8 +446,12 @@ func TestMatchCodexSessions(t *testing.T) {
 			// The logs name the resolved directory, as Codex does.
 			repo, other = canonicalDir(repo), canonicalDir(other)
 			tt.setup(w, repo, other)
-			if got := w.detector().MatchCodexSessions(tt.pids); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("MatchCodexSessions(%v) = %q, want %q", tt.pids, got, tt.want)
+			want := make([]CodexSession, len(tt.want))
+			for i, id := range tt.want {
+				want[i] = CodexSession{ID: id, Path: w.paths[id]}
+			}
+			if got := w.detector().MatchCodexSessions(tt.pids); !reflect.DeepEqual(got, want) {
+				t.Fatalf("MatchCodexSessions(%v) = %q, want %q", tt.pids, got, want)
 			}
 		})
 	}
@@ -469,7 +475,7 @@ func TestMatchCodexSessionsWithoutInputs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := tt.d.MatchCodexSessions(tt.pids)
-			if len(got) != len(tt.pids) || strings.Join(got, "") != "" {
+			if want := make([]CodexSession, len(tt.pids)); !reflect.DeepEqual(got, want) {
 				t.Fatalf("MatchCodexSessions(%v) = %q, want no matches", tt.pids, got)
 			}
 		})
@@ -489,7 +495,7 @@ func TestMatchCodexSessionsReadsALongFirstLine(t *testing.T) {
 		`","id":"` + id + `","cwd":"` + repo + `","originator":"codex-tui"}}` + "\n{}\n"
 	w.writeRollout(id, meta, time.Now())
 
-	if got := w.detector().MatchCodexSessions([]int{10}); got[0] != id {
+	if got := w.detector().MatchCodexSessions([]int{10}); got[0].ID != id {
 		t.Fatalf("MatchCodexSessions() = %q, want %q", got, id)
 	}
 }
