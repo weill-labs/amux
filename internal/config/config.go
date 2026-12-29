@@ -166,10 +166,10 @@ type Config struct {
 // is undecided. Sections of removed features stay warnings either way.
 const unknownKeysAreErrors = false
 
-// UnknownKeyWarning is the warning reported for an unknown config key while
-// unknown keys are not yet errors.
+// UnknownKeyWarning is the warning reported for an unknown config key that
+// does not stop the config from loading.
 func UnknownKeyWarning(key string) string {
-	return fmt.Sprintf("unknown config key %s in config.toml is ignored; this will be an error in a future release", key)
+	return fmt.Sprintf("unknown config key %s in config.toml is ignored", key)
 }
 
 // removedSectionFeature reports what a removed top-level section, such as

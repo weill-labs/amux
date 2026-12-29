@@ -438,14 +438,14 @@ func TestLoadWarnsOnUnknownKeys(t *testing.T) {
 prof = true
 `,
 			wantWarnings: []string{
-				"unknown config key debug.prof in config.toml is ignored; this will be an error in a future release",
+				"unknown config key debug.prof in config.toml is ignored",
 			},
 		},
 		{
 			name:    "unknown top-level key",
 			content: "scrollback_line = 100\n",
 			wantWarnings: []string{
-				"unknown config key scrollback_line in config.toml is ignored; this will be an error in a future release",
+				"unknown config key scrollback_line in config.toml is ignored",
 			},
 		},
 		{
@@ -457,7 +457,7 @@ prefix = "C-b"
 s = "split"
 `,
 			wantWarnings: []string{
-				"unknown config key keys in config.toml is ignored; this will be an error in a future release",
+				"unknown config key keys in config.toml is ignored",
 			},
 		},
 		{
@@ -472,8 +472,8 @@ prof = true
 `,
 			wantWarnings: []string{
 				"[hosts] in config.toml is no longer used (remote hosts were removed); you can delete it",
-				"unknown config key debug.prof in config.toml is ignored; this will be an error in a future release",
-				"unknown config key theme.status_stlye in config.toml is ignored; this will be an error in a future release",
+				"unknown config key debug.prof in config.toml is ignored",
+				"unknown config key theme.status_stlye in config.toml is ignored",
 			},
 		},
 	}
