@@ -10,6 +10,7 @@ import (
 	"runtime/coverage"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -494,9 +495,16 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	defer closeClientPprof()
 	var terminalRestore deferredTerminalRestore
 	restoreTerminal := terminalRestore.run
+	var terminating atomic.Bool
+	ttyOut := ttyOutput(deps.stdout.Fd())
 	stopTerminationSignalHandler := installTerminationSignalHandler(func() {
+		// Draw no more frames, so output only shrinks from here on.
+		terminating.Store(true)
+		// A client whose shell has exited is in a background process group,
+		// where touching the tty would stop it instead.
+		signal.Ignore(syscall.SIGTTOU)
 		closeClientPprof()
-		restoreTerminal()
+		leaveTerminal(restoreTerminal, ttyOut, terminalExitGrace, terminalDiscardLimit)
 	}, os.Exit)
 	defer stopTerminationSignalHandler()
 	kb := config.DefaultKeybindings()
@@ -596,7 +604,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	execPath, _ := deps.resolveExecutable()
 	exitState := &sessionExitState{}
 	writeOutput := func(data string) error {
-		if data == "" {
+		if data == "" || terminating.Load() {
 			return nil
 		}
 		_, err := io.WriteString(stdout, data)

@@ -29,6 +29,7 @@ type ptyClientHarness struct {
 	updateCh chan struct{}
 	exited   chan struct{}
 	readDone chan struct{}
+	stopRead chan struct{}
 }
 
 func newPTYClientHarness(tb testing.TB, server *ServerHarness, envVars ...string) *ptyClientHarness {
@@ -87,6 +88,7 @@ func newPTYClientHarnessForSession(tb testing.TB, session, home, coverDir string
 		updateCh: make(chan struct{}, 1),
 		exited:   make(chan struct{}),
 		readDone: make(chan struct{}),
+		stopRead: make(chan struct{}),
 	}
 
 	go h.readLoop()
@@ -143,6 +145,11 @@ func (h *ptyClientHarness) readLoop() {
 	defer close(h.readDone)
 	buf := make([]byte, 4096)
 	for {
+		select {
+		case <-h.stopRead:
+			return
+		default:
+		}
 		n, err := h.ptmx.Read(buf)
 		if n > 0 {
 			h.appendOutput(buf[:n])
