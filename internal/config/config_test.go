@@ -497,8 +497,8 @@ prof = true
 	}
 }
 
-// TestParseConfigRejectsUnknownKeysWhenStrict pins the behaviour v0.7.0 gets
-// back when unknownKeysAreErrors becomes true.
+// TestParseConfigRejectsUnknownKeysWhenStrict pins the behaviour amux
+// would have if unknownKeysAreErrors were true. No release has it set.
 func TestParseConfigRejectsUnknownKeysWhenStrict(t *testing.T) {
 	t.Parallel()
 

@@ -161,10 +161,9 @@ type Config struct {
 
 // unknownKeysAreErrors makes a config with an unknown key fail to load.
 //
-// TODO(v0.7.0): set this to true. It is false for v0.6.0 only: v0.5.0
-// silently ignored unknown keys, so a typo left in an old config must not stop
-// amux from starting right after the upgrade. Users see a warning for one
-// release first. Sections of removed features stay warnings either way.
+// It is false because a typo in a config must not stop amux from starting:
+// unknown keys load with a warning instead. Whether and when to set it to true
+// is undecided. Sections of removed features stay warnings either way.
 const unknownKeysAreErrors = false
 
 // UnknownKeyWarning is the warning reported for an unknown config key while
