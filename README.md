@@ -303,7 +303,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 | `amux focus <pane\|direction>` | Focus by name, ID, or direction (left/right/up/down/next) |
 | `amux zoom [pane]` | Toggle zoom on a pane |
 | `amux kill [pane]` | Kill a pane (default: active) |
-| `amux send-keys (<pane>\|--window <index\|name>) [--via pty\|client] [--client <id>] [--wait ready\|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--hex] <keys>...` | Send keystrokes to a pane |
+| `amux send-keys (<pane>\|--window <index\|name>) [--via pty\|client] [--client <id>] [--wait ready\|ui=input-idle] [--timeout <duration>] [--delay-final <duration>] [--submit] [--hex] <keys>...` | Send keystrokes to a pane; `--submit` pastes the text, then presses Enter |
 | `amux broadcast (--panes <pane,pane,...> \| --window <index\|name> \| --match <glob>) [--hex] <keys>...` | Send the same keystrokes to multiple panes |
 | `amux swap <p1> <p2> [--tree]` | Swap two panes, or their root-level groups with `--tree` |
 | `amux swap forward\|backward` | Swap active pane with neighbor |
@@ -339,7 +339,7 @@ Higher-level prompt delegation now lives at the script layer: compose `wait idle
 | `amux capture --history --rewrap <width> <pane>` | Best-effort rewrap retained history and visible content to a wider width |
 | `amux capture --format json [pane]` | Structured JSON capture, with styled text listed in `styles` |
 | `amux capture --format json --no-styles [pane]` | Structured JSON capture without `styles` |
-| `amux capture --history --format json` | Full-session JSON with per-pane scrollback prepended to `content` |
+| `amux capture --history --format json` | Full-session JSON with separate `history` and visible `content` per pane |
 | `amux capture --history --format json <pane>` | Pane JSON with separate `history` and visible `content` |
 | `amux capture --history --rewrap <width> --format json <pane>` | Pane JSON rewrapped to the requested width |
 | `amux capture --ansi [pane]` | Capture with ANSI escape codes |

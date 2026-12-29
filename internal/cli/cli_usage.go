@@ -194,7 +194,7 @@ Usage:
   amux [-s session] capture --client --format json [pane]
                                        Capture JSON from the attached client, including its UI state and copy mode
   amux [-s session] capture --history --format json
-                                       Capture full-session JSON with per-pane scrollback prepended to content
+                                       Capture full-session JSON with each pane's scrollback in a separate history field
   amux [-s session] capture --format json --no-styles [pane]
                                        Capture JSON without the styled-text list (styles)
   amux [-s session] capture <pane>     Capture a single pane's output

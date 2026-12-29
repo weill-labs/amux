@@ -88,41 +88,46 @@ amux capture --ansi pane-1
 # Scrollback history (server-side, includes content above viewport)
 # IMPORTANT: filter blank lines before tail — buffer has trailing padding
 amux capture --history pane-1 | grep -v '^$' | tail -30
+
+# Scrollback as JSON: `history` (scrollback) is separate from `content` (screen)
+amux capture --history --format json pane-1
 ```
 
 The JSON capture is the primary interface for agents. It includes pane content lines, cursor position, active/lead/zoomed state, host, task, color, cwd, git branch, and agent-status fields (`exited`, `idle`, `current_command`) as top-level keys on each pane.
 
 `styles` lists text drawn in a non-default style, one string per stretch: `"<row>:<col> <style>: <text>"`, row indexing `content`. Use it to tell a Claude Code prompt suggestion from typed text: `"content": ["❯\u00a0 make install"], "styles": ["0:8 dim: install"]` means `make ` was typed and `install` is a dim suggestion, not unsent input. `--no-styles` leaves it out.
 
-**Note:** JSON capture currently only returns the visible viewport. `--history` only works with plain text output. See LAB-527 for tracking JSON + history support.
+With `--history`, JSON capture adds `history` (the scrollback) and `history_styles` (its styled text) to each pane, and `content` stays the visible screen. Without a pane it does this for every pane.
 
 **Pane-ref note:** when a workflow starts from `AMUX_PANE`, prefer the numeric ref directly or resolve the real pane name via `amux list`. Do not assume `pane-$AMUX_PANE` exists.
 
 ### Send Input to Panes
 
 ```bash
-# Send raw keystrokes directly to PTY (preferred for agent delegation)
-amux send-keys pane-1 'ls -la' Enter
-
-# Route through the client input pipeline when key translation matters
-amux send-keys pane-1 --via client 'echo hello'
-amux send-keys pane-1 --via client Enter
-
-# Wait for the pane to go screen-quiet before sending
+# Send a message to an agent: paste the text, then press Enter as a separate key
 amux wait idle pane-31 --settle 2s --timeout 30s
+amux send-keys pane-31 --submit 'Fix the bug in auth.go'
 
-# Or do the screen-quiet wait explicitly before sending
-amux wait idle pane-31 --settle 2s --timeout 30s
-amux send-keys pane-31 'Fix the bug in auth.go' Enter
+# Run a command in a shell pane, once its prompt is back
+amux send-keys pane-1 --wait ready --timeout 30s 'make test' Enter
 
 # Special keys
-amux send-keys pane-1 --via client Escape
-amux send-keys pane-1 --via client C-c        # Ctrl-C
-amux send-keys pane-1 --via client C-u        # Clear line
-amux send-keys pane-1 --via client C-a        # Beginning of line
+amux send-keys pane-1 Escape
+amux send-keys pane-1 C-c        # Ctrl-C
+amux send-keys pane-1 C-u        # Clear line
+amux send-keys pane-1 C-a        # Beginning of line
+
+# Trigger an amux client keybinding (here zoom; acts on that client's active pane)
+amux send-keys pane-1 --via client C-a z
 ```
 
-`send-keys` is the canonical input command. Use the default PTY path for agent delegation, and `--via client` when you need client-side key translation or keybinding handling.
+`send-keys` is the canonical input command. Options go before the keys.
+
+- `--submit` sends the text as one bracketed paste and then Enter. Use it for messages instead of a trailing `Enter`, so an agent's input box doesn't take the Enter as part of the text.
+- `--wait ready` waits, before sending, until the pane is screen-quiet **and** has no foreground process, so it is for shell panes. In an agent pane the agent is the foreground process: the wait times out and nothing is sent. Run `wait idle` first instead.
+- `--wait ui=input-idle` sends through the client (it implies `--via client`) and then waits until the client has handled the keys.
+- `--timeout` (default 10s) needs one of the `--wait` forms.
+- `--via client` sends keys through an attached client, which interprets amux keybindings. Everything else, special keys included, works without it.
 
 ### Wait Primitives
 
@@ -136,6 +141,9 @@ amux wait exited pane-1 --timeout 300s
 # Block until specific text appears in pane
 amux wait content pane-1 "Tests passed" --timeout 60s
 
+# Block until screen output quiesces and no child process remains (shell at its prompt)
+amux wait ready pane-1 --timeout 30s
+
 # Block until pane has child processes (command started)
 amux wait busy pane-1 --timeout 5s
 
@@ -146,6 +154,7 @@ amux wait layout --after 42 --timeout 3s
 **Which wait to use:**
 - **`wait idle`** — screen stopped changing. Use for: "is the agent at its prompt?", "did it finish rendering?"
 - **`wait exited`** — no child processes. Useless for persistent agent panes (codex/claude are always a child process). Useful for bare shell panes and short-lived commands.
+- **`wait ready`** — `wait idle` and `wait exited` together. Like `wait exited`, it never succeeds while an agent is running in the pane.
 - **`wait content`** — specific text appeared. Use for: "did the test output `PASS`?"
 - **`wait busy`** — child processes started. Use for: "did the command begin?"
 
@@ -198,7 +207,7 @@ amux debug socket                # Print the pprof Unix socket path
 amux debug frames                # Client render frame stats
 ```
 
-`reload-server` re-execs the server from the current binary, preserving all panes and shells via checkpoint/restore. Use after `make install` or config changes. The `debug` subcommands (except `frames`) require `[debug].pprof = true` in `~/.config/amux/config.toml`.
+`reload-server` re-execs the server from the current binary, preserving all panes and shells via checkpoint/restore. Use after `make install` or config changes. The `debug` subcommands (except `frames` and `scrollback`) require `[debug].pprof = true` in `~/.config/amux/config.toml`.
 
 **If amux freezes**, capture a goroutine dump before killing the server -- the dump is the only evidence for deadlock diagnosis and is destroyed on kill:
 
@@ -252,7 +261,7 @@ amux spawn --at pane-109 --horizontal --name worker-499
 amux wait idle pane-31 --settle 2s --timeout 30s
 
 # Send the task
-amux send-keys pane-31 "Fix the black screen bug (LAB-468). TDD approach. Open a PR when done." Enter
+amux send-keys pane-31 --submit "Fix the black screen bug (LAB-468). TDD approach. Open a PR when done."
 
 # Verify it started working (idle should timeout = output flowing)
 amux wait idle pane-31 --settle 2s --timeout 5s
@@ -281,7 +290,7 @@ If codex was interrupted (Escape, context ran out, error):
 
 ```bash
 # Send "." to continue — do NOT re-send the full task
-amux send-keys pane-31 "." Enter
+amux send-keys pane-31 --submit "."
 ```
 
 If codex needs a full restart:
@@ -298,7 +307,7 @@ amux wait idle pane-31 --settle 3s --timeout 30s
 # Select the session (Enter) then continue with "."
 amux send-keys pane-31 Enter
 amux wait idle pane-31 --settle 3s --timeout 15s
-amux send-keys pane-31 "." Enter
+amux send-keys pane-31 --submit "."
 ```
 
 ## Post-Delegation Cleanup
@@ -333,7 +342,7 @@ The `--format json` output looks like:
       "zoomed": false,
       "host": "local",
       "task": "",
-      "color": "rosewater",
+      "color": "f5e0dc",
       "column_index": 0,
       "cwd": "/path/to/project",
       "git_branch": "main",
@@ -357,7 +366,7 @@ The agent-status fields are top-level keys on each pane (not nested under an `ag
 - `idle_since` — RFC3339 timestamp when the pane most recently became screen-quiet; omitted while output is still active. (`exited_since` and `idle_since` are both omitted in the example above because the pane is busy.)
 - `last_output` — RFC3339 timestamp of the most recent pane output edge.
 - `lead` — true for the window's lead pane. (There is no `minimized` field; minimized panes are simply absent from the visible layout.)
-- `content` — array of strings, one per visible line (viewport only, no scrollback)
+- `content` — array of strings, one per visible line (viewport only; `--history` adds the scrollback as `history`)
 - `active` — whether this is the focused pane
 
 ## CI-Style Commands Inside amux
