@@ -68,7 +68,7 @@ func cmdStopServer(ctx *CommandContext) {
 		)})
 		return
 	}
-	summary := stopServerSummary(ctx.Sess.Name, status.total, len(clients))
+	summary := stopServerSummary(ctx.Sess.Name, status.Total, len(clients))
 	ctx.applyCommandResult(commandpkg.Result{
 		Stream: func(sender commandpkg.StreamSender) error {
 			if err := sender.Send(&proto.Message{Type: proto.MsgTypeCmdResult, CmdOutput: summary}); err != nil {

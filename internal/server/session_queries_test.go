@@ -197,9 +197,9 @@ func TestQueryPaneListSortsLocalFirstThenHost(t *testing.T) {
 	}
 
 	got := []string{
-		entries[0].host + "/" + entries[0].name,
-		entries[1].host + "/" + entries[1].name,
-		entries[2].host + "/" + entries[2].name,
+		entries[0].Host + "/" + entries[0].Name,
+		entries[1].Host + "/" + entries[1].Name,
+		entries[2].Host + "/" + entries[2].Name,
 	}
 	want := []string{"local/local", "alpha/alpha-pane", "zulu/zulu-pane"}
 	if got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
@@ -319,13 +319,13 @@ func TestQueryClientListIncludesCapabilities(t *testing.T) {
 			if len(clients) != 1 {
 				t.Fatalf("len(queryClientList) = %d, want 1", len(clients))
 			}
-			if got := clients[0].size; got != "0x0" {
+			if got := clients[0].Size; got != "0x0" {
 				t.Fatalf("size = %q, want 0x0", got)
 			}
-			if !clients[0].sizeOwner {
+			if !clients[0].SizeOwner {
 				t.Fatal("sizeOwner = false, want true")
 			}
-			if got := clients[0].capabilities; got != tt.want {
+			if got := clients[0].Capabilities; got != tt.want {
 				t.Fatalf("capabilities = %q, want %q", got, tt.want)
 			}
 		})

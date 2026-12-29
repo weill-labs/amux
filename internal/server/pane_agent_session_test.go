@@ -56,7 +56,7 @@ func TestIdleTimeoutEventRefreshesPaneAgentSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("queryPaneListContext() error = %v", err)
 	}
-	listed := toListingPaneEntries(entries)
+	listed := entries
 	if len(listed) != 1 || listed[0].Agent != testClaudeAgent {
 		t.Fatalf("listed panes = %+v, want one pane with agent %+v", listed, testClaudeAgent)
 	}

@@ -85,7 +85,7 @@ func TestHandleAttachStoresNegotiatedCapabilities(t *testing.T) {
 			if len(clients) != 1 {
 				t.Fatalf("len(queryClientList) = %d, want 1", len(clients))
 			}
-			if got := clients[0].capabilities; got != tt.want {
+			if got := clients[0].Capabilities; got != tt.want {
 				t.Fatalf("capabilities = %q, want %q", got, tt.want)
 			}
 

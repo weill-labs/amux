@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	"github.com/weill-labs/amux/internal/render"
@@ -18,7 +20,7 @@ func TestConnectionLogKeepsLastEntriesInOrder(t *testing.T) {
 	log := newConnectionLog(3)
 	base := time.Date(2026, time.March, 22, 12, 0, 0, 0, time.UTC)
 	for i := 1; i <= 5; i++ {
-		log.Append(ConnectionLogEntry{
+		log.Append(listingcmd.ConnectionLogEntry{
 			Timestamp:        base.Add(time.Duration(i) * time.Second),
 			Event:            "attach",
 			ClientID:         fmt.Sprintf("client-%d", i),
@@ -208,7 +210,7 @@ func TestCmdConnectionLogFormatsEntriesAndEmptyState(t *testing.T) {
 		base := time.Date(2026, time.March, 22, 12, 0, 0, 0, time.UTC)
 		mustSessionQuery(t, sess, func(sess *Session) struct{} {
 			log := sess.ensureClientManager().ensureConnectionLog()
-			log.Append(ConnectionLogEntry{
+			log.Append(listingcmd.ConnectionLogEntry{
 				Timestamp:        base,
 				Event:            "attach",
 				ClientID:         "client-1",
@@ -216,7 +218,7 @@ func TestCmdConnectionLogFormatsEntriesAndEmptyState(t *testing.T) {
 				Rows:             24,
 				DisconnectReason: "",
 			})
-			log.Append(ConnectionLogEntry{
+			log.Append(listingcmd.ConnectionLogEntry{
 				Timestamp:        base.Add(time.Second),
 				Event:            "detach",
 				ClientID:         "client-1",

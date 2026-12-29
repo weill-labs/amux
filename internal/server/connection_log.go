@@ -1,6 +1,10 @@
 package server
 
-import "time"
+import (
+	"time"
+
+	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
+)
 
 const defaultConnectionLogSize = 100
 
@@ -9,17 +13,8 @@ const (
 	connectionLogEventDetach = "detach"
 )
 
-type ConnectionLogEntry struct {
-	Timestamp        time.Time
-	Event            string
-	ClientID         string
-	Cols             int
-	Rows             int
-	DisconnectReason string
-}
-
 type ConnectionLog struct {
-	entries []ConnectionLogEntry
+	entries []listingcmd.ConnectionLogEntry
 	start   int
 	length  int
 }
@@ -28,10 +23,10 @@ func newConnectionLog(capacity int) *ConnectionLog {
 	if capacity <= 0 {
 		capacity = defaultConnectionLogSize
 	}
-	return &ConnectionLog{entries: make([]ConnectionLogEntry, capacity)}
+	return &ConnectionLog{entries: make([]listingcmd.ConnectionLogEntry, capacity)}
 }
 
-func (l *ConnectionLog) Append(entry ConnectionLogEntry) {
+func (l *ConnectionLog) Append(entry listingcmd.ConnectionLogEntry) {
 	if l == nil {
 		return
 	}
@@ -52,11 +47,11 @@ func (l *ConnectionLog) Append(entry ConnectionLogEntry) {
 	l.entries[idx] = entry
 }
 
-func (l *ConnectionLog) Snapshot() []ConnectionLogEntry {
+func (l *ConnectionLog) Snapshot() []listingcmd.ConnectionLogEntry {
 	if l == nil || l.length == 0 {
 		return nil
 	}
-	out := make([]ConnectionLogEntry, 0, l.length)
+	out := make([]listingcmd.ConnectionLogEntry, 0, l.length)
 	for i := 0; i < l.length; i++ {
 		idx := (l.start + i) % len(l.entries)
 		out = append(out, l.entries[idx])
@@ -69,7 +64,7 @@ func (s *Session) ensureConnectionLog() *ConnectionLog {
 }
 
 func (s *Session) appendConnectionLog(event, clientID string, cols, rows int, reason string) {
-	s.ensureConnectionLog().Append(ConnectionLogEntry{
+	s.ensureConnectionLog().Append(listingcmd.ConnectionLogEntry{
 		Timestamp:        time.Now().UTC(),
 		Event:            event,
 		ClientID:         clientID,

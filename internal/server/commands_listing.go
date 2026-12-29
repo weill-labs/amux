@@ -6,104 +6,6 @@ import (
 	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
 )
 
-func toListingPaneEntry(entry paneListEntry) listingcmd.PaneEntry {
-	return listingcmd.PaneEntry{
-		PaneID:        entry.paneID,
-		Name:          entry.name,
-		Host:          entry.host,
-		WindowName:    entry.windowName,
-		WindowZoomed:  entry.windowZoomed,
-		Task:          entry.task,
-		Cwd:           entry.cwd,
-		GitBranch:     entry.gitBranch,
-		Idle:          entry.idle,
-		PR:            entry.pr,
-		KV:            entry.kv,
-		TrackedPRs:    entry.prs,
-		TrackedIssues: entry.issues,
-		Active:        entry.active,
-		Lead:          entry.lead,
-		Agent:         entry.agent,
-	}
-}
-
-func toListingPaneEntries(entries []paneListEntry) []listingcmd.PaneEntry {
-	out := make([]listingcmd.PaneEntry, len(entries))
-	for i, entry := range entries {
-		out[i] = toListingPaneEntry(entry)
-	}
-	return out
-}
-
-func toListingStatus(snap sessionStatusSnapshot) listingcmd.SessionStatus {
-	return listingcmd.SessionStatus{
-		Total:       snap.total,
-		WindowCount: snap.windowCount,
-		Zoomed:      snap.zoomed,
-	}
-}
-
-func toListingWindowEntries(entries []windowListEntry) []listingcmd.WindowEntry {
-	out := make([]listingcmd.WindowEntry, 0, len(entries))
-	for _, entry := range entries {
-		out = append(out, listingcmd.WindowEntry{
-			Index:     entry.index,
-			Name:      entry.name,
-			PaneCount: entry.paneCount,
-			Active:    entry.active,
-			Zoomed:    entry.zoomed,
-		})
-	}
-	return out
-}
-
-func toListingClientEntries(entries []clientListEntry) []listingcmd.ClientEntry {
-	out := make([]listingcmd.ClientEntry, 0, len(entries))
-	for _, entry := range entries {
-		out = append(out, listingcmd.ClientEntry{
-			ID:           entry.id,
-			DisplayPanes: entry.displayPanes,
-			Chooser:      entry.chooser,
-			Size:         entry.size,
-			SizeOwner:    entry.sizeOwner,
-			Capabilities: entry.capabilities,
-		})
-	}
-	return out
-}
-
-func toListingConnectionLogEntries(entries []ConnectionLogEntry) []listingcmd.ConnectionLogEntry {
-	out := make([]listingcmd.ConnectionLogEntry, 0, len(entries))
-	for _, entry := range entries {
-		out = append(out, listingcmd.ConnectionLogEntry{
-			Timestamp:        entry.Timestamp,
-			Event:            entry.Event,
-			ClientID:         entry.ClientID,
-			Cols:             entry.Cols,
-			Rows:             entry.Rows,
-			DisconnectReason: entry.DisconnectReason,
-		})
-	}
-	return out
-}
-
-func toListingPaneLogEntries(entries []PaneLogEntry) []listingcmd.PaneLogEntry {
-	out := make([]listingcmd.PaneLogEntry, 0, len(entries))
-	for _, entry := range entries {
-		out = append(out, listingcmd.PaneLogEntry{
-			Timestamp:  entry.Timestamp,
-			Event:      entry.Event,
-			PaneID:     entry.PaneID,
-			PaneName:   entry.PaneName,
-			Host:       entry.Host,
-			Cwd:        entry.Cwd,
-			GitBranch:  entry.GitBranch,
-			ExitReason: entry.ExitReason,
-		})
-	}
-	return out
-}
-
 func (ctx *CommandContext) HomeDir() string {
 	home, _ := os.UserHomeDir()
 	return home
@@ -114,49 +16,25 @@ func (ctx *CommandContext) BuildVersion() string {
 }
 
 func (ctx *CommandContext) QueryPaneList() ([]listingcmd.PaneEntry, error) {
-	entries, err := ctx.Sess.queryPaneListContext(ctx.context())
-	if err != nil {
-		return nil, err
-	}
-	return toListingPaneEntries(entries), nil
+	return ctx.Sess.queryPaneListContext(ctx.context())
 }
 
 func (ctx *CommandContext) QuerySessionStatus() (listingcmd.SessionStatus, error) {
-	snap, err := ctx.Sess.querySessionStatusContext(ctx.context())
-	if err != nil {
-		return listingcmd.SessionStatus{}, err
-	}
-	return toListingStatus(snap), nil
+	return ctx.Sess.querySessionStatusContext(ctx.context())
 }
 
 func (ctx *CommandContext) QueryWindowList() ([]listingcmd.WindowEntry, error) {
-	entries, err := ctx.Sess.queryWindowListContext(ctx.context())
-	if err != nil {
-		return nil, err
-	}
-	return toListingWindowEntries(entries), nil
+	return ctx.Sess.queryWindowListContext(ctx.context())
 }
 
 func (ctx *CommandContext) QueryClientList() ([]listingcmd.ClientEntry, error) {
-	clients, err := ctx.Sess.queryClientListContext(ctx.context())
-	if err != nil {
-		return nil, err
-	}
-	return toListingClientEntries(clients), nil
+	return ctx.Sess.queryClientListContext(ctx.context())
 }
 
 func (ctx *CommandContext) QueryConnectionLog() ([]listingcmd.ConnectionLogEntry, error) {
-	entries, err := ctx.Sess.queryConnectionLogContext(ctx.context())
-	if err != nil {
-		return nil, err
-	}
-	return toListingConnectionLogEntries(entries), nil
+	return ctx.Sess.queryConnectionLogContext(ctx.context())
 }
 
 func (ctx *CommandContext) QueryPaneLog() ([]listingcmd.PaneLogEntry, error) {
-	entries, err := ctx.Sess.queryPaneLogContext(ctx.context())
-	if err != nil {
-		return nil, err
-	}
-	return toListingPaneLogEntries(entries), nil
+	return ctx.Sess.queryPaneLogContext(ctx.context())
 }

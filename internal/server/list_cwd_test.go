@@ -122,8 +122,8 @@ func TestFormatPaneListEmpty(t *testing.T) {
 func TestFormatPaneListBranchIncludesPR(t *testing.T) {
 	t.Parallel()
 
-	entry := paneListEntry{gitBranch: "main", pr: "42"}
-	if got := listingcmd.FormatPaneListBranch(toListingPaneEntry(entry)); got != "main #42" {
+	entry := listingcmd.PaneEntry{GitBranch: "main", PR: "42"}
+	if got := listingcmd.FormatPaneListBranch(entry); got != "main #42" {
 		t.Fatalf("FormatPaneListBranch(%+v) = %q, want %q", entry, got, "main #42")
 	}
 }
@@ -278,13 +278,13 @@ func TestPaneIdleStatusListDisplayClampsFutureBase(t *testing.T) {
 func TestFormatPaneListDefaultsEmptyIdleWithoutCwd(t *testing.T) {
 	t.Parallel()
 
-	out := listingcmd.FormatPaneList(toListingPaneEntries([]paneListEntry{{
-		paneID:     1,
-		name:       "pane-1",
-		host:       "local",
-		windowName: "main",
-		active:     true,
-	}}), "/Users/alice", false)
+	out := listingcmd.FormatPaneList([]listingcmd.PaneEntry{{
+		PaneID:     1,
+		Name:       "pane-1",
+		Host:       "local",
+		WindowName: "main",
+		Active:     true,
+	}}, "/Users/alice", false)
 
 	if !strings.Contains(out, "IDLE") {
 		t.Fatalf("FormatPaneList should include IDLE header:\n%s", out)

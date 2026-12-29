@@ -88,11 +88,10 @@ func TestBusyPaneThatNeverIdlesIsListedWithCwdBranchAndAgent(t *testing.T) {
 	if f.isIdle() {
 		t.Fatal("pane is idle, want it busy throughout")
 	}
-	entries, err := f.sess.queryPaneListContext(f.sess.context())
+	listed, err := f.sess.queryPaneListContext(f.sess.context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := toListingPaneEntries(entries)
 	if len(listed) != 1 || listed[0].Cwd != "/tmp/repo" || listed[0].GitBranch != "main" || listed[0].Agent != testClaudeAgent {
 		t.Fatalf("listed panes = %+v, want one with cwd /tmp/repo, branch main and agent %+v", listed, testClaudeAgent)
 	}

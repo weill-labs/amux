@@ -6,7 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/weill-labs/amux/internal/agentsession"
+	listingcmd "github.com/weill-labs/amux/internal/server/commands/listing"
+
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 )
@@ -29,48 +30,6 @@ type resolvedPaneRef struct {
 type killTargetSnapshot struct {
 	paneID   uint32
 	paneName string
-}
-
-type paneListEntry struct {
-	paneID       uint32
-	name         string
-	host         string
-	windowName   string
-	windowZoomed bool
-	task         string
-	cwd          string
-	gitBranch    string
-	idle         string
-	pr           string
-	kv           map[string]string
-	prs          []proto.TrackedPR
-	issues       []proto.TrackedIssue
-	active       bool
-	lead         bool
-	agent        agentsession.Info
-}
-
-type sessionStatusSnapshot struct {
-	total       int
-	windowCount int
-	zoomed      string
-}
-
-type windowListEntry struct {
-	index     int
-	name      string
-	paneCount int
-	active    bool
-	zoomed    bool
-}
-
-type clientListEntry struct {
-	id           string
-	displayPanes string
-	chooser      string
-	size         string
-	sizeOwner    bool
-	capabilities string
 }
 
 type uiClientSnapshot struct {
@@ -310,44 +269,44 @@ func (s *Session) queryKillTargetContext(ctx context.Context, actorPaneID uint32
 	})
 }
 
-func (s *Session) queryPaneListContext(ctx context.Context) ([]paneListEntry, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]paneListEntry, error) {
-		entries := make([]paneListEntry, 0, len(s.Panes))
+func (s *Session) queryPaneListContext(ctx context.Context) ([]listingcmd.PaneEntry, error) {
+	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]listingcmd.PaneEntry, error) {
+		entries := make([]listingcmd.PaneEntry, 0, len(s.Panes))
 		w := s.activeWindow()
 		now := s.clock().Now()
 		for _, p := range s.Panes {
 			idle := s.paneIdleStatus(p.ID, p.CreatedAt(), now)
-			entry := paneListEntry{
-				paneID:    p.ID,
-				name:      p.Meta.Name,
-				host:      p.Meta.Host,
-				task:      p.Meta.Task,
-				cwd:       effectivePaneCwd(p),
-				gitBranch: p.Meta.GitBranch,
-				idle:      idle.listDisplay(now, p.CreatedAt()),
-				pr:        p.Meta.PR,
-				kv:        mux.CloneMetaKV(mux.NormalizedMetaKV(p.Meta)),
-				prs:       proto.CloneTrackedPRs(p.Meta.TrackedPRs),
-				issues:    proto.CloneTrackedIssues(p.Meta.TrackedIssues),
-				agent:     p.AgentSession(),
+			entry := listingcmd.PaneEntry{
+				PaneID:        p.ID,
+				Name:          p.Meta.Name,
+				Host:          p.Meta.Host,
+				Task:          p.Meta.Task,
+				Cwd:           effectivePaneCwd(p),
+				GitBranch:     p.Meta.GitBranch,
+				Idle:          idle.listDisplay(now, p.CreatedAt()),
+				PR:            p.Meta.PR,
+				KV:            mux.CloneMetaKV(mux.NormalizedMetaKV(p.Meta)),
+				TrackedPRs:    proto.CloneTrackedPRs(p.Meta.TrackedPRs),
+				TrackedIssues: proto.CloneTrackedIssues(p.Meta.TrackedIssues),
+				Agent:         p.AgentSession(),
 			}
 			if w != nil && w.ActivePane != nil && w.ActivePane.ID == p.ID {
-				entry.active = true
+				entry.Active = true
 			}
 			switch {
 			case p.Meta.Dormant:
-				entry.windowName = "(dormant)"
+				entry.WindowName = "(dormant)"
 			default:
 				if pw := s.findWindowByPaneID(p.ID); pw != nil {
-					entry.windowName = pw.Name
-					entry.windowZoomed = pw.ZoomedPaneID != 0
-					entry.lead = pw.LeadPaneID == p.ID
+					entry.WindowName = pw.Name
+					entry.WindowZoomed = pw.ZoomedPaneID != 0
+					entry.Lead = pw.LeadPaneID == p.ID
 				}
 			}
 			entries = append(entries, entry)
 		}
-		slices.SortFunc(entries, func(a, b paneListEntry) int {
-			aGroup, bGroup := a.host, b.host
+		slices.SortFunc(entries, func(a, b listingcmd.PaneEntry) int {
+			aGroup, bGroup := a.Host, b.Host
 			if aGroup == "" || aGroup == mux.DefaultHost {
 				aGroup = "\x00"
 			}
@@ -361,13 +320,13 @@ func (s *Session) queryPaneListContext(ctx context.Context) ([]paneListEntry, er
 				return 1
 			}
 			switch {
-			case a.name < b.name:
+			case a.Name < b.Name:
 				return -1
-			case a.name > b.name:
+			case a.Name > b.Name:
 				return 1
-			case a.paneID < b.paneID:
+			case a.PaneID < b.PaneID:
 				return -1
-			case a.paneID > b.paneID:
+			case a.PaneID > b.PaneID:
 				return 1
 			default:
 				return 0
@@ -377,58 +336,58 @@ func (s *Session) queryPaneListContext(ctx context.Context) ([]paneListEntry, er
 	})
 }
 
-func (s *Session) querySessionStatusContext(ctx context.Context) (sessionStatusSnapshot, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) (sessionStatusSnapshot, error) {
-		snap := sessionStatusSnapshot{
-			total:       len(s.Panes),
-			windowCount: len(s.Windows),
+func (s *Session) querySessionStatusContext(ctx context.Context) (listingcmd.SessionStatus, error) {
+	return enqueueSessionQueryOnState(ctx, s, func(s *Session) (listingcmd.SessionStatus, error) {
+		snap := listingcmd.SessionStatus{
+			Total:       len(s.Panes),
+			WindowCount: len(s.Windows),
 		}
 		if w := s.activeWindow(); w != nil && w.ZoomedPaneID != 0 {
 			if pane := s.findPaneByID(w.ZoomedPaneID); pane != nil {
-				snap.zoomed = pane.Meta.Name
+				snap.Zoomed = pane.Meta.Name
 			}
 		}
 		return snap, nil
 	})
 }
 
-func (s *Session) queryWindowListContext(ctx context.Context) ([]windowListEntry, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]windowListEntry, error) {
-		entries := make([]windowListEntry, 0, len(s.Windows))
+func (s *Session) queryWindowListContext(ctx context.Context) ([]listingcmd.WindowEntry, error) {
+	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]listingcmd.WindowEntry, error) {
+		entries := make([]listingcmd.WindowEntry, 0, len(s.Windows))
 		for i, w := range s.Windows {
-			entries = append(entries, windowListEntry{
-				index:     i + 1,
-				name:      w.Name,
-				paneCount: w.PaneCount(),
-				active:    w.ID == s.ActiveWindowID,
-				zoomed:    w.ZoomedPaneID != 0,
+			entries = append(entries, listingcmd.WindowEntry{
+				Index:     i + 1,
+				Name:      w.Name,
+				PaneCount: w.PaneCount(),
+				Active:    w.ID == s.ActiveWindowID,
+				Zoomed:    w.ZoomedPaneID != 0,
 			})
 		}
 		return entries, nil
 	})
 }
 
-func (s *Session) queryClientListContext(ctx context.Context) ([]clientListEntry, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]clientListEntry, error) {
+func (s *Session) queryClientListContext(ctx context.Context) ([]listingcmd.ClientEntry, error) {
+	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]listingcmd.ClientEntry, error) {
 		clients := s.ensureClientManager().clients
-		entries := make([]clientListEntry, 0, len(clients))
+		entries := make([]listingcmd.ClientEntry, 0, len(clients))
 		sizeOwner := s.effectiveSizeClient()
 		for _, cc := range clients {
-			entries = append(entries, clientListEntry{
-				id:           cc.ID,
-				displayPanes: cc.displayPanesState(),
-				chooser:      cc.chooserState(),
-				size:         fmt.Sprintf("%dx%d", cc.cols, cc.rows),
-				sizeOwner:    cc == sizeOwner,
-				capabilities: cc.capabilitySummary(),
+			entries = append(entries, listingcmd.ClientEntry{
+				ID:           cc.ID,
+				DisplayPanes: cc.displayPanesState(),
+				Chooser:      cc.chooserState(),
+				Size:         fmt.Sprintf("%dx%d", cc.cols, cc.rows),
+				SizeOwner:    cc == sizeOwner,
+				Capabilities: cc.capabilitySummary(),
 			})
 		}
 		return entries, nil
 	})
 }
 
-func (s *Session) queryConnectionLogContext(ctx context.Context) ([]ConnectionLogEntry, error) {
-	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]ConnectionLogEntry, error) {
+func (s *Session) queryConnectionLogContext(ctx context.Context) ([]listingcmd.ConnectionLogEntry, error) {
+	return enqueueSessionQueryOnState(ctx, s, func(s *Session) ([]listingcmd.ConnectionLogEntry, error) {
 		return s.ensureConnectionLog().Snapshot(), nil
 	})
 }

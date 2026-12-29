@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weill-labs/amux/internal/checkpoint"
+
 	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/usage"
 
@@ -471,16 +473,7 @@ func ConnectionLog(ctx Context, _ []string) commandpkg.Result {
 	return commandpkg.Result{Output: FormatConnectionLog(entries)}
 }
 
-type PaneLogEntry struct {
-	Timestamp  time.Time
-	Event      string
-	PaneID     uint32
-	PaneName   string
-	Host       string
-	Cwd        string
-	GitBranch  string
-	ExitReason string
-}
+type PaneLogEntry = checkpoint.PaneLogEntry
 
 func FormatPaneLog(entries []PaneLogEntry) string {
 	if len(entries) == 0 {
