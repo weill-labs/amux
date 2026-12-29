@@ -420,11 +420,11 @@ func (cr *ClientRenderer) captureJSONWith(agentStatus map[uint32]proto.PaneAgent
 
 // CapturePaneJSON returns a single pane's JSON from client-side emulators.
 func (cr *ClientRenderer) CapturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus) string {
-	return cr.capturePaneJSON(paneID, agentStatus, true)
+	return cr.capturePaneJSON(paneID, agentStatus, captureOptions{styles: true})
 }
 
-func (cr *ClientRenderer) capturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, styles bool) string {
-	pane, ok := cr.renderer.capturePaneValue(paneID, agentStatus, styles)
+func (cr *ClientRenderer) capturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) string {
+	pane, ok := cr.renderer.capturePaneValue(paneID, agentStatus, opts)
 	if !ok {
 		return caputil.JSONErrorOutput(true, "state_unavailable", "pane capture state is unavailable")
 	}
@@ -1330,7 +1330,7 @@ func (cr *ClientRenderer) HandleCaptureRequest(args []string, agentStatus map[ui
 		if err != nil {
 			return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdErr: err.Error()}
 		}
-		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.capturePaneJSON(paneID, agentStatus, caputil.IncludeStyles(req)) + "\n"}
+		return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.capturePaneJSON(paneID, agentStatus, captureOptionsFor(req)) + "\n"}
 	}
 	return &proto.Message{Type: proto.MsgTypeCaptureResponse, CmdOutput: cr.captureJSONWith(agentStatus, captureOptionsFor(req)) + "\n"}
 }

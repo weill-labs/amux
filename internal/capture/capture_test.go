@@ -57,6 +57,11 @@ func TestParseArgs(t *testing.T) {
 			args: []string{"--format", "json", "--no-styles", "pane-1"},
 			want: Request{FormatJSON: true, NoStyles: true, PaneRef: "pane-1"},
 		},
+		{
+			name: "json with palette",
+			args: []string{"--format", "json", "--palette", "pane-1"},
+			want: Request{FormatJSON: true, Palette: true, PaneRef: "pane-1"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -133,6 +138,15 @@ func TestValidateScreenRequest(t *testing.T) {
 			req:     Request{IncludeANSI: true, NoStyles: true},
 			wantErr: "--no-styles requires --format json",
 		},
+		{
+			name: "json with palette",
+			req:  Request{FormatJSON: true, Palette: true, PaneRef: "pane-1"},
+		},
+		{
+			name:    "palette requires json",
+			req:     Request{Palette: true, PaneRef: "pane-1"},
+			wantErr: "--palette requires --format json",
+		},
 	}
 
 	for _, tt := range tests {
@@ -207,6 +221,11 @@ func TestValidateHistoryRequest(t *testing.T) {
 			name:    "no styles requires json",
 			req:     Request{HistoryMode: true, NoStyles: true, PaneRef: "pane-1"},
 			wantErr: "--no-styles requires --format json",
+		},
+		{
+			name:    "palette requires json",
+			req:     Request{HistoryMode: true, Palette: true, PaneRef: "pane-1"},
+			wantErr: "--palette requires --format json",
 		},
 		{
 			name:    "rewrap width zero",

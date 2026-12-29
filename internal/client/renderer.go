@@ -490,10 +490,15 @@ func (r *Renderer) captureJSONValue(agentStatus map[uint32]proto.PaneAgentStatus
 type captureOptions struct {
 	history bool // scrollback rows ahead of the screen rows in content
 	styles  bool // styled stretches (--no-styles turns them off)
+	palette bool // the 256-colour terminal palette (--palette)
 }
 
 func captureOptionsFor(req caputil.Request) captureOptions {
-	return captureOptions{history: req.HistoryMode, styles: caputil.IncludeStyles(req)}
+	return captureOptions{
+		history: req.HistoryMode,
+		styles:  caputil.IncludeStyles(req),
+		palette: caputil.IncludePalette(req),
+	}
 }
 
 func (r *Renderer) captureJSONValueWith(agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) (proto.CaptureJSON, bool) {
@@ -608,8 +613,8 @@ func (r *Renderer) capturePaneTextFromActor(paneID uint32, includeANSI bool) str
 
 // capturePaneValue builds the structured JSON payload for a single pane.
 // Returns false when the pane is not found.
-func (r *Renderer) capturePaneValue(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, styles bool) (proto.CapturePane, bool) {
-	opts := captureOptions{styles: styles}
+func (r *Renderer) capturePaneValue(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) (proto.CapturePane, bool) {
+	opts.history = false // the server owns single-pane history captures
 	snap := r.loadSnapshot()
 	pane, ok := snap.paneCaptures[paneID]
 	if !ok {
@@ -632,11 +637,11 @@ func (r *Renderer) capturePaneValueFromActor(paneID uint32, agentStatus map[uint
 
 // CapturePaneJSON returns a single pane's JSON from client-side emulators.
 func (r *Renderer) CapturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus) string {
-	return r.capturePaneJSON(paneID, agentStatus, true)
+	return r.capturePaneJSON(paneID, agentStatus, captureOptions{styles: true})
 }
 
-func (r *Renderer) capturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, styles bool) string {
-	cp, ok := r.capturePaneValue(paneID, agentStatus, styles)
+func (r *Renderer) capturePaneJSON(paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) string {
+	cp, ok := r.capturePaneValue(paneID, agentStatus, opts)
 	if !ok {
 		return caputil.JSONErrorOutput(true, "state_unavailable", "pane capture state is unavailable")
 	}
@@ -711,7 +716,7 @@ func (r *Renderer) buildCapturePaneFromEmulator(emu mux.TerminalEmulator, snap *
 		content = paneBufferText(buffer.scrollback, buffer.screen)
 	}
 	cursor := caputil.CursorFromState(col, row, emu.CursorHidden(), state)
-	cp := caputil.BuildPane(capturePaneInput(info, snap, cursor, state, content), agentStatus)
+	cp := caputil.BuildPane(capturePaneInput(info, snap, cursor, state, content, opts), agentStatus)
 	if opts.styles {
 		cp.Styles = paneBufferStyles(buffer.scrollback, buffer.screen, opts.history)
 	}
@@ -728,7 +733,7 @@ func (r *Renderer) buildCapturePaneFromPaneSnapshot(pane paneRenderSnapshot, sna
 		content = paneBufferText(pane.scrollback, pane.screen)
 	}
 	cursor := caputil.CursorFromState(pane.cursorCol, pane.cursorRow, pane.cursorHidden, pane.terminal)
-	cp := caputil.BuildPane(capturePaneInput(info, snap, cursor, pane.terminal, content), agentStatus)
+	cp := caputil.BuildPane(capturePaneInput(info, snap, cursor, pane.terminal, content, opts), agentStatus)
 	if opts.styles {
 		cp.Styles = paneBufferStyles(pane.scrollback, pane.screen, opts.history)
 	}
@@ -758,7 +763,7 @@ func paneBufferStyles(scrollback, screen []paneBufferLine, history bool) []strin
 }
 
 // capturePaneInput builds the capture input for pane info in snap.
-func capturePaneInput(info proto.PaneSnapshot, snap *rendererSnapshot, cursor proto.CaptureCursor, state proto.TerminalState, content []string) caputil.PaneInput {
+func capturePaneInput(info proto.PaneSnapshot, snap *rendererSnapshot, cursor proto.CaptureCursor, state proto.TerminalState, content []string, opts captureOptions) caputil.PaneInput {
 	return caputil.PaneInput{
 		ID:            info.ID,
 		Name:          info.Name,
@@ -775,7 +780,7 @@ func capturePaneInput(info proto.PaneSnapshot, snap *rendererSnapshot, cursor pr
 		TrackedPRs:    info.TrackedPRs,
 		TrackedIssues: info.TrackedIssues,
 		Cursor:        cursor,
-		Terminal:      caputil.TerminalFromState(state),
+		Terminal:      caputil.TerminalFromState(state, opts.palette),
 		Content:       content,
 	}
 }
@@ -878,7 +883,7 @@ func (r *Renderer) HandleCaptureRequest(args []string, agentStatus map[uint32]pr
 		}
 		var out string
 		if req.FormatJSON {
-			out = r.capturePaneJSON(paneID, agentStatus, caputil.IncludeStyles(req))
+			out = r.capturePaneJSON(paneID, agentStatus, captureOptionsFor(req))
 		} else {
 			out = r.CapturePaneText(paneID, req.IncludeANSI)
 		}

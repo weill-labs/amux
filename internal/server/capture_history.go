@@ -93,7 +93,7 @@ func (s *Session) buildServerCapturePane(target capturePaneTarget, req caputil.R
 		TrackedPRs:    target.pane.Meta.TrackedPRs,
 		TrackedIssues: target.pane.Meta.TrackedIssues,
 		Cursor:        cursor,
-		Terminal:      caputil.TerminalFromState(textSnap.Terminal),
+		Terminal:      caputil.TerminalFromState(textSnap.Terminal, caputil.IncludePalette(req)),
 		Content:       content,
 		History:       history,
 	}, s.captureAgentStatus([]*mux.Pane{target.pane}))

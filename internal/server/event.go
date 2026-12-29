@@ -112,7 +112,7 @@ func (s *Session) capturePaneTerminalState(pane *mux.Pane) paneTerminalEventStat
 	snap := pane.TerminalSnapshot()
 	return paneTerminalEventState{
 		Cursor:   caputil.CursorFromState(snap.CursorCol, snap.CursorRow, snap.CursorHidden, snap.Terminal),
-		Terminal: caputil.TerminalFromState(snap.Terminal),
+		Terminal: caputil.TerminalFromState(snap.Terminal, true),
 	}
 }
 

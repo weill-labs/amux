@@ -97,6 +97,8 @@ The JSON capture is the primary interface for agents. It includes pane content l
 
 `styles` lists text drawn in a non-default style, one string per stretch: `"<row>:<col> <style>: <text>"`, row indexing `content`. Use it to tell a Claude Code prompt suggestion from typed text: `"content": ["❯\u00a0 make install"], "styles": ["0:8 dim: install"]` means `make ` was typed and `install` is a dim suggestion, not unsent input. `--no-styles` leaves it out.
 
+`terminal` holds the alt-screen flag, default colors and mouse mode. Its 256-entry `palette` is left out unless you pass `--palette`.
+
 With `--history`, JSON capture adds `history` (the scrollback) and `history_styles` (its styled text) to each pane, and `content` stays the visible screen. Without a pane it does this for every pane.
 
 **Pane-ref note:** when a workflow starts from `AMUX_PANE`, prefer the numeric ref directly or resolve the real pane name via `amux list`. Do not assume `pane-$AMUX_PANE` exists.

@@ -152,8 +152,7 @@ Returns a JSON object with session metadata, window info, and per-pane state:
         "foreground_color": "ffffff",
         "background_color": "000000",
         "cursor_color": "ffffff",
-        "mouse": {"tracking": "none", "sgr": false},
-        "palette": ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0"]
+        "mouse": {"tracking": "none", "sgr": false}
       },
       "content": ["$ make test", "PASS", "ok  github.com/weill-labs/amux 5.432s", "$ ▊"],
       "exited": true,
@@ -167,9 +166,9 @@ Returns a JSON object with session metadata, window info, and per-pane state:
 }
 ```
 
-Examples abbreviate `terminal.palette`; real output always includes all 256 entries in stable ANSI index order. Pane JSON also carries a nested `meta` object (raw kv store plus `task`, `git_branch`, `pr`, `tracked_prs`, `tracked_issues`); the legacy top-level `task`, `git_branch`, and `pr` fields remain for compatibility. Capture JSON is additive — ignore unknown fields so future releases can extend the schema without breaking parsers.
+`terminal.palette` is left out by default; `--palette` adds it, with all 256 entries as hex in stable ANSI index order. Pane JSON also carries a nested `meta` object (raw kv store plus `task`, `git_branch`, `pr`, `tracked_prs`, `tracked_issues`); the legacy top-level `task`, `git_branch`, and `pr` fields remain for compatibility. Capture JSON is additive — ignore unknown fields so future releases can extend the schema without breaking parsers.
 
-Each pane also lists its styled text in `styles`: one string per stretch of a row drawn with anything but the default style, as `"<row>:<col> <style>: <text>"`. `row` indexes `content` and `col` is the cell column, both from 0 (a wide character takes two columns but appears once in the text); the style is space-separated attributes (`bold`, `dim`, `italic`, `underline`, `reverse`, `strikethrough`) then `fg=` and `bg=` colours, each an ANSI name (`red`, `bright_black`) or hex like `terminal.palette`. Text in the default style is not listed, so a plain pane has no `styles` key:
+Each pane also lists its styled text in `styles`: one string per stretch of a row drawn with anything but the default style, as `"<row>:<col> <style>: <text>"`. `row` indexes `content` and `col` is the cell column, both from 0 (a wide character takes two columns but appears once in the text); the style is space-separated attributes (`bold`, `dim`, `italic`, `underline`, `reverse`, `strikethrough`) then `fg=` and `bg=` colours, each an ANSI name (`red`, `bright_black`) or six-digit hex (`cba6f7`). Text in the default style is not listed, so a plain pane has no `styles` key:
 
 ```json
 "content": ["❯\u00a0 make install"],
@@ -339,6 +338,7 @@ Higher-level prompt delegation now lives at the script layer: compose `wait idle
 | `amux capture --history --rewrap <width> <pane>` | Best-effort rewrap retained history and visible content to a wider width |
 | `amux capture --format json [pane]` | Structured JSON capture, with styled text listed in `styles` |
 | `amux capture --format json --no-styles [pane]` | Structured JSON capture without `styles` |
+| `amux capture --format json --palette [pane]` | Structured JSON capture with the 256-entry `terminal.palette` |
 | `amux capture --history --format json` | Full-session JSON with separate `history` and visible `content` per pane |
 | `amux capture --history --format json <pane>` | Pane JSON with separate `history` and visible `content` |
 | `amux capture --history --rewrap <width> --format json <pane>` | Pane JSON rewrapped to the requested width |

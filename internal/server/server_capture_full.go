@@ -95,7 +95,7 @@ func (s serverFullSessionCapture) buildJSON(req caputil.Request, agentStatus map
 				pane.render.CursorHidden,
 				pane.render.Terminal,
 			),
-			Terminal: caputil.TerminalFromState(pane.render.Terminal),
+			Terminal: caputil.TerminalFromState(pane.render.Terminal, caputil.IncludePalette(req)),
 			Content:  content,
 			History:  history,
 		}, agentStatus)

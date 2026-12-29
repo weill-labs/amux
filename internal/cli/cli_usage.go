@@ -10,7 +10,7 @@ import (
 
 const (
 	sendKeysUsage     = usage.CLI + usage.SendKeys
-	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors] [--format json [--no-styles]]"
+	captureUsage      = "usage: amux capture [--client] [pane] [--history <pane>] [--ansi] [--colors] [--format json [--no-styles] [--palette]]"
 	logUsage          = "usage: amux log <clients|panes>"
 	debugUsage        = "usage: amux debug <goroutines|profile|heap|info|socket|frames|scrollback|client-goroutines|client-profile|client-heap> [--summary] [--raw] [--output <path>] [--duration <duration-or-seconds>]"
 	leadUsage         = "usage: amux lead [pane] | amux lead --clear"
@@ -197,6 +197,8 @@ Usage:
                                        Capture full-session JSON with each pane's scrollback in a separate history field
   amux [-s session] capture --format json --no-styles [pane]
                                        Capture JSON without the styled-text list (styles)
+  amux [-s session] capture --format json --palette [pane]
+                                       Capture JSON with each pane's 256-color terminal palette (terminal.palette)
   amux [-s session] capture <pane>     Capture a single pane's output
   amux [-s session] capture --history <pane>
                                        Capture a pane's retained history + visible screen

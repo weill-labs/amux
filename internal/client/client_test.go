@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
@@ -570,12 +569,6 @@ func TestClientRendererCaptureJSONIncludesTerminalMetadata(t *testing.T) {
 	if pane.Terminal.Mouse.Tracking != "none" {
 		t.Fatalf("mouse tracking = %q, want none", pane.Terminal.Mouse.Tracking)
 	}
-	if got := len(pane.Terminal.Palette); got != 256 {
-		t.Fatalf("palette len = %d, want 256", got)
-	}
-	if got, want := pane.Terminal.Palette[1], captureHexColor(ansi.IndexedColor(1)); got != want {
-		t.Fatalf("palette[1] = %q, want %q", got, want)
-	}
 }
 
 func nerdIconGlyphs(icons render.IconSet) []string {
@@ -961,7 +954,7 @@ func TestRendererCapturePaneValueMatchesCapturePaneJSON(t *testing.T) {
 	status := map[uint32]proto.PaneAgentStatus{
 		1: {Idle: true, CurrentCommand: "bash"},
 	}
-	pane, ok := cr.renderer.capturePaneValue(1, status, true)
+	pane, ok := cr.renderer.capturePaneValue(1, status, captureOptions{styles: true})
 	if !ok {
 		t.Fatal("capturePaneValue returned no pane")
 	}

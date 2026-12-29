@@ -19,6 +19,7 @@ type Request struct {
 	ClientMode      bool
 	HistoryMode     bool
 	NoStyles        bool
+	Palette         bool
 	RewrapSpecified bool
 	RewrapRaw       string
 	RewrapWidth     int
@@ -43,6 +44,8 @@ func ParseArgs(args []string) Request {
 			req.HistoryMode = true
 		case "--no-styles":
 			req.NoStyles = true
+		case "--palette":
+			req.Palette = true
 		case "--rewrap":
 			req.RewrapSpecified = true
 			req.RewrapRaw = ""
@@ -87,6 +90,9 @@ func ArgsForRequest(req Request) []string {
 	if req.NoStyles {
 		args = append(args, "--no-styles")
 	}
+	if req.Palette {
+		args = append(args, "--palette")
+	}
 	if req.RewrapSpecified {
 		args = append(args, "--rewrap")
 		if req.RewrapRaw != "" {
@@ -118,7 +124,7 @@ func ValidateScreenRequest(req Request) error {
 	if req.RewrapSpecified {
 		return fmt.Errorf("--rewrap requires --history")
 	}
-	return validateNoStyles(req)
+	return validateJSONOnlyFlags(req)
 }
 
 // IncludeStyles reports whether a capture lists styled text: JSON output does
@@ -127,9 +133,18 @@ func IncludeStyles(req Request) bool {
 	return req.FormatJSON && !req.NoStyles
 }
 
-func validateNoStyles(req Request) error {
+// IncludePalette reports whether a capture lists each pane's 256-colour
+// terminal palette: only JSON output with --palette does.
+func IncludePalette(req Request) bool {
+	return req.FormatJSON && req.Palette
+}
+
+func validateJSONOnlyFlags(req Request) error {
 	if req.NoStyles && !req.FormatJSON {
 		return fmt.Errorf("--no-styles requires --format json")
+	}
+	if req.Palette && !req.FormatJSON {
+		return fmt.Errorf("--palette requires --format json")
 	}
 	return nil
 }
@@ -151,7 +166,7 @@ func ValidateHistoryRequest(req Request) error {
 	if req.PaneRef == "" {
 		return fmt.Errorf("--history requires a pane target")
 	}
-	return validateNoStyles(req)
+	return validateJSONOnlyFlags(req)
 }
 
 // PaneInput holds the shared capture-pane fields assembled by both the client
@@ -208,10 +223,15 @@ func CursorFromState(col, row int, hidden bool, state proto.TerminalState) proto
 	}
 }
 
-func TerminalFromState(state proto.TerminalState) *proto.CaptureTerminal {
-	palette := make([]string, len(state.Palette))
-	for i, c := range state.Palette {
-		palette[i] = hexColor(c)
+// TerminalFromState converts terminal metadata for JSON output. The palette
+// is left out unless includePalette is true.
+func TerminalFromState(state proto.TerminalState, includePalette bool) *proto.CaptureTerminal {
+	var palette []string
+	if includePalette {
+		palette = make([]string, len(state.Palette))
+		for i, c := range state.Palette {
+			palette[i] = hexColor(c)
+		}
 	}
 
 	terminal := &proto.CaptureTerminal{

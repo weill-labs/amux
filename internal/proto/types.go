@@ -200,7 +200,9 @@ type CaptureTerminal struct {
 	CursorColor     string                `json:"cursor_color"`
 	Hyperlink       *CaptureHyperlink     `json:"hyperlink,omitempty"`
 	Mouse           *CaptureMouseProtocol `json:"mouse"`
-	Palette         []string              `json:"palette"`
+	// Palette holds all 256 entries as hex, in ANSI index order. Terminal
+	// events always carry it; JSON capture omits it without --palette.
+	Palette []string `json:"palette,omitempty"`
 }
 
 // CaptureHyperlink is the currently active OSC 8 hyperlink state.
