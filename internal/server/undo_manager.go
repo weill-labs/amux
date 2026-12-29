@@ -136,10 +136,6 @@ func (m *UndoManager) closeFinalizedPane(paneID uint32, closePane func(*mux.Pane
 	return true
 }
 
-func (m *UndoManager) handlePaneExit(paneID uint32, closePane func(*mux.Pane)) bool {
-	return m.closeFinalizedPane(paneID, closePane)
-}
-
 func (m *UndoManager) handlePaneCleanupTimeout(paneID uint32, findPane func(uint32) *mux.Pane, signal func(*mux.Pane) error, finalize func(uint32, bool, string)) {
 	pane := findPane(paneID)
 	if pane == nil {
@@ -147,10 +143,6 @@ func (m *UndoManager) handlePaneCleanupTimeout(paneID uint32, findPane func(uint
 	}
 	_ = signal(pane)
 	finalize(paneID, true, "cleanup timeout")
-}
-
-func (m *UndoManager) handleUndoExpiry(paneID uint32, closePane func(*mux.Pane)) {
-	m.closeFinalizedPane(paneID, closePane)
 }
 
 type paneCleanupTimeoutEvent struct {
@@ -179,7 +171,7 @@ func (e undoExpiryEvent) handle(_ context.Context, s *Session) {
 	if s.shutdown.Load() {
 		return
 	}
-	s.ensureUndoManager().handleUndoExpiry(e.paneID, s.closePaneAsync)
+	s.ensureUndoManager().closeFinalizedPane(e.paneID, s.closePaneAsync)
 }
 
 func (s *Session) enqueueUndoExpiry(paneID uint32) {

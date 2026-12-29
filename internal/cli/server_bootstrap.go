@@ -20,10 +20,6 @@ import (
 	"github.com/weill-labs/amux/internal/terminfo"
 )
 
-func newBootstrapLogger() *charmlog.Logger {
-	return newBootstrapLoggerWithWriter(os.Stderr)
-}
-
 func newBootstrapLoggerWithWriter(w io.Writer) *charmlog.Logger {
 	if w == nil {
 		w = os.Stderr
@@ -281,7 +277,7 @@ func RunServer(sessionName string, buildVersion string, opts ServerOptions) {
 
 func CheckNesting(target string) {
 	if envSession := os.Getenv("AMUX_SESSION"); envSession == target {
-		logger := newBootstrapLogger()
+		logger := newBootstrapLoggerWithWriter(os.Stderr)
 		logger.Error("cannot attach to session from inside itself (recursive nesting)",
 			"event", "nesting_check",
 			"session", target,

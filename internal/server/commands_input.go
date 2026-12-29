@@ -35,10 +35,6 @@ type encodedKeyChunk struct {
 	delayBefore time.Duration
 }
 
-func parseKeyArgs(args []string) (hexMode bool, keys []string) {
-	return keyscmd.ParseKeyArgs(args)
-}
-
 func encodeKeyChunks(hexMode bool, keys []string) ([]encodedKeyChunk, error) {
 	chunks, err := keyscmd.EncodeChunks(hexMode, keys)
 	if err != nil {
@@ -323,7 +319,7 @@ func parseBroadcastCommandArgs(args []string) (broadcastCommandArgs, error) {
 		return broadcastCommandArgs{}, fmt.Errorf("broadcast: specify exactly one of --panes, --window, or --match")
 	}
 
-	parsed.hexMode, parsed.keys = parseKeyArgs(keyArgs)
+	parsed.hexMode, parsed.keys = keyscmd.ParseKeyArgs(keyArgs)
 	if len(parsed.keys) == 0 {
 		return broadcastCommandArgs{}, errors.New(broadcastUsage)
 	}

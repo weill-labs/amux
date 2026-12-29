@@ -27,7 +27,7 @@ func (e paneExitEvent) handle(_ context.Context, s *Session) {
 	if s.shutdown.Load() {
 		return
 	}
-	if s.ensureUndoManager().handlePaneExit(e.paneID, s.closePaneAsync) {
+	if s.ensureUndoManager().closeFinalizedPane(e.paneID, s.closePaneAsync) {
 		return
 	}
 	s.handleFinalizedPaneRemoval(e.paneID, false, e.reason)

@@ -65,7 +65,7 @@ make install
 - installs the `amux` terminfo entry
 - replaces `~/.local/bin/amux` atomically; running clients and servers hot-reload onto the new binary, and it asks first if a live session cannot reload onto it
 
-`go install github.com/weill-labs/amux@latest` does not work: amux depends on forks of `charmbracelet/ultraviolet`, `charmbracelet/x/vt` and `charmbracelet/x/ansi` through `replace` directives in `go.mod`, and `go install` refuses modules with `replace` directives. Use a release or build from a clone.
+`go install github.com/weill-labs/amux@latest` does not work: amux depends on forks of `charmbracelet/ultraviolet` and `charmbracelet/x/ansi` through `replace` directives in `go.mod`, and `go install` refuses modules with `replace` directives. Use a release or build from a clone.
 
 ## Quick Start
 

@@ -16,6 +16,8 @@ import (
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
 	eventscmd "github.com/weill-labs/amux/internal/server/commands/events"
+	keyscmd "github.com/weill-labs/amux/internal/server/commands/input/keys"
+	layoutcmd "github.com/weill-labs/amux/internal/server/commands/layout"
 )
 
 type lockedBuffer struct {
@@ -1256,11 +1258,11 @@ func TestFlushPendingOutputEventsAndHelpers(t *testing.T) {
 		t.Fatalf("flush order = %#v then %#v", msg1, msg2)
 	}
 
-	if got := dirName(mux.SplitVertical); got != "vertical" {
-		t.Fatalf("dirName(vertical) = %q", got)
+	if got := layoutcmd.DirName(mux.SplitVertical); got != "vertical" {
+		t.Fatalf("DirName(vertical) = %q", got)
 	}
-	if got := dirName(mux.SplitHorizontal); got != "horizontal" {
-		t.Fatalf("dirName(horizontal) = %q", got)
+	if got := layoutcmd.DirName(mux.SplitHorizontal); got != "horizontal" {
+		t.Fatalf("DirName(horizontal) = %q", got)
 	}
 }
 
@@ -1383,9 +1385,9 @@ func TestRemoveWindowFallsBackToRemainingActiveWindow(t *testing.T) {
 func TestParseKeyArgsAndEncodeKeyChunks(t *testing.T) {
 	t.Parallel()
 
-	hexMode, keys := parseKeyArgs([]string{"--hex", "61", "62"})
+	hexMode, keys := keyscmd.ParseKeyArgs([]string{"--hex", "61", "62"})
 	if !hexMode || len(keys) != 2 || keys[0] != "61" || keys[1] != "62" {
-		t.Fatalf("parseKeyArgs() = (%v, %v)", hexMode, keys)
+		t.Fatalf("ParseKeyArgs() = (%v, %v)", hexMode, keys)
 	}
 
 	hexChunks, err := encodeKeyChunks(true, []string{"61", "0d"})

@@ -1,8 +1,6 @@
 package server
 
 import (
-	"time"
-
 	commandpkg "github.com/weill-labs/amux/internal/server/commands"
 
 	"github.com/weill-labs/amux/internal/mux"
@@ -29,16 +27,12 @@ func (s *Session) syncWindowSizeToEffectiveClient(w *mux.Window) {
 	w.Resize(cols, layoutH)
 }
 
-func (s *Session) syncActiveWindowSize() {
-	s.syncWindowSizeToEffectiveClient(s.activeWindow())
-}
-
 // recalcSize resizes only the active window to the latest active client's
 // terminal size. Hidden windows defer layout recalculation until selected so
 // inactive panes do not receive redraw signals on every terminal resize.
 // Event-loop only.
 func (s *Session) recalcSize() {
-	s.syncActiveWindowSize()
+	s.syncWindowSizeToEffectiveClient(s.activeWindow())
 }
 
 func (s *Session) broadcastNow(msg *proto.Message) {
@@ -168,11 +162,6 @@ func (s *Session) broadcastLayout() {
 // snapshotIdleState returns a copy of the session's idle state map.
 func (s *Session) snapshotIdleState() map[uint32]bool {
 	return s.ensureIdleTracker().SnapshotState(s.Panes, s.clock().Now())
-}
-
-// snapshotIdleFull returns copies of both idle state and since maps.
-func (s *Session) snapshotIdleFull() (map[uint32]bool, map[uint32]time.Time) {
-	return s.ensureIdleTracker().SnapshotFull()
 }
 
 // snapshotLayout builds a LayoutSnapshot with multi-window data.

@@ -178,7 +178,7 @@ func (s *Session) captureAgentStatus(panes []*mux.Pane) map[uint32]proto.PaneAge
 		statuses[r.paneID] = r.status
 	}
 
-	_, sinceSnap := s.snapshotIdleFull()
+	_, sinceSnap := s.ensureIdleTracker().SnapshotFull()
 	now := s.clock().Now()
 	for _, p := range localPanes {
 		agentStatus[p.ID] = s.paneAgentStatusFromState(p, statuses[p.ID], sinceSnap, now)

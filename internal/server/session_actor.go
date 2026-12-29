@@ -7,13 +7,9 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
-func recoverSessionQuery(s *Session, r any, stack []byte) error {
-	return s.logPanic("session_query_panic", r, stack)
-}
-
 func enqueueSessionQuery[T any](ctx context.Context, s *Session, fn func(context.Context, *Session) (T, error)) (T, error) {
 	return eventloop.EnqueueQuery(ctx, s.sessionEvents, s.sessionEventStop, s.sessionEventDone, fn, func(r any, stack []byte) error {
-		return recoverSessionQuery(s, r, stack)
+		return s.logPanic("session_query_panic", r, stack)
 	}, errSessionShuttingDown)
 }
 

@@ -29,9 +29,6 @@ const (
 	DefaultTermRows = proto.DefaultTermRows
 )
 
-// DefaultOutputLines is how many lines `amux output` shows by default.
-const DefaultOutputLines = 50
-
 // DefaultSessionName is the implicit session used when callers do not specify one.
 const DefaultSessionName = "main"
 
@@ -193,10 +190,6 @@ func (e sessionLaunchEnviron) Getenv(key string) string {
 
 func sessionLaunchColorProfile(environ termenv.Environ) string {
 	return termprofile.Format(termprofile.DetectFromEnvironment(sessionLaunchEnviron{base: environ}))
-}
-
-func defaultSessionLaunchColorProfile() string {
-	return sessionLaunchColorProfile(processEnviron{})
 }
 
 // serverInternalContext is the documented root for server-owned work that is
@@ -415,10 +408,6 @@ func (s *Session) removeClient(cc *clientConn) {
 	s.removeClientWithLayout(cc, true)
 }
 
-func (s *Session) removeClientWithoutLayout(cc *clientConn) {
-	s.removeClientWithLayout(cc, false)
-}
-
 func (s *Session) removeClientWithLayout(cc *clientConn, broadcastLayout bool) {
 	remainingClients := s.ensureClientManager().removeClient(cc)
 	if !broadcastLayout {
@@ -560,7 +549,7 @@ func newSessionWithScrollbackConfigLogger(name string, scrollback ScrollbackConf
 		startedAt:          time.Now(),
 		scrollback:         scrollback,
 		logger:             logger,
-		launchColorProfile: defaultSessionLaunchColorProfile(),
+		launchColorProfile: sessionLaunchColorProfile(processEnviron{}),
 		clientState:        newClientManager(),
 		paneLog:            newPaneLog(defaultPaneLogSize),
 	}
@@ -958,7 +947,7 @@ func (s *Server) handleAttach(cc *clientConn, msg *proto.Message) {
 		return
 	}
 
-	cc.ID = fmt.Sprintf("client-%d", sess.ensureClientManager().nextClientOrdinal())
+	cc.ID = fmt.Sprintf("client-%d", sess.ensureClientManager().clientCounter.Add(1))
 	cc.logger = sess.logger.With("client_id", cc.ID)
 	cc.nonInteractive = !msg.AttachMode.IsInteractive()
 	cc.initTypeKeyQueue()

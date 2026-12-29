@@ -47,10 +47,6 @@ func DialUnixWithDefault(path string, defaultTimeout time.Duration) (net.Conn, e
 	return net.DialTimeout("unix", path, TimeoutFromEnv(defaultTimeout))
 }
 
-func DialUnixContext(ctx context.Context, path string) (net.Conn, error) {
-	return DialUnixContextWithDefault(ctx, path, DefaultDialTimeout)
-}
-
 func DialUnixContextWithDefault(ctx context.Context, path string, defaultTimeout time.Duration) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: TimeoutFromEnv(defaultTimeout)}
 	return dialer.DialContext(ctx, "unix", path)

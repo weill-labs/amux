@@ -176,10 +176,6 @@ func (s *rendererSnapshot) paneDimensions(paneID uint32) (int, int, bool) {
 	return s.width, mux.PaneContentHeight(layoutHeight), true
 }
 
-func cloneWindowSnapshots(src []proto.WindowSnapshot) []proto.WindowSnapshot {
-	return append([]proto.WindowSnapshot(nil), src...)
-}
-
 func clonePaneRenderSnapshots(src map[uint32]paneRenderSnapshot) map[uint32]paneRenderSnapshot {
 	if len(src) == 0 {
 		return make(map[uint32]paneRenderSnapshot)

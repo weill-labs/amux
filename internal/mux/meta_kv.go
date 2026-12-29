@@ -1,13 +1,5 @@
 package mux
 
-// ReservedMetaKeys are modeled directly on PaneMeta fields and exposed through
-// the generic meta command surface.
-var ReservedMetaKeys = map[string]struct{}{
-	"task":   {},
-	"branch": {},
-	"pr":     {},
-}
-
 func CloneMetaKV(src map[string]string) map[string]string {
 	if len(src) == 0 {
 		return nil

@@ -21,10 +21,6 @@ func FormatKillCommandError(err error, command string) string {
 	return layoutcmd.FormatKillCommandError(err, command)
 }
 
-func dirName(d mux.SplitDir) string {
-	return layoutcmd.DirName(d)
-}
-
 func activePaneRender(w *mux.Window) []commandpkg.PaneRender {
 	if w == nil || w.ActivePane == nil {
 		return nil
@@ -278,7 +274,7 @@ func createPaneWindowError(command string) error {
 func createPaneOutput(command string, dir mux.SplitDir, pane *mux.Pane) string {
 	switch command {
 	case "split":
-		return fmt.Sprintf("Split %s: new pane %s\n", dirName(dir), pane.Meta.Name)
+		return fmt.Sprintf("Split %s: new pane %s\n", layoutcmd.DirName(dir), pane.Meta.Name)
 	default:
 		return fmt.Sprintf("Spawned %s in pane %d\n", pane.Meta.Name, pane.ID)
 	}

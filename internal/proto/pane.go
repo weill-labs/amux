@@ -45,17 +45,6 @@ func (l ScrollbackLimit) LineLimit() int {
 	return max(l.Lines, 0)
 }
 
-// RetainsLines reports how many of n rows the line limit keeps.
-func (l ScrollbackLimit) RetainsLines(n int) int {
-	if l.Off {
-		return 0
-	}
-	if lines := l.LineLimit(); lines > 0 {
-		return min(n, lines)
-	}
-	return n
-}
-
 // ScrollbackLinesLimit is the limit of an emulator made with a line count:
 // that many lines (DefaultScrollbackLines when lines <= 0) under the default
 // byte limit.

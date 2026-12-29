@@ -93,13 +93,6 @@ func (cr *ClientRenderer) HandlePaneHistory(paneID uint32, lines []string) {
 	cr.HandlePaneHistoryStyled(paneID, plainStyledHistory(lines))
 }
 
-// AppendPaneHistory appends retained server history for a pane during attach
-// bootstrap chunk replay. History is oldest-first and excludes the visible
-// screen.
-func (cr *ClientRenderer) AppendPaneHistory(paneID uint32, lines []string) {
-	cr.AppendPaneHistoryStyled(paneID, plainStyledHistory(lines))
-}
-
 // HandlePaneHistoryStyled replaces the pane emulator's scrollback with
 // retained server history during attach bootstrap.
 func (cr *ClientRenderer) HandlePaneHistoryStyled(paneID uint32, lines []proto.StyledLine) {
@@ -140,7 +133,7 @@ func (cr *ClientRenderer) AppendPaneHistoryMessage(paneID uint32, history []stri
 		cr.AppendPaneHistoryStyled(paneID, styledHistory)
 		return
 	}
-	cr.AppendPaneHistory(paneID, history)
+	cr.AppendPaneHistoryStyled(paneID, plainStyledHistory(history))
 }
 
 func (cr *ClientRenderer) emitUIEvent(name string) {

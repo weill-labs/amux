@@ -389,7 +389,7 @@ func (s *Session) disconnectClientsForReload(clients []*clientConn) {
 		s.appendConnectionLog(connectionLogEventDetach, cc.ID, cc.cols, cc.rows, DisconnectReasonServerReload)
 		s.emitClientDisconnectEvent(cc, DisconnectReasonServerReload)
 		s.logClientDisconnect(cc, DisconnectReasonServerReload)
-		s.removeClientWithoutLayout(cc)
+		s.removeClientWithLayout(cc, false)
 	}
 }
 

@@ -564,14 +564,8 @@ func EmulatorScrollbackHistoryLines(emu TerminalEmulator) []CaptureHistoryLine {
 	return lines
 }
 
-// EmulatorScrollbackStyledLines returns retained scrollback rows with frozen
-// per-cell styling suitable for copy-mode history bootstrap.
-func EmulatorScrollbackStyledLines(emu TerminalEmulator) []proto.StyledLine {
-	return emulatorScrollbackStyledLinesFrom(emu, 0)
-}
-
-// emulatorScrollbackStyledLinesFrom is EmulatorScrollbackStyledLines for the
-// rows from start on.
+// emulatorScrollbackStyledLinesFrom returns retained scrollback rows from start
+// on, with frozen per-cell styling suitable for copy-mode history bootstrap.
 func emulatorScrollbackStyledLinesFrom(emu TerminalEmulator, start int) []proto.StyledLine {
 	width, _ := emu.Size()
 	start = min(max(start, 0), emu.ScrollbackLen())

@@ -105,15 +105,11 @@ func chooserMoveSequenceForCtrlJK(key uv.KeyPressEvent) []byte {
 
 func forwardedBytesForDecodedInput(decoded decodedInputEvent) []byte {
 	if key, ok := decoded.event.(uv.KeyPressEvent); ok {
-		if legacy := legacyPaneBytesForKeyPress(key); len(legacy) > 0 {
+		if legacy := legacyBytesForKeyPress(key); len(legacy) > 0 {
 			return legacy
 		}
 	}
 	return decoded.raw
-}
-
-func legacyPaneBytesForKeyPress(key uv.KeyPressEvent) []byte {
-	return legacyBytesForKeyPress(key)
 }
 
 func keyPressMatchesByte(key uv.KeyPressEvent, want byte) bool {

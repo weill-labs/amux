@@ -126,7 +126,7 @@ func buildHelpBar(kb *config.Keybindings) *helpBarState {
 	}
 	return &helpBarState{
 		prefix:    formatKeyName(kb.Prefix),
-		closeKeys: helpBarJoinParts(key("help"), "esc"),
+		closeKeys: strings.Join(compactHelpKeys(key("help"), "esc"), " / "),
 		sections:  sections,
 	}
 }
@@ -172,10 +172,6 @@ func compactHelpBarItems(items ...helpBarItem) []helpBarItem {
 		result = append(result, item)
 	}
 	return result
-}
-
-func helpBarJoinParts(parts ...string) string {
-	return strings.Join(compactHelpKeys(parts...), " / ")
 }
 
 func compactHelpKeys(keys ...string) []string {

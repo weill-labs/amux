@@ -86,7 +86,3 @@ func (m *clientManager) ensureConnectionLog() *ConnectionLog {
 	}
 	return m.connectionLog
 }
-
-func (m *clientManager) nextClientOrdinal() uint32 {
-	return m.clientCounter.Add(1)
-}

@@ -378,13 +378,8 @@ func CellFieldsFromUV(c *uv.Cell) (string, uv.Link, uv.Style, int) {
 // CellFromUVValue converts a VT library cell value to a ScreenCell.
 func CellFromUVValue(c uv.Cell, ok bool) ScreenCell {
 	var sc ScreenCell
-	CellFromUVValueInto(&sc, c, ok)
+	cellFromUVValueInto(&sc, &c, ok)
 	return sc
-}
-
-// CellFromUVValueInto converts a VT library cell value into dst.
-func CellFromUVValueInto(dst *ScreenCell, c uv.Cell, ok bool) {
-	cellFromUVValueInto(dst, &c, ok)
 }
 
 func cellFromUVValueInto(dst *ScreenCell, c *uv.Cell, ok bool) {

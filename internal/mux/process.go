@@ -49,7 +49,7 @@ type AgentStatus struct {
 // named like the shell that runs a child program, such as a bash script on
 // macOS or `bash -c 'cmd; cmd'`, is a busy job, not an idle shell.
 func shellOnlyForegroundJob(shellPID int, shellName string, foregroundPgrp int) bool {
-	if !shellOnlyForegroundChain(shellPID, shellName, foregroundPgrp) {
+	if !shellOnlyForegroundChainWithLookups(shellPID, shellName, foregroundPgrp, processName, processParentID) {
 		return false
 	}
 	names, ok := processGroupMemberNames(foregroundPgrp)
@@ -63,10 +63,6 @@ func allNamed(names []string, want string) bool {
 		}
 	}
 	return true
-}
-
-func shellOnlyForegroundChain(shellPID int, shellName string, foregroundPID int) bool {
-	return shellOnlyForegroundChainWithLookups(shellPID, shellName, foregroundPID, processName, processParentID)
 }
 
 func shellOnlyForegroundChainWithLookups(shellPID int, shellName string, foregroundPID int, nameForPID func(int) string, parentPIDForPID func(int) int) bool {

@@ -379,7 +379,7 @@ func (s *Session) queryClientListContext(ctx context.Context) ([]listingcmd.Clie
 				Chooser:      cc.chooserState(),
 				Size:         fmt.Sprintf("%dx%d", cc.cols, cc.rows),
 				SizeOwner:    cc == sizeOwner,
-				Capabilities: cc.capabilitySummary(),
+				Capabilities: cc.capabilities.Summary(),
 			})
 		}
 		return entries, nil

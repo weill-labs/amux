@@ -314,7 +314,7 @@ func (cm *CopyMode) handlePromptInput(data []byte) (Action, int) {
 			}
 		}
 	default:
-		if !copyModePromptKeySupported(msg.Type) {
+		if !bubblesutil.IsTextInputKey(msg.Type) {
 			return ActionNone, consumed
 		}
 	}
@@ -398,10 +398,6 @@ func (cm *CopyMode) handleNormalKey(key int) Action {
 		return action
 	}
 	return ActionNone
-}
-
-func copyModePromptKeySupported(key tea.KeyType) bool {
-	return bubblesutil.IsTextInputKey(key)
 }
 
 // IsSearching returns true when the user is typing a search query.

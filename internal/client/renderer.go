@@ -94,7 +94,7 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 		allPanes := snap.Panes
 		activeRoot := snap.Root
 		if len(snap.Windows) > 0 {
-			next.windows = cloneWindowSnapshots(snap.Windows)
+			next.windows = append([]proto.WindowSnapshot(nil), snap.Windows...)
 			allPanes = nil
 			for _, ws := range snap.Windows {
 				allPanes = append(allPanes, ws.Panes...)
@@ -688,7 +688,7 @@ func (r *Renderer) VisibleLayout() *mux.LayoutCell {
 // window ID from the latest layout.
 func (r *Renderer) WindowSnapshots() ([]proto.WindowSnapshot, uint32) {
 	snap := r.loadSnapshot()
-	return cloneWindowSnapshots(snap.windows), snap.activeWinID
+	return append([]proto.WindowSnapshot(nil), snap.windows...), snap.activeWinID
 }
 
 func (r *Renderer) buildCapturePane(st *rendererActorState, snap *rendererSnapshot, paneID uint32, agentStatus map[uint32]proto.PaneAgentStatus, opts captureOptions) (proto.CapturePane, bool) {

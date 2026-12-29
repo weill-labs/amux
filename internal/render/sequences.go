@@ -27,18 +27,12 @@ const (
 )
 
 var (
-	Bold   = ansi.SGR(ansi.AttrBold)
-	NoBold = ansi.SGR(ansi.AttrNormalIntensity)
+	Bold = ansi.SGR(ansi.AttrBold)
 
 	StrikeOn = ansi.SGR(ansi.AttrStrikethrough)
 
 	DimFg      = foregroundSequence(config.DimColorHex)
-	Surface0Bg = backgroundSequence(config.Surface0Hex)
-	TextFg     = foregroundSequence(config.TextColorHex)
-	GreenFg    = foregroundSequence(config.GreenHex)
-	BlueFg     = foregroundSequence(config.BlueHex)
-	YellowFg   = foregroundSequence(config.YellowHex)
-	RedFg      = foregroundSequence(config.RedHex)
+	Surface0Bg = ansi.NewStyle().BackgroundColor(hexToColor(config.Surface0Hex)).String()
 
 	KittyKeyboardEnable  = ansi.PushKittyKeyboard(1)
 	KittyKeyboardDisable = ansi.DisableKittyKeyboard
@@ -48,10 +42,6 @@ var (
 
 func foregroundSequence(hex string) string {
 	return ansi.NewStyle().ForegroundColor(hexToColor(hex)).String()
-}
-
-func backgroundSequence(hex string) string {
-	return ansi.NewStyle().BackgroundColor(hexToColor(hex)).String()
 }
 
 // writeCursorTo writes a cursor-position escape directly into buf.

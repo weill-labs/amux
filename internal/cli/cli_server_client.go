@@ -224,7 +224,7 @@ func runServerCommand(ctx context.Context, w io.Writer, sessionName, cmdName str
 }
 
 func runServerCommandAtPath(ctx context.Context, w io.Writer, sockPath, cmdName string, args []string, opts serverCommandOptions) error {
-	conn, err := dialutil.DialUnixContext(ctx, sockPath)
+	conn, err := dialutil.DialUnixContextWithDefault(ctx, sockPath, dialutil.DefaultDialTimeout)
 	if err != nil {
 		return fmt.Errorf("connecting to server: %w", err)
 	}

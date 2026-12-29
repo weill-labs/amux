@@ -322,7 +322,7 @@ func (p *Pane) CaptureSnapshotStyled(history bool) CaptureSnapshot {
 		snap := p.captureSnapshotLocked()
 		snap.StyledContent = EmulatorScreenStyledLines(p.emulator)
 		if history {
-			snap.StyledHistory = EmulatorScrollbackStyledLines(p.emulator)
+			snap.StyledHistory = emulatorScrollbackStyledLinesFrom(p.emulator, 0)
 		}
 		return snap
 	})
@@ -335,7 +335,7 @@ func (p *Pane) CaptureRenderSnapshot(styledHistory bool) PaneRenderSnapshot {
 	return paneActorValue(p, func() PaneRenderSnapshot {
 		snap := p.captureSnapshotLocked()
 		if styledHistory {
-			snap.StyledHistory = EmulatorScrollbackStyledLines(p.emulator)
+			snap.StyledHistory = emulatorScrollbackStyledLinesFrom(p.emulator, 0)
 		}
 		width, height := p.emulator.Size()
 		cells := make([]uv.Cell, width*height)

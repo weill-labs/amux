@@ -109,10 +109,8 @@ func TestUndoManagerHandlePaneExitFinalizesSoftClosedPane(t *testing.T) {
 	manager.closedPaneTimers[pane.ID] = &recordingUndoTimer{}
 
 	var closed *mux.Pane
-	if handled := manager.handlePaneExit(pane.ID, func(p *mux.Pane) {
-		closed = p
-	}); !handled {
-		t.Fatal("handlePaneExit() should report handled for a soft-closed pane")
+	if handled := manager.closeFinalizedPane(pane.ID, func(p *mux.Pane) { closed = p }); !handled {
+		t.Fatal("closeFinalizedPane() should report handled for a soft-closed pane")
 	}
 	if closed != pane {
 		t.Fatalf("closed pane = %v, want %v", closed, pane)

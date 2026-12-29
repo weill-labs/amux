@@ -179,7 +179,7 @@ func (c *PaneHistoryPayloadCache) ChunkPlan(version uint64, maxChunkSize int) ([
 	if !ok {
 		return nil, false
 	}
-	return clonePaneHistoryPayloadChunks(chunks), true
+	return append([]PaneHistoryPayloadChunk(nil), chunks...), true
 }
 
 // StoreChunkPlan remembers a chunking plan for version and maxChunkSize.
@@ -193,7 +193,7 @@ func (c *PaneHistoryPayloadCache) StoreChunkPlan(version uint64, maxChunkSize in
 	if c.chunkPlans == nil {
 		c.chunkPlans = make(map[int][]PaneHistoryPayloadChunk)
 	}
-	c.chunkPlans[maxChunkSize] = clonePaneHistoryPayloadChunks(chunks)
+	c.chunkPlans[maxChunkSize] = append([]PaneHistoryPayloadChunk(nil), chunks...)
 }
 
 func (c *PaneHistoryPayloadCache) store(version uint64, payload []byte) []byte {
@@ -231,10 +231,6 @@ func (c *PaneHistoryPayloadCache) resetForVersionLocked(version uint64) {
 	c.valid = false
 	c.chunkPayloads = nil
 	c.chunkPlans = nil
-}
-
-func clonePaneHistoryPayloadChunks(src []PaneHistoryPayloadChunk) []PaneHistoryPayloadChunk {
-	return append([]PaneHistoryPayloadChunk(nil), src...)
 }
 
 func newPaneHistoryReader(r io.Reader, limit int64) *paneHistoryReader {

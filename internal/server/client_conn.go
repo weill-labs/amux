@@ -81,10 +81,6 @@ func (cc *clientConn) setNegotiatedCapabilities(caps proto.ClientCapabilities) {
 	cc.ensureWriter().setBinaryPaneHistory(caps.BinaryPaneHistory)
 }
 
-func (cc *clientConn) capabilitySummary() string {
-	return cc.capabilities.Summary()
-}
-
 func (cc *clientConn) setColorProfile(name string) {
 	if profile, ok := termprofile.Parse(name); ok {
 		cc.colorProfile = termprofile.Format(profile)

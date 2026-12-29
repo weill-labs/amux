@@ -141,11 +141,6 @@ func defaultDialogStyles() dialogStyles {
 	}
 }
 
-// runeDisplayWidth returns the terminal column width of a single rune.
-func runeDisplayWidth(r rune) int {
-	return ansi.StringWidth(string(r))
-}
-
 // placeRunes writes s into the grid starting at (x, y), advancing by each
 // rune's *display width* (not byte length) and emitting a continuation cell
 // after wide glyphs. It stops at maxX (exclusive). Returns the ending x.
@@ -154,7 +149,7 @@ func runeDisplayWidth(r rune) int {
 // border/box glyphs land at their true display column.
 func placeRunes(g *ScreenGrid, x, y, maxX int, s string, style uv.Style) int {
 	for _, r := range s {
-		w := runeDisplayWidth(r)
+		w := ansi.StringWidth(string(r))
 		if w == 0 {
 			continue
 		}
