@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -20,7 +21,7 @@ import (
 const (
 	spinnerTestWidth  = 80
 	spinnerTestHeight = 13
-	brailleFrames     = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+	brailleFrames     = "⣾⣽⣻⢿⡿⣟⣯⣷"
 )
 
 // spinnerScreen drives a client with the spinner on and replays what it
@@ -149,7 +150,7 @@ func TestSpinnerRunsOnlyWhilePaneIsBusy(t *testing.T) {
 
 	s.layout(spinnerLayout(false, true))
 	var shown strings.Builder
-	for range 10 {
+	for range utf8.RuneCountInString(brailleFrames) {
 		shown.WriteString(s.icon(1))
 		s.d.advance(config.SpinnerInterval)
 	}

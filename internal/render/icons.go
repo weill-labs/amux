@@ -4,7 +4,7 @@ import "github.com/weill-labs/amux/internal/config"
 
 // brailleSpinner also serves the Nerd Font set: Nerd Font spinner glyphs are
 // wider than a cell in the non-Mono font variants, and braille is not.
-const brailleSpinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+const brailleSpinner = "⣾⣽⣻⢿⡿⣟⣯⣷"
 
 // IconSet centralizes human-facing renderer glyphs. Structured capture and
 // event APIs remain semantic and should not consume this type.

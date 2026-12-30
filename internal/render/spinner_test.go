@@ -23,10 +23,10 @@ func TestSpinnerGlyphCyclesThroughIconSetFrames(t *testing.T) {
 		icons IconSet
 		want  string
 	}{
-		{name: "unicode", icons: UnicodeIconSet(), want: "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"},
-		{name: "nerd", icons: NerdFontIconSet(), want: "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"},
+		{name: "unicode", icons: UnicodeIconSet(), want: "⣾⣽⣻⢿⡿⣟⣯⣷"},
+		{name: "nerd", icons: NerdFontIconSet(), want: "⣾⣽⣻⢿⡿⣟⣯⣷"},
 		{name: "ascii", icons: ASCIIIconSet(), want: `|/-\`},
-		{name: "zero value is unicode", want: "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"},
+		{name: "zero value is unicode", want: "⣾⣽⣻⢿⡿⣟⣯⣷"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,7 +193,7 @@ func newSpinnerLookTerminal(t *testing.T) (screen *vt.Emulator, write func(strin
 }
 
 // describeStatusCells spells out the first n cells of the top row, such as
-// "⠋ surface0 on green bold".
+// "⣾ surface0 on green bold".
 func describeStatusCells(screen *vt.Emulator, n int) string {
 	names := map[string]string{
 		config.GreenHex: "green", config.BlueHex: "blue", config.DimColorHex: "dim", config.TextColorHex: "text",
@@ -232,21 +232,21 @@ func TestSpinnerColors(t *testing.T) {
 		look spinnerLook
 		want string // the first two cells while busy
 	}{
-		{name: "compact inactive", look: spinnerLook{style: compact}, want: "⠋ green on surface0 bold |    on surface0"},
-		{name: "compact active", look: spinnerLook{style: compact, active: true}, want: "⠋ green on surface0 bold |    on surface0"},
-		{name: "compact lead", look: spinnerLook{style: compact, lead: true}, want: "⠋ green on surface0 bold |    on surface0"},
-		{name: "compact pressed", look: spinnerLook{style: compact, pressed: true}, want: "⠋ green on surface1 bold |    on surface1"},
-		{name: "compact two columns", look: spinnerLook{style: compact, width: 2}, want: "⠋ green on surface0 bold | … dim on surface0"},
+		{name: "compact inactive", look: spinnerLook{style: compact}, want: "⣾ green on surface0 bold |    on surface0"},
+		{name: "compact active", look: spinnerLook{style: compact, active: true}, want: "⣾ green on surface0 bold |    on surface0"},
+		{name: "compact lead", look: spinnerLook{style: compact, lead: true}, want: "⣾ green on surface0 bold |    on surface0"},
+		{name: "compact pressed", look: spinnerLook{style: compact, pressed: true}, want: "⣾ green on surface1 bold |    on surface1"},
+		{name: "compact two columns", look: spinnerLook{style: compact, width: 2}, want: "⣾ green on surface0 bold | … dim on surface0"},
 
-		{name: "powerline inactive", look: spinnerLook{style: powerline}, want: "⠋ surface0 on green bold | arrow green on surface1"},
-		{name: "powerline active", look: spinnerLook{style: powerline, active: true}, want: "⠋ surface0 on green bold | arrow green on blue"},
-		{name: "powerline lead", look: spinnerLook{style: powerline, lead: true}, want: "⠋ surface0 on green bold | arrow green on surface1"},
-		{name: "powerline active lead", look: spinnerLook{style: powerline, active: true, lead: true}, want: "⠋ surface0 on green bold | arrow green on blue"},
-		{name: "powerline green inactive", look: spinnerLook{style: powerline, color: config.GreenHex}, want: "⠋ surface0 on green bold | arrow green on surface1"},
-		{name: "powerline green active", look: spinnerLook{style: powerline, color: config.GreenHex, active: true}, want: "⠋ surface0 on green bold |   surface0 on green bold"},
-		{name: "powerline pressed", look: spinnerLook{style: powerline, pressed: true}, want: "⠋ surface0 on green bold | arrow green on surface0"},
-		{name: "powerline two columns", look: spinnerLook{style: powerline, width: 2}, want: "⠋ surface0 on green bold | … surface0 on dim"},
-		{name: "powerline three columns", look: spinnerLook{style: powerline, width: 3}, want: "⠋ surface0 on green bold | … surface0 on dim"},
+		{name: "powerline inactive", look: spinnerLook{style: powerline}, want: "⣾ surface0 on green bold | arrow green on surface1"},
+		{name: "powerline active", look: spinnerLook{style: powerline, active: true}, want: "⣾ surface0 on green bold | arrow green on blue"},
+		{name: "powerline lead", look: spinnerLook{style: powerline, lead: true}, want: "⣾ surface0 on green bold | arrow green on surface1"},
+		{name: "powerline active lead", look: spinnerLook{style: powerline, active: true, lead: true}, want: "⣾ surface0 on green bold | arrow green on blue"},
+		{name: "powerline green inactive", look: spinnerLook{style: powerline, color: config.GreenHex}, want: "⣾ surface0 on green bold | arrow green on surface1"},
+		{name: "powerline green active", look: spinnerLook{style: powerline, color: config.GreenHex, active: true}, want: "⣾ surface0 on green bold |   surface0 on green bold"},
+		{name: "powerline pressed", look: spinnerLook{style: powerline, pressed: true}, want: "⣾ surface0 on green bold | arrow green on surface0"},
+		{name: "powerline two columns", look: spinnerLook{style: powerline, width: 2}, want: "⣾ surface0 on green bold | … surface0 on dim"},
+		{name: "powerline three columns", look: spinnerLook{style: powerline, width: 3}, want: "⣾ surface0 on green bold | … surface0 on dim"},
 	}
 	for _, tt := range tests {
 		for _, full := range []bool{false, true} {
@@ -271,7 +271,7 @@ func TestSpinnerColors(t *testing.T) {
 					t.Errorf("tick redraws the arrow: %q", tick)
 				}
 				write(tick)
-				if got, want := describeStatusCells(screen, 2), strings.Replace(tt.want, "⠋", "⠙", 1); got != want {
+				if got, want := describeStatusCells(screen, 2), strings.Replace(tt.want, "⣾", "⣽", 1); got != want {
 					t.Errorf("cells after a tick = %q, want %q", got, want)
 				}
 
