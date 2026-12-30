@@ -65,7 +65,7 @@ Valid values:
 
 | Value | Use when | Notes |
 | --- | --- | --- |
-| `spinner` | You want to see at a glance which panes are working. | Default. Animates the icon in its usual color, 8 frames a second: `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, or `\|/-\` with `icons = "ascii"`. |
+| `spinner` | You want to see at a glance which panes are working. | Default. Animates the icon in green, 8 frames a second: `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, or `\|/-\` with `icons = "ascii"`. With `status_style = "powerline"` it is dark on a green block. |
 | `static` | You prefer no motion, or a slow link to the terminal. | Shows `○`, `●` or `▶` (or their icon-set equivalents) while busy. |
 
 The spinner pauses, showing the static icon, while a chooser, a rename prompt,

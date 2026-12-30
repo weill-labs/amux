@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/weill-labs/amux/internal/config"
 	"github.com/weill-labs/amux/internal/mux"
 	"github.com/weill-labs/amux/internal/proto"
+	"github.com/weill-labs/amux/internal/render"
 	"github.com/weill-labs/amux/internal/vt"
 )
 
@@ -30,6 +33,8 @@ type spinnerScreen struct {
 	twin     *ClientRenderer
 	outer    *vt.Emulator
 	replayed int
+
+	powerline bool
 }
 
 func newSpinnerScreen(t *testing.T, cfg *config.Config, layout *proto.LayoutSnapshot) *spinnerScreen {
@@ -46,6 +51,7 @@ func newSpinnerScreen(t *testing.T, cfg *config.Config, layout *proto.LayoutSnap
 	}
 	s := &spinnerScreen{t: t, d: newRenderLoopDriver(t, newClient()), twin: newClient(), outer: vt.NewEmulator(spinnerTestWidth, spinnerTestHeight)}
 	s.twin.busySpinner = false
+	s.powerline = cfg.EffectiveStatusStyle() == config.StatusStylePowerline
 	t.Cleanup(func() { _ = s.outer.Close() })
 	s.layout(layout)
 	return s
@@ -86,8 +92,8 @@ func (s *spinnerScreen) iconColumns() []int {
 }
 
 // checkOnlyIconsDiffer compares the outer terminal with the static twin's
-// full render: only the icons' characters may differ, not their colors, nor
-// any other cell, nor the cursor.
+// full render: only a spinning icon and, in the Powerline style, the arrow
+// after it may differ, not any other cell, nor the cursor.
 func (s *spinnerScreen) checkOnlyIconsDiffer(step string) {
 	s.t.Helper()
 	s.replay()
@@ -96,12 +102,25 @@ func (s *spinnerScreen) checkOnlyIconsDiffer(step string) {
 	if _, err := want.WriteString(s.twin.Render(true)); err != nil {
 		s.t.Fatalf("writing twin frame: %v", err)
 	}
+	green, dark := ansi.HexColor("#"+config.GreenHex), ansi.HexColor("#"+config.Surface0Hex)
+	arrow, _ := render.PowerlineSeparators()
 	for _, x := range s.iconColumns() {
-		cell := *want.CellAt(x, 0)
-		if got := s.outer.CellAt(x, 0).Content; strings.Contains(brailleFrames, got) {
-			cell.Content = got
+		glyph := s.outer.CellAt(x, 0).Content
+		if !strings.Contains(brailleFrames, glyph) {
+			continue
 		}
-		want.SetCell(x, 0, &cell)
+		icon, after := *want.CellAt(x, 0), *want.CellAt(x+1, 0)
+		icon.Content = glyph
+		icon.Style.Attrs = uv.AttrBold
+		if s.powerline {
+			icon.Style.Fg, icon.Style.Bg = dark, green
+			after.Content = arrow
+			after.Style = uv.Style{Fg: green, Bg: after.Style.Bg}
+		} else {
+			icon.Style.Fg = green
+		}
+		want.SetCell(x, 0, &icon)
+		want.SetCell(x+1, 0, &after)
 	}
 	if diff := screenDifference(s.outer, want, spinnerTestWidth, spinnerTestHeight); diff != "" {
 		s.t.Fatalf("after %s: %s", step, diff)
@@ -178,7 +197,7 @@ func TestSpinnerTicksEightTimesASecondWithoutFrames(t *testing.T) {
 	}
 }
 
-func TestSpinnerKeepsEveryPaneRoleInItsColor(t *testing.T) {
+func TestSpinnerIsGreenInEveryPaneRole(t *testing.T) {
 	t.Parallel()
 
 	for _, style := range []string{config.StatusStyleCompact, config.StatusStylePowerline} {

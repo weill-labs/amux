@@ -275,14 +275,14 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 	// keep it hidden rather than showing it at a stale position.
 	// If the application renders its own block cursor (reverse-video space),
 	// hide the terminal cursor to avoid showing two cursors.
-	c.spinner = c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, pd PaneData) ScreenCell {
+	c.spinner = c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, pd PaneData) (icon, after ScreenCell) {
 		pid := cell.CellPaneID()
-		return c.statusIconCell(cell, pid == activePaneID, overlay.IsPanePressed(pid), pd)
+		return c.statusIconCells(cell, pid == activePaneID, overlay.IsPanePressed(pid), pd)
 	})
-	if len(c.spinner.cells) > 0 {
+	if len(c.spinner.icons) > 0 {
 		c.spinner.cursor = c.cursorRenderStateForLayoutHeight(root, activePaneID, lookup, layoutHeight)
 		buf.WriteString(Reset)
-		buf.WriteString(emitDiffWithProfile(c.spinner.cells, c.colorProfile))
+		buf.WriteString(emitDiffWithProfile(c.spinner.painted(), c.colorProfile))
 		buf.WriteString(Reset)
 	}
 	c.renderCursorWithLayoutHeight(&buf, root, activePaneID, lookup, layoutHeight)
@@ -290,7 +290,7 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 	return buf.String(), RenderStats{
 		CellsDiffed:     c.width * c.height,
 		PanesComposited: paneCount,
-		SpinnerCells:    len(c.spinner.cells),
+		SpinnerCells:    len(c.spinner.icons),
 	}
 }
 
@@ -317,8 +317,8 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	}
 	c.recordScrollPushes(root, lookup, dirtyPanes, fullBuild)
 	changes := DiffGrid(applyScrollOps(c.prevGrid, scrollOps), newGrid)
-	spinner := c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, _ PaneData) ScreenCell {
-		return newGrid.Get(cell.X, cell.Y)
+	spinner := c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, _ PaneData) (icon, after ScreenCell) {
+		return newGrid.Get(cell.X, cell.Y), newGrid.Get(cell.X+1, cell.Y)
 	})
 	changes = applySpinner(changes, c.spinner, spinner, newGrid)
 	c.prevGrid = newGrid
@@ -335,7 +335,7 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 		return "", RenderStats{
 			CellsDiffed:     0,
 			PanesComposited: panesComposited,
-			SpinnerCells:    len(spinner.cells),
+			SpinnerCells:    len(spinner.icons),
 		}
 	}
 
@@ -364,7 +364,7 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	return buf.String(), RenderStats{
 		CellsDiffed:     len(changes),
 		PanesComposited: panesComposited,
-		SpinnerCells:    len(spinner.cells),
+		SpinnerCells:    len(spinner.icons),
 	}
 }
 
