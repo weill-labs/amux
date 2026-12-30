@@ -420,6 +420,16 @@ func TestParseMoveArgs(t *testing.T) {
 		{name: "before", args: []string{"pane-1", "--before", "pane-2"}, wantCmd: "move", wantArgs: []string{"pane-1", "--before", "pane-2"}},
 		{name: "to column", args: []string{"pane-1", "--to-column", "pane-2"}, wantCmd: "move-to", wantArgs: []string{"pane-1", "pane-2"}},
 		{name: "missing args", args: []string{"pane-1"}, wantErr: moveUsage},
+		{name: "to window", args: []string{"pane-1", "--to-window", "logs"}, wantCmd: "move-to-window", wantArgs: []string{"pane-1", "logs"}},
+		{name: "to window auto", args: []string{"pane-1", "--to-window", "2", "--auto"}, wantCmd: "move-to-window", wantArgs: []string{"pane-1", "2", "--auto"}},
+		{name: "auto before to window", args: []string{"pane-1", "--auto", "--to-window", "2"}, wantCmd: "move-to-window", wantArgs: []string{"pane-1", "2", "--auto"}},
+		{name: "to window without a window", args: []string{"pane-1", "--to-window"}, wantErr: moveUsage},
+		{name: "to window followed by auto", args: []string{"pane-1", "--to-window", "--auto"}, wantErr: moveUsage},
+		{name: "to window empty", args: []string{"pane-1", "--to-window", ""}, wantErr: moveUsage},
+		{name: "to window twice", args: []string{"pane-1", "--to-window", "2", "--to-window", "3"}, wantErr: moveUsage},
+		{name: "auto alone", args: []string{"pane-1", "--auto"}, wantErr: moveUsage},
+		{name: "auto with another placement", args: []string{"pane-1", "--before", "pane-2", "--auto"}, wantErr: moveUsage},
+		{name: "to window with another placement", args: []string{"pane-1", "--to-window", "2", "--to-column", "pane-2"}, wantErr: moveUsage},
 	}
 
 	for _, tt := range tests {

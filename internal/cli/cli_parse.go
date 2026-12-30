@@ -168,8 +168,34 @@ func ParseMoveArgs(args []string) (string, []string, error) {
 	case len(args) == 3 && args[1] == "--to-column":
 		return "move-to", []string{paneRef, args[2]}, nil
 	default:
+		return parseMoveToWindowArgs(paneRef, args[1:])
+	}
+}
+
+// parseMoveToWindowArgs parses --to-window <window> and --auto, in either
+// order.
+func parseMoveToWindowArgs(paneRef string, args []string) (string, []string, error) {
+	windowRef := ""
+	auto := false
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--auto" && !auto:
+			auto = true
+		case args[i] == "--to-window" && windowRef == "" && i+1 < len(args) && args[i+1] != "--auto":
+			i++
+			windowRef = args[i]
+		default:
+			return "", nil, errors.New(moveUsage)
+		}
+	}
+	if windowRef == "" {
 		return "", nil, errors.New(moveUsage)
 	}
+	cmdArgs := []string{paneRef, windowRef}
+	if auto {
+		cmdArgs = append(cmdArgs, "--auto")
+	}
+	return "move-to-window", cmdArgs, nil
 }
 
 type spawnCLIOptions struct {

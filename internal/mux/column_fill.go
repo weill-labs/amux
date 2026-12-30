@@ -59,6 +59,23 @@ func (w *Window) PlanColumnFillSpawn() (ColumnFillSpawnPlan, error) {
 	}, nil
 }
 
+// PlaceColumnFill adds pane where plan says, then evens out the columns and
+// the rows within them.
+func (w *Window) PlaceColumnFill(plan ColumnFillSpawnPlan, pane *Pane, opts SplitOptions) error {
+	w.assertOwner("PlaceColumnFill")
+	var err error
+	if plan.RootSplit {
+		_, err = w.SplitRootWithOptions(SplitVertical, pane, opts)
+	} else {
+		_, err = w.SplitPaneWithOptions(plan.SplitTargetPaneID, SplitHorizontal, pane, opts)
+	}
+	if err != nil {
+		return err
+	}
+	w.EqualizeWithOptions(true, true, opts)
+	return nil
+}
+
 func collectColumnFillColumns(root *LayoutCell) []columnFillColumn {
 	if root == nil {
 		return nil

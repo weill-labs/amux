@@ -192,6 +192,7 @@ var commandRegistry = map[string]CommandHandler{
 	"move-up":             actorCommand(treecmd.MoveUp),
 	"move-down":           actorCommand(treecmd.MoveDown),
 	"move-to":             actorCommand(treecmd.MoveTo),
+	"move-to-window":      cmdMoveToWindow,
 	"drop-pane":           cmdDropPane,
 	"rotate":              command(treecmd.Rotate),
 	"copy-mode":           actorCommand(layoutcmd.CopyMode),

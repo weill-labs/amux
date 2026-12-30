@@ -248,17 +248,10 @@ func placeCreatedPaneInWindow(w *mux.Window, placement createPanePlacement, snap
 		_, err := w.SplitRootWithOptions(dir, pane, opts)
 		return err
 	case createPanePlacementColumnFill:
-		if snapshot.autoRootSplit {
-			if _, err := w.SplitRootWithOptions(mux.SplitVertical, pane, opts); err != nil {
-				return err
-			}
-		} else {
-			if _, err := w.SplitPaneWithOptions(snapshot.targetPaneID, mux.SplitHorizontal, pane, opts); err != nil {
-				return err
-			}
-		}
-		w.EqualizeWithOptions(true, true, opts)
-		return nil
+		return w.PlaceColumnFill(mux.ColumnFillSpawnPlan{
+			SplitTargetPaneID: snapshot.targetPaneID,
+			RootSplit:         snapshot.autoRootSplit,
+		}, pane, opts)
 	default:
 		return fmt.Errorf("unknown create-pane placement: %d", placement)
 	}

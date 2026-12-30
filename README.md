@@ -309,6 +309,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 | `amux move <pane> up\|down` | Move a pane one slot within its split group |
 | `amux move <pane> --before\|--after <target>` | Move a pane before or after another, reordering siblings when they share a split group |
 | `amux move <pane> --to-column <target>` | Move one pane into the target pane's column, appending at the bottom |
+| `amux move <pane> --to-window <name\|index> [--auto]` | Move a running pane to another window without restarting it |
 | `amux rotate [--reverse]` | Rotate pane positions |
 | `amux equalize [--vertical\|--all]` | Rebalance root columns, rows within columns, or both |
 | `amux respawn <pane>` | Restart a local pane with a fresh shell in the same slot |
@@ -320,6 +321,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 `move` first checks whether both panes are siblings in the same split group. When they are, it reorders only that group. Otherwise it falls back to the existing root-level-group behavior, so moving `pane-3` can still move an entire column or row when the panes are in different branches.
 `move up` and `move down` are shorthand for nudging a pane one slot earlier or later within its current split group.
 `move --to-column` instead moves exactly one pane into the target pane's logical column and appends it to the bottom of that stack.
+`move --to-window` takes a pane from any window and adds it to the named one as a new column at the right edge, or, with `--auto`, where `spawn --auto --window` would put a new pane. Its process keeps running and sees only a resize. The active window and the target's focus and zoom stay as they are, except that moving the last pane out of a window closes that window, and if you were viewing it, shows the target. If the pane does not fit, the command fails and nothing moves.
 `spawn` is the canonical pane-creation command. Use plain `spawn` for the default vertical split path, `spawn --auto` for column-fill placement that rebalances after each insert, `spawn --window ...` to target another window's active pane, and `spawn --auto --window ...` to run auto-placement in that window. Use `spawn --at ...` for targeted pane splits. These layout mutations keep focus unless you add `--focus`. When the active pane is zoomed, they preserve the zoom and keep the focused pane unchanged unless `--focus` is set.
 Higher-level prompt delegation now lives at the script layer: compose `wait idle`, `send-keys`, `wait busy`, and `wait exited` or `wait ready` to match the workflow you want.
 

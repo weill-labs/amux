@@ -206,6 +206,15 @@ func placeInNewColumn(w *mux.Window, pane *mux.Pane) error {
 	return err
 }
 
+// placeColumnFill adds a pane where spawn --auto would put a new one.
+func placeColumnFill(w *mux.Window, pane *mux.Pane) error {
+	plan, err := w.PlanColumnFillSpawn()
+	if err != nil {
+		return err
+	}
+	return w.PlaceColumnFill(plan, pane, mux.SplitOptions{KeepFocus: true})
+}
+
 // movePaneToWindow moves a running pane into another window, where place adds
 // it to the layout. It either completes or changes nothing: place works on a
 // copy of the target (see mux.Window.PlanPaneInsertion), and the pane leaves

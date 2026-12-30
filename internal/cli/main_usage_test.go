@@ -304,6 +304,11 @@ func TestMainMoveUsageAndDispatch(t *testing.T) {
 			args:            []string{"move", "pane-1", "--to-column", "pane-2"},
 			wantConnectName: "move-to",
 		},
+		{
+			name:            "move to-window dispatch",
+			args:            []string{"move", "pane-1", "--to-window", "logs", "--auto"},
+			wantConnectName: "move-to-window",
+		},
 	}
 
 	for _, tt := range tests {
