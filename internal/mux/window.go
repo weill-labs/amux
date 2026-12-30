@@ -350,7 +350,7 @@ func (w *Window) ClosePane(paneID uint32) error {
 		}
 	}
 
-	w.resizePTYs()
+	w.resizePTYsPreservingZoomedPaneSize()
 
 	return nil
 }

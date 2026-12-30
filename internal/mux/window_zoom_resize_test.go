@@ -143,3 +143,28 @@ func TestZoomPreservingMutationsDoNotResizeZoomedPaneToHiddenCell(t *testing.T) 
 		})
 	}
 }
+
+func TestClosePaneKeepsAnotherZoomedPaneAtFullSize(t *testing.T) {
+	t.Parallel()
+
+	p1, _ := newResizeRecordingPane(1, 81, 23)
+	p2, resizes := newResizeRecordingPane(2, 81, 23)
+	p3, _ := newResizeRecordingPane(3, 81, 23)
+	w := NewWindow(p1, 81, 24)
+	for _, p := range []*Pane{p2, p3} {
+		if _, err := w.Split(SplitHorizontal, p); err != nil {
+			t.Fatalf("Split: %v", err)
+		}
+	}
+	if err := w.Zoom(p2.ID); err != nil {
+		t.Fatalf("Zoom: %v", err)
+	}
+	resizes.reset()
+
+	if err := w.ClosePane(p3.ID); err != nil {
+		t.Fatalf("ClosePane: %v", err)
+	}
+	if len(resizes.changes) != 0 {
+		t.Fatalf("zoomed pane was resized %v when another pane closed", resizes.changes)
+	}
+}
