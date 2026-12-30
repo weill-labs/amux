@@ -26,6 +26,7 @@ type statusPaneData struct {
 	copySearch    string
 	idle          bool
 	lead          bool
+	agentKind     string
 	screen        string
 	cursorHidden  bool
 }
@@ -47,6 +48,7 @@ func (p *statusPaneData) Color() string                       { return p.color }
 func (p *statusPaneData) Minimized() bool                     { return false }
 func (p *statusPaneData) Idle() bool                          { return p.idle }
 func (p *statusPaneData) IsLead() bool                        { return p.lead }
+func (p *statusPaneData) AgentKind() string                   { return p.agentKind }
 func (p *statusPaneData) InCopyMode() bool                    { return p.copyMode }
 func (p *statusPaneData) CopyModeSearch() string              { return p.copySearch }
 func (p *statusPaneData) HasCursorBlock() bool                { return false }

@@ -486,6 +486,7 @@ func TestClientRendererCaptureJSONOmitsNerdIconGlyphs(t *testing.T) {
 	snap.Panes[0].Task = "build LAB-1650"
 	snap.Panes[0].TrackedPRs = []proto.TrackedPR{{Number: 42}}
 	snap.Panes[0].TrackedIssues = []proto.TrackedIssue{{ID: "LAB-1650"}}
+	snap.Panes[0].AgentKind = "claude"
 	snap.Windows[0].Panes[0] = snap.Panes[0]
 
 	cr.HandleLayout(snap)
@@ -579,6 +580,9 @@ func nerdIconGlyphs(icons render.IconSet) []string {
 		icons.PaneLead,
 		icons.PaneEscalated,
 		icons.PaneStuck,
+		icons.ProgramClaude,
+		icons.ProgramCodex,
+		icons.ProgramShell,
 		icons.PR,
 		icons.Issue,
 		icons.Task,

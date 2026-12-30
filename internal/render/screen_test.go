@@ -447,6 +447,7 @@ func (e *emuPaneData) Task() string                        { return "" }
 func (e *emuPaneData) Color() string                       { return e.color }
 func (e *emuPaneData) Idle() bool                          { return true }
 func (e *emuPaneData) IsLead() bool                        { return e.lead }
+func (e *emuPaneData) AgentKind() string                   { return "" }
 func (e *emuPaneData) InCopyMode() bool                    { return false }
 func (e *emuPaneData) CopyModeSearch() string              { return "" }
 func (e *emuPaneData) CopyModeOverlay() *proto.ViewportOverlay {

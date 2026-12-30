@@ -141,6 +141,7 @@ type spinnerLook struct {
 	pressed bool
 	idle    bool
 	width   int // 12 if zero
+	agent   string
 }
 
 // spinnerLookWidth is wide enough for the global bar, which would otherwise wrap
@@ -148,7 +149,7 @@ type spinnerLook struct {
 const spinnerLookWidth = 60
 
 func (l spinnerLook) draw(comp *Compositor, full bool, step int) string {
-	pane := &statusPaneData{id: 1, name: "pane-1", color: l.color, lead: l.lead, idle: l.idle}
+	pane := &statusPaneData{id: 1, name: "pane-1", color: l.color, lead: l.lead, idle: l.idle, agentKind: l.agent}
 	if pane.color == "" {
 		pane.color = config.BlueHex
 	}

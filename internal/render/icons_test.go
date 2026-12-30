@@ -134,8 +134,11 @@ func TestNerdFontIconSetUsesPublishedGlyphs(t *testing.T) {
 		PaneBusy:      "\ueb31", // nf-cod-pulse
 		PaneLead:      "\ueb59", // nf-cod-star_full
 		PaneSpinner:   "⣾⣽⣻⢿⡿⣟⣯⣷",
-		PaneEscalated: "\uea6c", // nf-cod-warning
-		PaneStuck:     "\ueaaf", // nf-cod-bug
+		ProgramClaude: "\U000f06c4", // nf-md-asterisk
+		ProgramCodex:  "\U000f0768", // nf-md-atom
+		ProgramShell:  "\U000f07b7", // nf-md-console_line
+		PaneEscalated: "\uea6c",     // nf-cod-warning
+		PaneStuck:     "\ueaaf",     // nf-cod-bug
 		PaneNameOpen:  "[",
 		PaneNameClose: "]",
 		PR:            "\uf407", // nf-oct-git_pull_request
@@ -181,7 +184,7 @@ func TestCompositorUsesNerdFontIconSetForPaneStatusMetadata(t *testing.T) {
 	rendered := MaterializeGrid(comp.RenderFull(root, 1, lookup), 96, 3)
 
 	for _, want := range []string{
-		icons.PaneActive,
+		icons.ProgramShell,
 		icons.CopyMode + " /query",
 		icons.PR + "42",
 		icons.Issue + "LAB-1650",
@@ -223,8 +226,8 @@ func TestNerdFontPaneStatusClippingKeepsGlyphWidths(t *testing.T) {
 	if !strings.Contains(statusLine, "…") {
 		t.Fatalf("status line should be clipped with ellipsis:\n%s", rendered)
 	}
-	if !strings.Contains(statusLine, icons.PaneActive+" [pane-1]") {
-		t.Fatalf("status line missing active Nerd prefix:\n%s", rendered)
+	if !strings.Contains(statusLine, icons.ProgramShell+" [pane-1]") {
+		t.Fatalf("status line missing Nerd prefix:\n%s", rendered)
 	}
 }
 
@@ -293,8 +296,8 @@ func TestIconSetPresetsAndHelpers(t *testing.T) {
 
 	sentinel := IconSet{PaneLead: "L"}
 	lead := &statusPaneData{lead: true}
-	if got := paneStatusStateIcon(false, lead, sentinel); got != "L" {
-		t.Fatalf("paneStatusStateIcon(lead) = %q, want L", got)
+	if got := paneStatusIcon(false, lead, sentinel); got != "L" {
+		t.Fatalf("paneStatusIcon(lead) = %q, want L", got)
 	}
 }
 
@@ -306,6 +309,9 @@ func iconSetFieldMap(icons IconSet) map[string]string {
 		"PaneLead":      icons.PaneLead,
 		"PaneEscalated": icons.PaneEscalated,
 		"PaneStuck":     icons.PaneStuck,
+		"ProgramClaude": icons.ProgramClaude,
+		"ProgramCodex":  icons.ProgramCodex,
+		"ProgramShell":  icons.ProgramShell,
 		"PR":            icons.PR,
 		"Issue":         icons.Issue,
 		"Task":          icons.Task,

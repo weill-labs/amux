@@ -85,6 +85,7 @@ func (f *fakePaneData) Color() string {
 }
 func (f *fakePaneData) Idle() bool             { return true }
 func (f *fakePaneData) IsLead() bool           { return false }
+func (f *fakePaneData) AgentKind() string      { return "" }
 func (f *fakePaneData) InCopyMode() bool       { return false }
 func (f *fakePaneData) CopyModeSearch() string { return "" }
 func (f *fakePaneData) HasCursorBlock() bool   { return false }
@@ -139,6 +140,7 @@ func (c *countingPaneData) Task() string                            { return c.b
 func (c *countingPaneData) Color() string                           { return c.base.Color() }
 func (c *countingPaneData) Idle() bool                              { return c.base.Idle() }
 func (c *countingPaneData) IsLead() bool                            { return c.base.IsLead() }
+func (c *countingPaneData) AgentKind() string                       { return c.base.AgentKind() }
 func (c *countingPaneData) InCopyMode() bool                        { return c.base.InCopyMode() }
 func (c *countingPaneData) CopyModeSearch() string                  { return c.base.CopyModeSearch() }
 func (c *countingPaneData) HasCursorBlock() bool                    { return c.base.HasCursorBlock() }

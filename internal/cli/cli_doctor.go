@@ -58,6 +58,11 @@ func writeIconPresetDiagnostic(w io.Writer, name string, icons render.IconSet) {
 		diagnosticGlyph(icons.PaneEscalated),
 		diagnosticGlyph(icons.PaneStuck),
 	)
+	fmt.Fprintf(w, "  program: claude=%s codex=%s shell=%s\n",
+		diagnosticGlyph(icons.ProgramClaude),
+		diagnosticGlyph(icons.ProgramCodex),
+		diagnosticGlyph(icons.ProgramShell),
+	)
 	fmt.Fprintf(w, "  metadata: pr=%s issue=%s task=%s copy=%s\n",
 		diagnosticGlyph(icons.PR),
 		diagnosticGlyph(icons.Issue),

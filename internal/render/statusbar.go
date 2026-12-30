@@ -202,19 +202,11 @@ func buildPaneStatusSegmentsWithIcons(cellWidth int, isActive bool, pd PaneData,
 
 	segments := make([]paneStatusSegment, 0, 16)
 
-	switch {
-	case pd.IsLead() && isActive:
-		segments = appendPaneStatusSegment(segments, icons.PaneLead, paneStatusSegmentPane)
-	case pd.IsLead():
-		segments = appendPaneStatusSegment(segments, icons.PaneLead, paneStatusSegmentDim)
-	case isActive:
-		segments = appendPaneStatusSegment(segments, icons.PaneActive, paneStatusSegmentPane)
-	case idle:
-		segments = appendPaneStatusSegment(segments, icons.PaneIdle, paneStatusSegmentDim)
-	default:
-		segments = appendPaneStatusSegment(segments, icons.PaneBusy, paneStatusSegmentDim)
+	iconRole := paneStatusSegmentDim
+	if isActive {
+		iconRole = paneStatusSegmentPane
 	}
-
+	segments = appendPaneStatusSegment(segments, paneStatusIcon(isActive, pd, icons), iconRole)
 	segments = appendPaneStatusSegment(segments, " ", paneStatusSegmentBackground)
 
 	switch {
@@ -448,7 +440,7 @@ func panePowerlineRoleStyle(role paneStatusSegmentRole, paneColor, baseBg string
 // line at the top of a pane cell.
 // Format: ● [name] @host task
 //
-// Icon states:
+// Icon states, unless the icon set has an icon for the pane's program:
 //   - Active pane:          ● (filled, pane color)
 //   - Inactive + busy:      ○ (hollow circle, dim)
 //   - Inactive + idle:      ◇ (diamond outline, dim)
@@ -662,7 +654,7 @@ func paneStatusUsedWidthWithoutMetadataWithIcons(isActive bool, pd PaneData, ico
 
 func paneStatusBaseWidthWithIcons(isActive bool, pd PaneData, icons IconSet) int {
 	icons = normalizeIconSet(icons)
-	usedWidth := runewidth.StringWidth(paneStatusStateIcon(isActive, pd, icons)) + 1 + runewidth.StringWidth(paneStatusNameText(pd.Name(), icons))
+	usedWidth := runewidth.StringWidth(paneStatusIcon(isActive, pd, icons)) + 1 + runewidth.StringWidth(paneStatusNameText(pd.Name(), icons))
 	if pd.IsLead() {
 		usedWidth += 7 // " [lead]"
 	}
@@ -675,8 +667,13 @@ func paneStatusBaseWidthWithIcons(isActive bool, pd PaneData, icons IconSet) int
 	return usedWidth
 }
 
-func paneStatusStateIcon(isActive bool, pd PaneData, icons IconSet) string {
+// paneStatusIcon returns the icon at the start of a pane's status line: that of
+// the program in the pane if the icon set has one, else that of its state.
+func paneStatusIcon(isActive bool, pd PaneData, icons IconSet) string {
 	icons = normalizeIconSet(icons)
+	if icon := icons.programIcon(pd.AgentKind()); icon != "" {
+		return icon
+	}
 	switch {
 	case pd.IsLead():
 		return icons.PaneLead

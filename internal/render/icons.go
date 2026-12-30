@@ -1,6 +1,9 @@
 package render
 
-import "github.com/weill-labs/amux/internal/config"
+import (
+	"github.com/weill-labs/amux/internal/agentsession"
+	"github.com/weill-labs/amux/internal/config"
+)
 
 // brailleSpinner also serves the Nerd Font set: Nerd Font spinner glyphs are
 // wider than a cell in the non-Mono font variants, and braille is not.
@@ -9,11 +12,18 @@ const brailleSpinner = "⣾⣽⣻⢿⡿⣟⣯⣷"
 // IconSet centralizes human-facing renderer glyphs. Structured capture and
 // event APIs remain semantic and should not consume this type.
 type IconSet struct {
-	PaneIdle      string
-	PaneActive    string
-	PaneBusy      string
-	PaneLead      string
-	PaneSpinner   string // busy animation: each rune is one single-cell frame
+	PaneIdle    string
+	PaneActive  string
+	PaneBusy    string
+	PaneLead    string
+	PaneSpinner string // busy animation: each rune is one single-cell frame
+	// The program icons say what runs in a pane: Claude Code, Codex, or a
+	// shell or any other program. One that is set replaces PaneIdle,
+	// PaneActive, PaneBusy and PaneLead in the status line; one that is empty
+	// leaves them in use.
+	ProgramClaude string
+	ProgramCodex  string
+	ProgramShell  string
 	PaneEscalated string
 	PaneStuck     string
 	PaneNameOpen  string
@@ -106,6 +116,9 @@ func NerdFontIconSet() IconSet {
 		PaneBusy:      "\ueb31",
 		PaneLead:      "\ueb59",
 		PaneSpinner:   brailleSpinner,
+		ProgramClaude: "\U000f06c4", // nf-md-asterisk
+		ProgramCodex:  "\U000f0768", // nf-md-atom
+		ProgramShell:  "\U000f07b7", // nf-md-console_line
 		PaneEscalated: "\uea6c",
 		PaneStuck:     "\ueaaf",
 		PaneNameOpen:  "[",
@@ -116,6 +129,19 @@ func NerdFontIconSet() IconSet {
 		CopyMode:      "\ueac0",
 		ToggleOn:      "\uf192", // nf-fa-dot_circle_o
 		ToggleOff:     "\uf10c", // nf-fa-circle_o
+	}
+}
+
+// programIcon returns the icon for a pane in which the given kind of agent
+// runs, or "" if the set has none and the pane's state picks the icon.
+func (icons IconSet) programIcon(agentKind string) string {
+	switch agentKind {
+	case agentsession.KindClaude:
+		return icons.ProgramClaude
+	case agentsession.KindCodex:
+		return icons.ProgramCodex
+	default:
+		return icons.ProgramShell
 	}
 }
 

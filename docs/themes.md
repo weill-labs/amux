@@ -23,7 +23,7 @@ Valid values:
 | --- | --- | --- |
 | `unicode` | Your terminal handles common Unicode symbols. | Default. Uses compact symbols such as `●`, `◇`, `⚡`, and `[copy]`. |
 | `ascii` | You need the safest fallback for plain terminals, CI logs, serial consoles, or remote environments with unknown font support. | Uses printable single-cell ASCII markers such as `*`, `.`, `+`, `#`, `I`, and `T`. |
-| `nerd` | Your terminal is configured to use a Nerd Font-compatible patched font. | Uses Private Use Area glyphs for pane state, PRs, issues, tasks, copy mode, and connection state. |
+| `nerd` | Your terminal is configured to use a Nerd Font-compatible patched font. | Uses Private Use Area glyphs for the program in each pane, PRs, issues, tasks, copy mode, and connection state. |
 
 Examples:
 
@@ -51,6 +51,27 @@ points. Without a compatible patched font, those glyphs may render as boxes,
 question marks, blank cells, or mismatched-width characters. That is a terminal
 font setup problem, not a pane, PTY, or capture bug.
 
+## Program Icons
+
+With `icons = "nerd"`, the icon at the start of a pane's status line says what
+runs in the pane:
+
+| Program | Glyph | Code point |
+| --- | --- | --- |
+| Claude Code | `nf-md-asterisk` | U+F06C4 |
+| Codex | `nf-md-atom` | U+F0768 |
+| A shell or any other program | `nf-md-console_line` | U+F07B7 |
+
+The icon is the same whether the pane is active, idle or the lead. The active
+pane still stands out by its color, and a lead pane by its `[lead]` label. The
+busy spinner takes the icon's place while the pane is busy.
+
+The icon usually changes a few seconds after an agent starts or exits.
+`amux list` shows the same agent.
+
+The `unicode` and `ascii` presets have no program icons. Their icon shows the
+pane's state: active, busy, idle or lead.
+
 ## Busy Icon
 
 `[theme] busy_icon` says what a busy pane's status icon does. A pane is busy
@@ -66,7 +87,7 @@ Valid values:
 | Value | Use when | Notes |
 | --- | --- | --- |
 | `spinner` | You want to see at a glance which panes are working. | Default. Animates the icon in green, 8 frames a second: `⣾⣽⣻⢿⡿⣟⣯⣷`, or `\|/-\` with `icons = "ascii"`. With `status_style = "powerline"` it is dark on a green block. |
-| `static` | You prefer no motion, or a slow link to the terminal. | Shows `○`, `●` or `▶` (or their icon-set equivalents) while busy. |
+| `static` | You prefer no motion, or a slow link to the terminal. | Shows `○`, `●` or `▶` (or their icon-set equivalents) while busy. With `icons = "nerd"` that is the program icon, so a busy pane looks like an idle one. |
 
 The spinner pauses, showing the static icon, while a chooser, a rename prompt,
 pane labels or a pane-drag target is drawn over the panes. `amux capture`, in
@@ -146,7 +167,7 @@ Default Unicode icons with compact status:
 Nerd icons with compact status:
 
 ```text
- [pane-1] 42, LAB-1651 gpu  build
+󰞷 [pane-1] 42, LAB-1651 gpu  build
 
 
 
@@ -156,7 +177,7 @@ Nerd icons with compact status:
 Nerd icons with Powerline status:
 
 ```text
- pane-142, LAB-1651gpu build
+󰞷 pane-142, LAB-1651gpu build
 
 
 

@@ -35,6 +35,9 @@ type PaneData interface {
 	Color() string
 	Idle() bool
 	IsLead() bool
+	// AgentKind returns the kind of coding agent running in the pane (an
+	// agentsession.Kind constant), or "" for none.
+	AgentKind() string
 	InCopyMode() bool
 	// CopyModeSearch returns the search prompt text (e.g., "/pattern")
 	// when the user is actively typing a search in copy mode. Empty otherwise.
@@ -55,7 +58,7 @@ type ScrollbackPushCounter interface {
 	ScrollbackPushed() uint64
 }
 
-// PaneMeta implements PaneData's metadata methods (ID through IsLead) from a
+// PaneMeta implements PaneData's metadata methods (ID through AgentKind) from a
 // pane snapshot. Embed it in a PaneData implementation.
 type PaneMeta struct {
 	Info proto.PaneSnapshot
@@ -75,3 +78,5 @@ func (m PaneMeta) Task() string  { return m.Info.Task }
 func (m PaneMeta) Color() string { return m.Info.Color }
 func (m PaneMeta) Idle() bool    { return m.Info.Idle }
 func (m PaneMeta) IsLead() bool  { return m.Info.Lead }
+
+func (m PaneMeta) AgentKind() string { return m.Info.AgentKind }
