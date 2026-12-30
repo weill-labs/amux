@@ -200,7 +200,18 @@ func (s *Session) reorderWindow(from, to int) bool {
 	return true
 }
 
-func (s *Session) movePaneToWindow(paneID, targetWindowID uint32) error {
+// placeInNewColumn adds a pane as a new column at the window's right edge.
+func placeInNewColumn(w *mux.Window, pane *mux.Pane) error {
+	_, err := w.SplitRootWithOptions(mux.SplitVertical, pane, mux.SplitOptions{KeepFocus: true})
+	return err
+}
+
+// movePaneToWindow moves a running pane into another window, where place adds
+// it to the layout. It either completes or changes nothing: place works on a
+// copy of the target (see mux.Window.PlanPaneInsertion), and the pane leaves
+// its window only once it is known to fit. The target keeps its active pane,
+// and the active window changes only if it was the source and is now empty.
+func (s *Session) movePaneToWindow(paneID, targetWindowID uint32, place func(target *mux.Window, pane *mux.Pane) error) error {
 	source := s.findWindowByPaneID(paneID)
 	if source == nil {
 		return fmt.Errorf("pane %d not found", paneID)
@@ -220,17 +231,32 @@ func (s *Session) movePaneToWindow(paneID, targetWindowID uint32) error {
 
 	sourceWasActive := source.ID == s.ActiveWindowID
 	sourceRemoved := source.PaneCount() <= 1
+	activatesTarget := sourceWasActive && sourceRemoved
+
+	// A hidden window keeps the size it was last shown at. If this move is
+	// about to show the target, lay it out for the client now, so no pane is
+	// resized twice.
+	width, height := target.Width, target.Height
+	if activatesTarget {
+		if cols, layoutH, ok := s.effectiveLayoutSize(); ok {
+			width, height = cols, layoutH
+		}
+	}
+	insertion, err := target.PlanPaneInsertion(pane, width, height, func(w *mux.Window) error {
+		return place(w, pane)
+	})
+	if err != nil {
+		return err
+	}
+
 	if sourceRemoved {
 		s.removeWindow(source.ID)
 	} else if err := source.ClosePane(paneID); err != nil {
 		return err
 	}
+	insertion.Apply()
 
-	if _, err := target.SplitRootWithOptions(mux.SplitVertical, pane, mux.SplitOptions{KeepFocus: true}); err != nil {
-		return err
-	}
-
-	if sourceWasActive && sourceRemoved {
+	if activatesTarget {
 		s.activateWindow(target)
 	}
 	return nil

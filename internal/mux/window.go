@@ -25,6 +25,7 @@ type Window struct {
 	Height       int
 	ZoomedPaneID uint32 // non-zero when a pane is zoomed to full window
 	LeadPaneID   uint32 // non-zero when a pane is designated lead; multi-pane windows anchor it as a full-height left column
+	rehearsal    bool   // a detached copy (see layoutRehearsal): layout changes must not resize the panes it shares
 }
 
 // SplitOptions controls pane-splitting behavior.
@@ -134,7 +135,7 @@ func (w *Window) splitCellWithOptions(cell *LayoutCell, dir SplitDir, newPane *P
 	}
 
 	// Resize PTYs to match layout cells (minus status line row)
-	if err := newPane.Resize(newCell.W, PaneContentHeight(newCell.H)); err != nil {
+	if err := w.resizePaneToCell(newPane, newCell); err != nil {
 		return nil, err
 	}
 
@@ -148,7 +149,7 @@ func (w *Window) splitCellWithOptions(cell *LayoutCell, dir SplitDir, newPane *P
 		existingCell = cell.Children[0]
 	}
 	if existingCell != nil && existingCell.Pane != nil && !w.shouldKeepZoomedPaneSize(existingCell.Pane.ID, opts) {
-		if err := existingCell.Pane.Resize(existingCell.W, PaneContentHeight(existingCell.H)); err != nil {
+		if err := w.resizePaneToCell(existingCell.Pane, existingCell); err != nil {
 			return nil, err
 		}
 	}
@@ -433,6 +434,7 @@ func (w *Window) layoutRehearsal() (*Window, map[*LayoutCell]*LayoutCell) {
 		Width:      w.Width,
 		Height:     w.Height,
 		LeadPaneID: w.LeadPaneID,
+		rehearsal:  true,
 	}, cells
 }
 
@@ -849,7 +851,7 @@ func (w *Window) Unzoom() error {
 	// Resize the previously-zoomed pane back to its cell size
 	cell := w.Root.FindPane(paneID)
 	if cell != nil && cell.Pane != nil {
-		if err := cell.Pane.Resize(cell.W, PaneContentHeight(cell.H)); err != nil {
+		if err := w.resizePaneToCell(cell.Pane, cell); err != nil {
 			return err
 		}
 	}

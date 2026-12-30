@@ -155,10 +155,14 @@ func runDropPane(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef, ed
 			if targetWindow == nil {
 				return commandpkg.Result{Err: fmt.Errorf("no session")}
 			}
-			if err := ensurePaneInWindow(mctx, pane.ID, sourceWindow, targetWindow); err != nil {
-				return commandpkg.Result{Err: err}
+			if sourceWindow != nil && sourceWindow.ID != targetWindow.ID {
+				err = dropPaneInWindow(mctx, pane.ID, targetWindow.ID, func(w *mux.Window, pane *mux.Pane) error {
+					return w.InsertPaneAtRootEdge(pane, dir, insertFirst)
+				})
+			} else {
+				err = targetWindow.MovePaneToRootEdge(pane.ID, dir, insertFirst)
 			}
-			if err := targetWindow.MovePaneToRootEdge(pane.ID, dir, insertFirst); err != nil {
+			if err != nil {
 				return commandpkg.Result{Err: err}
 			}
 			return commandpkg.Result{
@@ -174,10 +178,14 @@ func runDropPane(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef, ed
 		if targetWindow == nil {
 			return commandpkg.Result{Err: fmt.Errorf("no session")}
 		}
-		if err := ensurePaneInWindow(mctx, pane.ID, sourceWindow, targetWindow); err != nil {
-			return commandpkg.Result{Err: err}
+		if sourceWindow != nil && sourceWindow.ID != targetWindow.ID {
+			err = dropPaneInWindow(mctx, pane.ID, targetWindow.ID, func(w *mux.Window, pane *mux.Pane) error {
+				return w.InsertPaneBeside(pane, target.ID, dir, insertFirst)
+			})
+		} else {
+			err = targetWindow.MovePaneIntoSplit(pane.ID, target.ID, dir, insertFirst)
 		}
-		if err := targetWindow.MovePaneIntoSplit(pane.ID, target.ID, dir, insertFirst); err != nil {
+		if err != nil {
 			return commandpkg.Result{Err: err}
 		}
 		return commandpkg.Result{
@@ -187,12 +195,11 @@ func runDropPane(ctx *CommandContext, actorPaneID uint32, paneRef, targetRef, ed
 	})
 }
 
-func ensurePaneInWindow(mctx *MutationContext, paneID uint32, sourceWindow, targetWindow *mux.Window) error {
-	if sourceWindow == nil || targetWindow == nil || sourceWindow.ID == targetWindow.ID {
-		return nil
-	}
+// dropPaneInWindow moves a pane from another window straight to where it was
+// dropped, so a drop that is refused leaves it in its own window.
+func dropPaneInWindow(mctx *MutationContext, paneID, targetWindowID uint32, place func(*mux.Window, *mux.Pane) error) error {
 	return mutationContextDo(mctx, func(sess *Session) error {
-		return sess.movePaneToWindow(paneID, targetWindow.ID)
+		return sess.movePaneToWindow(paneID, targetWindowID, place)
 	})
 }
 

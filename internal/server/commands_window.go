@@ -42,6 +42,6 @@ func movePaneToWindow(mctx *MutationContext, actorPaneID uint32, paneRef, window
 		return fmt.Errorf("window %q not found", windowRef)
 	}
 	return mutationContextDo(mctx, func(sess *Session) error {
-		return sess.movePaneToWindow(pane.ID, target.ID)
+		return sess.movePaneToWindow(pane.ID, target.ID, placeInNewColumn)
 	})
 }

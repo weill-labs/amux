@@ -490,6 +490,14 @@ func (w *Window) resizePTYs() {
 	w.resizePTYsExcept(0)
 }
 
+// resizePaneToCell resizes one pane's PTY to fit its layout cell.
+func (w *Window) resizePaneToCell(pane *Pane, cell *LayoutCell) error {
+	if w.rehearsal {
+		return nil
+	}
+	return pane.Resize(cell.W, PaneContentHeight(cell.H))
+}
+
 func (w *Window) resizePTYsExcept(excludedPaneID uint32) {
 	w.Root.Walk(func(c *LayoutCell) {
 		if c.Pane == nil {
@@ -498,7 +506,7 @@ func (w *Window) resizePTYsExcept(excludedPaneID uint32) {
 		if excludedPaneID != 0 && c.Pane.ID == excludedPaneID {
 			return
 		}
-		_ = c.Pane.Resize(c.W, PaneContentHeight(c.H))
+		_ = w.resizePaneToCell(c.Pane, c)
 	})
 }
 
@@ -512,7 +520,7 @@ func (w *Window) resizePTYsPreservingZoomedPaneSize() {
 }
 
 func (w *Window) restoreZoomedPaneSize() {
-	if w.ZoomedPaneID == 0 {
+	if w.rehearsal || w.ZoomedPaneID == 0 {
 		return
 	}
 	cell := w.Root.FindPane(w.ZoomedPaneID)
