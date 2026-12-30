@@ -158,25 +158,9 @@ func (h *cmdHarness) cursor(kind, name string) uint64 {
 	}
 }
 
-// waitLayout blocks until the layout generation exceeds afterGen.
-func (h *cmdHarness) waitLayout(afterGen uint64) {
-	h.tb.Helper()
-	h.waitLayoutTimeout(afterGen, "5s")
-}
-
-// waitLayoutTimeout is like waitLayout but with a custom timeout.
-func (h *cmdHarness) waitLayoutTimeout(afterGen uint64, timeout string) {
-	h.tb.Helper()
-	defer h.track(fmt.Sprintf("waiting for layout generation > %d (timeout %s)", afterGen, timeout))()
-	out := h.run("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
-	if strings.Contains(out, "timeout") {
-		h.tb.Fatalf("%swait-layout timed out after generation %d\n%s", h.label, afterGen, h.onFail("wait-layout failure"))
-	}
-}
-
-// waitLayoutOrTimeout is like waitLayoutTimeout but returns false on timeout
-// instead of failing the test. Used in polling loops where timeout is a valid
-// exit condition rather than a test failure.
+// waitLayoutOrTimeout blocks until the layout generation exceeds afterGen, and
+// returns false on timeout. A new generation can be a background update (a git
+// branch, an idle state), so callers check the condition they wait for.
 func (h *cmdHarness) waitLayoutOrTimeout(afterGen uint64, timeout string) bool {
 	h.tb.Helper()
 	out := h.run("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
@@ -232,7 +216,7 @@ func (h *cmdHarness) waitShellReady(pane string) {
 
 // waitForFunc polls the compositor capture until fn returns true or timeout.
 // It waits on layout generation bumps between capture checks, avoiding
-// sleep-based polling. Prefer waitLayout for layout changes.
+// sleep-based polling.
 func (h *cmdHarness) waitForFunc(fn func(string) bool, timeout time.Duration) bool {
 	h.tb.Helper()
 	defer h.track(fmt.Sprintf("waiting for plain capture predicate (timeout %v)", timeout))()

@@ -195,9 +195,7 @@ func TestEqualizeKeybindingHorizontal(t *testing.T) {
 		h.jsonPane(before, "pane-5").Position.Height,
 	}
 
-	gen := h.generation()
-	h.sendKeys("C-a", "=")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "=")
 
 	after := h.captureJSON()
 	widths := []int{

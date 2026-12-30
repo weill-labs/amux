@@ -15,14 +15,10 @@ func TestOnlyActivePaneBordersColored(t *testing.T) {
 	h.splitV()
 
 	// Focus pane-1 (leftmost)
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
-	gen = h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
+	h.layoutKeys("C-a", "h")
 
-	// waitLayout only guarantees the inner server applied focus. This assertion
+	// layoutKeys only guarantees the inner server applied focus. This assertion
 	// reads the outer ANSI capture, so wait until the active pane-1 status
 	// marker has reached the outer PTY as well.
 	if !h.waitFor("● [pane-1]", 3*time.Second) {
@@ -55,9 +51,7 @@ func TestJunctionNotColoredOnInactiveBorder(t *testing.T) {
 	//   pane-4 │ pane-2
 	h.splitV()
 
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 	h.splitH()
 	h.splitH()
 

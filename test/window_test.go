@@ -656,19 +656,13 @@ func TestCloseWindowKeybinding(t *testing.T) {
 	t.Parallel()
 	h := newAmuxHarness(t)
 
-	gen := h.generation()
-	h.sendClientKeys("C-a", "c")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "c")
 	h.assertActive("pane-2")
 
-	gen = h.generation()
-	h.sendClientKeys("C-a", "|")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "|")
 	h.assertActive("pane-3")
 
-	gen = h.generation()
-	h.sendClientKeys("C-a", "x")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "x")
 	h.assertActive("pane-2")
 	if strings.Contains(h.capture(), "[pane-3]") {
 		t.Fatalf("lowercase Ctrl-a x should close only active pane-3.\nScreen:\n%s", h.capture())
@@ -677,9 +671,7 @@ func TestCloseWindowKeybinding(t *testing.T) {
 		t.Fatalf("lowercase Ctrl-a x should preserve both windows, got bar %q", bar)
 	}
 
-	gen = h.generation()
-	h.sendClientKeys("C-a", "X")
-	if !h.waitLayoutOrTimeout(gen, "2s") {
+	if !h.layoutChangesWithin(2*time.Second, func() { h.sendClientKeys("C-a", "X") }) {
 		t.Fatalf("capital Ctrl-a X should change the layout.\nScreen:\n%s", h.capture())
 	}
 	h.assertActive("pane-1")

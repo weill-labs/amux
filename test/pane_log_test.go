@@ -125,13 +125,20 @@ func TestLogPanesShowsExitReason(t *testing.T) {
 	}
 }
 
+func paneLogHasEvent(paneLog, event, pane string) bool {
+	for _, line := range strings.Split(paneLog, "\n") {
+		if fields := strings.Fields(line); len(fields) > 3 && fields[1] == event && fields[3] == pane {
+			return true
+		}
+	}
+	return false
+}
+
 func TestLogPanesSnapshotsExitContext(t *testing.T) {
 	t.Parallel()
 
 	h := newServerHarnessWithServerOptions(t, harnessServerOptions{metaRefresh: true})
-	gen := h.generation()
 	h.splitH()
-	h.waitLayout(gen)
 	h.waitForPaneContent("pane-2", "$", 5*time.Second)
 
 	tempDir := filepath.Join(h.home, "cwd-target")
@@ -158,11 +165,13 @@ func TestLogPanesSnapshotsExitContext(t *testing.T) {
 		t.Fatalf("meta set returned unexpected output: %q", out)
 	}
 
-	gen = h.generation()
 	h.sendKeys("pane-2", "exit", "Enter")
-	h.waitLayout(gen)
 
-	out := h.runCmd("log", "panes")
+	out := waitForOutput(t, 5*time.Second, func() string {
+		return h.runCmd("log", "panes")
+	}, func(out string) bool {
+		return paneLogHasEvent(out, "exit", "pane-2")
+	})
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	for _, line := range lines[1:] {
 		fields := strings.Fields(line)

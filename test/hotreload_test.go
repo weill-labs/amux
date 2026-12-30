@@ -180,9 +180,9 @@ func TestHotReloadKeybinding(t *testing.T) {
 		t.Fatalf("RELOADME not visible\nScreen:\n%s", h.captureOuter())
 	}
 
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 	h.sendKeys("C-a", "r")
-	h.waitForReloadedClient(reloadGen, 8*time.Second)
+	h.waitForReloadedClient(attached, 8*time.Second)
 
 	// Send a marker command to confirm the shell is ready after reload.
 	h.sendKeys("echo POSTRELOAD", "Enter")
@@ -212,13 +212,13 @@ func TestHotReloadAutoDetect(t *testing.T) {
 		t.Fatalf("AUTORLD not visible\nScreen:\n%s", h.captureOuter())
 	}
 
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 	if err := rewriteBinaryAtomic(privateBin); err != nil {
 		t.Fatalf("rewriting amux binary: %v", err)
 	}
 	// The pre-reload frame already shows "[pane-", so wait for the reloaded
 	// client itself before looking at the screen.
-	h.waitForReloadedClient(reloadGen, 10*time.Second)
+	h.waitForReloadedClient(attached, 10*time.Second)
 
 	if !h.waitForFunc(func(screen string) bool {
 		return strings.Contains(screen, "AUTORLD") && strings.Contains(screen, "[pane-")
@@ -257,7 +257,7 @@ func TestHotReloadRebuildConvergesFromOutsideRepoWithMismatchedInstallMetadata(t
 	if !strings.Contains(before, "build: "+oldBuildMarker) {
 		t.Fatalf("status before binary rewrite = %q, want before build marker", before)
 	}
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 	if err := linkBinaryAtomic(newBin, privateBin); err != nil {
 		t.Fatalf("rewriting private amux binary atomically: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestHotReloadRebuildConvergesFromOutsideRepoWithMismatchedInstallMetadata(t
 	if !strings.Contains(after, "build: "+newBuildMarker) {
 		t.Fatalf("status after binary rewrite = %q, want new build marker", after)
 	}
-	h.waitForReloadedClient(reloadGen, 15*time.Second)
+	h.waitForReloadedClient(attached, 15*time.Second)
 
 	h.sendKeys("echo ONE_RELOAD_ONLY", "Enter")
 	if !h.waitFor("ONE_RELOAD_ONLY", 5*time.Second) {
@@ -286,10 +286,10 @@ func TestServerHotReload(t *testing.T) {
 	h.waitFor("BEFORERLD", 3*time.Second)
 
 	h.splitV()
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 
 	h.runCmd("reload-server")
-	h.waitForReloadedClient(reloadGen, 5*time.Second)
+	h.waitForReloadedClient(attached, 5*time.Second)
 
 	if !h.waitForFunc(func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && strings.Contains(s, "[pane-2]")
@@ -352,7 +352,7 @@ func TestServerAutoReload(t *testing.T) {
 	if !h.waitFor("SRVAUTO", 3*time.Second) {
 		t.Fatalf("SRVAUTO not visible\nScreen:\n%s", h.captureOuter())
 	}
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 
 	if err := rewriteBinaryAtomic(privateBin); err != nil {
 		t.Fatalf("rewriting amux binary: %v", err)
@@ -367,7 +367,7 @@ func TestServerAutoReload(t *testing.T) {
 		t.Fatalf("server did not recover after binary rebuild, status=%q", status)
 	}
 
-	h.waitLayoutTimeout(reloadGen, "30s")
+	h.waitForReloadedClient(attached, 30*time.Second)
 
 	history := waitForOutput(t, 30*time.Second, func() string {
 		return h.runCmd("capture", "--history", "pane-1")
@@ -550,16 +550,14 @@ func TestServerReloadBorderColors(t *testing.T) {
 
 	h.splitV()
 
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
 	ansiBefore := h.captureANSI()
 	colorsBefore := extractBorderColors(pickContentLine(ansiBefore))
 
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 	h.runCmd("reload-server")
-	h.waitForReloadedClient(reloadGen, 30*time.Second)
+	h.waitForReloadedClient(attached, 30*time.Second)
 
 	if !h.waitForFunc(func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && strings.Contains(s, "[pane-2]")

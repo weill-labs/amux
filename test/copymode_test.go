@@ -224,13 +224,11 @@ func TestCopyModeResizeSurvives(t *testing.T) {
 	}
 
 	// Resize terminal while in copy mode via the outer server.
-	// Wait for the inner server to process the resize (layout generation
-	// bump) so the inner client has finished re-rendering before we send
-	// the next key. Without this, the q key can arrive during resize
-	// processing and get routed to the shell instead of copy mode.
-	gen := h.generation()
-	h.outer.runCmd("resize-window", "120", "40")
-	h.waitLayout(gen)
+	// Wait for the inner server to process the resize so the inner client has
+	// finished re-rendering before we send the next key. Without this, the q
+	// key can arrive during resize processing and get routed to the shell
+	// instead of copy mode.
+	h.changeLayout(func() { h.outer.runCmd("resize-window", "120", "40") })
 
 	// Copy mode should still be active after resize
 	h.waitUI(proto.UIEventCopyModeShown, 3*time.Second)
@@ -249,16 +247,12 @@ func TestCopyModePrefixZoom(t *testing.T) {
 	h.splitH()
 
 	// Focus pane-1 so zooming has an obvious before/after screen shape.
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	h.sendKeys("C-a", "[")
 	h.waitUI(proto.UIEventCopyModeShown, 3*time.Second)
 
-	gen = h.generation()
-	h.sendKeys("C-a", "z")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "z")
 
 	capture := h.captureJSON()
 	p1 := h.jsonPane(capture, "pane-1")

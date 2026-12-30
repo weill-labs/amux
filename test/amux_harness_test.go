@@ -25,7 +25,7 @@ import (
 // the outer send-keys → inner client key handler → inner server.
 //
 // Synchronization:
-//   - Layout changes: generation() + sendKeys() + waitLayout() (zero polling)
+//   - Layout changes: layoutKeys() or changeLayout() (zero polling)
 //   - Client UI overlays: uiGen() + sendKeys() + waitUIAfter()
 //   - Shell output: waitFor(substr, timeout) via outer wait-for (blocking)
 //   - No time.Sleep for synchronization
@@ -342,6 +342,78 @@ func (h *AmuxHarness) waitFor(substr string, timeout time.Duration) bool {
 	return !strings.Contains(out, "timeout") && !strings.Contains(out, "not found")
 }
 
+// arrangement is the session's windows, panes, sizes, focus, zoom and lead. It
+// leaves out the panes' metadata, which the server also updates in the
+// background: idle state, and the git branch with its copy in KV.
+func (h *AmuxHarness) arrangement() (string, bool) {
+	h.tb.Helper()
+	var layout proto.LayoutSnapshot
+	if err := json.Unmarshal([]byte(h.runCmd("_layout-json")), &layout); err != nil {
+		return "", false
+	}
+	dropPaneMetadata(layout.Panes)
+	for _, window := range layout.Windows {
+		dropPaneMetadata(window.Panes)
+	}
+	data, err := json.Marshal(layout)
+	if err != nil {
+		h.tb.Fatalf("encoding layout: %v", err)
+	}
+	return string(data), true
+}
+
+func dropPaneMetadata(panes []proto.PaneSnapshot) {
+	for i, p := range panes {
+		panes[i] = proto.PaneSnapshot{ID: p.ID, Name: p.Name, ColumnIndex: p.ColumnIndex, Lead: p.Lead}
+	}
+}
+
+// layoutChangesWithin runs act and reports whether the arrangement changed
+// before the timeout.
+//
+// The layout generation alone cannot tell: it also grows when the inner server
+// detects a new pane's git branch, which in a checkout on a named branch
+// happens at any moment after a split. A wait for the next generation can
+// return for that update, before act has had any effect.
+func (h *AmuxHarness) layoutChangesWithin(timeout time.Duration, act func()) bool {
+	h.tb.Helper()
+	before, ok := h.arrangement()
+	if !ok {
+		h.tb.Fatalf("inner layout unavailable\nouter:\n%s", h.captureOuter())
+	}
+	act()
+	_, changed := waitForValueWithLayout(
+		func() (string, bool) {
+			after, ok := h.arrangement()
+			return after, ok && after != before
+		},
+		h.generation,
+		h.waitLayoutFor,
+		timeout,
+	)
+	return changed
+}
+
+// changeLayout runs act and waits until the arrangement has changed.
+func (h *AmuxHarness) changeLayout(act func()) {
+	h.tb.Helper()
+	if !h.layoutChangesWithin(5*time.Second, act) {
+		h.tb.Fatalf("inner layout did not change\nouter:\n%s", h.captureOuter())
+	}
+}
+
+// layoutKeys sends keys that change the layout and waits for the change.
+func (h *AmuxHarness) layoutKeys(keys ...string) {
+	h.tb.Helper()
+	h.changeLayout(func() { h.sendKeys(keys...) })
+}
+
+// layoutClientKeys is layoutKeys through the client input pipeline.
+func (h *AmuxHarness) layoutClientKeys(keys ...string) {
+	h.tb.Helper()
+	h.changeLayout(func() { h.sendClientKeys(keys...) })
+}
+
 func (h *AmuxHarness) uiGen() uint64 {
 	h.tb.Helper()
 	return h.cursor("ui", "ui-gen")
@@ -560,21 +632,39 @@ func (h *AmuxHarness) waitForClientDisplayCaptureReady(timeout time.Duration) st
 	return ""
 }
 
-// waitForReloadedClient blocks until hot-reload has attached a fresh client.
-// Server-side JSON capture can now succeed without a client, so this uses the
-// explicit client display snapshot path to prove that the re-execed client has
-// rendered at least one frame after the reload.
-func (h *AmuxHarness) waitForReloadedClient(afterGen uint64, timeout time.Duration) proto.CaptureJSON {
+// lastClientAttach returns the time of the newest client attach in the inner
+// server's connection log, or "" while the server cannot be asked.
+func (h *AmuxHarness) lastClientAttach() string {
+	h.tb.Helper()
+	return lastAttachTime(h.runCmd("log", "clients"))
+}
+
+func lastAttachTime(connectionLog string) string {
+	last := ""
+	for _, line := range strings.Split(connectionLog, "\n") {
+		if fields := strings.Fields(line); len(fields) > 2 && fields[1] == "attach" {
+			last = fields[0]
+		}
+	}
+	return last
+}
+
+// waitForReloadedClient blocks until a client has attached since previous, a
+// lastClientAttach from before the reload, and has rendered a frame.
+// Server-side JSON capture can succeed without a client, so this uses the
+// explicit client display snapshot path to prove the frame.
+func (h *AmuxHarness) waitForReloadedClient(previous string, timeout time.Duration) proto.CaptureJSON {
 	h.tb.Helper()
 
 	deadline := time.Now().Add(timeout)
-	h.waitLayoutTimeout(afterGen, timeout.String())
-
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
-		remaining = time.Millisecond
+	attached := waitForOutput(h.tb, timeout, h.lastClientAttach, func(last string) bool {
+		return last != "" && last != previous
+	})
+	if attached == "" || attached == previous {
+		h.tb.Fatalf("no client attached after the reload\nouter:\n%s", h.captureOuter())
 	}
-	h.waitForClientDisplayCaptureReady(remaining)
+
+	h.waitForClientDisplayCaptureReady(max(time.Until(deadline), time.Millisecond))
 	return h.captureJSON()
 }
 
@@ -639,9 +729,7 @@ func (h *AmuxHarness) doSplit(key string) {
 	if !h.initialLeadHandled {
 		h.unsetLead()
 	}
-	gen := h.generation()
-	h.sendKeys("C-a", key)
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", key)
 }
 
 // splitActive splits the active pane with the split keybinding.
@@ -661,9 +749,7 @@ func (h *AmuxHarness) splitActive(root, vertical bool) {
 
 func (h *AmuxHarness) unsetLead() {
 	h.tb.Helper()
-	gen := h.generation()
-	h.sendKeys("C-a", "P")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "P")
 	for _, pane := range h.captureJSON().Panes {
 		if pane.Lead {
 			h.tb.Fatalf("toggle-lead keybinding should clear the initial lead, but %s is still lead", pane.Name)
@@ -725,14 +811,4 @@ func (h *AmuxHarness) scrollAt(x, y int, up bool) {
 func (h *AmuxHarness) captureANSI() string {
 	h.tb.Helper()
 	return h.captureOuterANSI()
-}
-
-// pinBranch sets the pane's branch by hand, so the background metadata refresh
-// of a new pane cannot change the layout while a test checks that nothing does.
-func (h *AmuxHarness) pinBranch(pane string) {
-	h.tb.Helper()
-	h.runCmd("meta", "set", pane, "branch=pinned")
-	if got := h.runCmd("meta", "get", pane, "branch"); !strings.Contains(got, "pinned") {
-		h.tb.Fatalf("pinning the branch of %s: got %q", pane, got)
-	}
 }

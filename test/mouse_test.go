@@ -56,19 +56,13 @@ func TestMouseClickInsideZoomedPaneDoesNotUnzoom(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	h.splitH()
-	gen := h.generation()
 	h.runCmd("zoom", "pane-2")
-	h.waitLayout(gen)
 
 	h.assertScreen("pane-2 should be zoomed before click", func(s string) bool {
 		return strings.Contains(s, "[pane-2]") && !strings.Contains(s, "[pane-1]")
 	})
 
-	h.pinBranch("pane-2")
-	gen = h.generation()
-	h.clickAt(40, 3)
-
-	if h.waitLayoutOrTimeout(gen, "500ms") {
+	if h.layoutChangesWithin(500*time.Millisecond, func() { h.clickAt(40, 3) }) {
 		t.Fatalf("clicking inside zoomed pane should not change layout.\nScreen:\n%s", h.capture())
 	}
 
@@ -89,9 +83,7 @@ func TestMouseBorderDrag(t *testing.T) {
 	}
 
 	dragDelta := 5
-	gen := h.generation()
-	h.dragBorder(borderCol+1, 10, borderCol+1+dragDelta, 10)
-	h.waitLayout(gen)
+	h.changeLayout(func() { h.dragBorder(borderCol+1, 10, borderCol+1+dragDelta, 10) })
 
 	newBorderCol := h.captureVerticalBorderCol()
 	if newBorderCol < 0 {
@@ -315,9 +307,7 @@ func TestMouseHorizontalBorderDrag(t *testing.T) {
 	}
 
 	dragDelta := 3
-	gen := h.generation()
-	h.dragBorder(40, borderRow+1, 40, borderRow+1+dragDelta)
-	h.waitLayout(gen)
+	h.changeLayout(func() { h.dragBorder(40, borderRow+1, 40, borderRow+1+dragDelta) })
 
 	newBorderRow := h.captureHorizontalBorderRow()
 	if newBorderRow < 0 {
@@ -390,9 +380,7 @@ func TestMouseStatusLineDragSplitsTargetPaneAtNearestEdge(t *testing.T) {
 
 	h := newAmuxHarness(t)
 	h.splitV()
-	focusGen := h.generation()
 	h.runCmd("focus", "pane-1")
-	h.waitLayout(focusGen)
 	if !h.waitForActive("pane-1", 3*time.Second) {
 		t.Fatalf("pane-1 should be active before splitting left column.\nScreen:\n%s", h.capture())
 	}
@@ -513,10 +501,7 @@ func TestMouseClickGlobalBarOutsideTabsDoesNothing(t *testing.T) {
 		t.Fatalf("expected panes count in global bar.\nScreen:\n%s", screen)
 	}
 
-	h.pinBranch("pane-2")
-	gen := h.generation()
-	h.clickAt(x, y)
-	if h.waitLayoutOrTimeout(gen, "500ms") {
+	if h.layoutChangesWithin(500*time.Millisecond, func() { h.clickAt(x, y) }) {
 		t.Fatalf("clicking outside window tabs should not change layout.\nScreen:\n%s", h.capture())
 	}
 	if got := h.activePaneName(); got != "pane-2" {
@@ -535,10 +520,7 @@ func TestMouseClickGlobalBarSingleWindowDoesNothing(t *testing.T) {
 		t.Fatalf("expected amux prefix in global bar.\nScreen:\n%s", screen)
 	}
 
-	h.pinBranch("pane-1")
-	gen := h.generation()
-	h.clickAt(x, y)
-	if h.waitLayoutOrTimeout(gen, "500ms") {
+	if h.layoutChangesWithin(500*time.Millisecond, func() { h.clickAt(x, y) }) {
 		t.Fatalf("clicking the single-window global bar should not change layout.\nScreen:\n%s", h.capture())
 	}
 	if got := h.activePaneName(); got != "pane-1" {

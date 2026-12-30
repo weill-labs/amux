@@ -25,9 +25,7 @@ func TestSwapForward(t *testing.T) {
 	}
 
 	// Swap forward: Ctrl-a } swaps active (pane-2) with next (wraps to pane-1)
-	gen := h.generation()
-	h.sendKeys("C-a", "}")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "}")
 
 	// After swap: pane-2 on left, pane-1 on right
 	c = h.captureJSON()
@@ -47,9 +45,7 @@ func TestSwapBackward(t *testing.T) {
 	h.splitV()
 
 	// Swap backward: Ctrl-a { swaps active (pane-3) with previous (pane-2)
-	gen := h.generation()
-	h.sendKeys("C-a", "{")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "{")
 
 	// After swap: pane-1 | pane-3 | pane-2
 	c := h.captureJSON()

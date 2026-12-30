@@ -200,9 +200,7 @@ func TestCopyModeClipboardLargeUTF8RoundTripsPaste(t *testing.T) {
 
 	copyHarness := newAmuxHarness(t, "SSH_CONNECTION=1")
 
-	gen := copyHarness.generation()
-	copyHarness.outer.runCmd("resize-window", "120", "40")
-	copyHarness.waitLayout(gen)
+	copyHarness.changeLayout(func() { copyHarness.outer.runCmd("resize-window", "120", "40") })
 
 	screenScript := `#!/bin/bash
 python3 - <<'PY'

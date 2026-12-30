@@ -599,23 +599,17 @@ func TestZoomKeybinding(t *testing.T) {
 	h.splitH()
 
 	// Focus pane-1 via Ctrl-a k
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	// Zoom via Ctrl-a z
-	gen = h.generation()
-	h.sendKeys("C-a", "z")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "z")
 
 	h.assertScreen("Ctrl-a z should zoom the active pane", func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && !strings.Contains(s, "[pane-2]")
 	})
 
 	// Unzoom via Ctrl-a z
-	gen = h.generation()
-	h.sendKeys("C-a", "z")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "z")
 
 	h.assertScreen("Ctrl-a z should toggle unzoom", func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && strings.Contains(s, "[pane-2]")
@@ -646,9 +640,7 @@ func TestZoomSplitKeepsZoomAndFocus(t *testing.T) {
 	})
 
 	// Split while zoomed should keep the active pane zoomed and create the new pane off-screen until unzoom.
-	gen := h.generation()
-	h.sendKeys("C-a", "-")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "-")
 
 	h.assertScreen("split while zoomed should keep only pane-1 visible", func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && !strings.Contains(s, "[pane-2]") &&
@@ -687,18 +679,14 @@ func TestZoomAutoUnzoomOnFocus(t *testing.T) {
 	h.splitH()
 
 	// Zoom via Ctrl-a z (active pane is pane-2 after split)
-	gen := h.generation()
-	h.sendKeys("C-a", "z")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "z")
 
 	h.assertScreen("pane-2 zoomed before focus change", func(s string) bool {
 		return strings.Contains(s, "[pane-2]") && !strings.Contains(s, "[pane-1]")
 	})
 
 	// Focus previous pane should auto-unzoom
-	gen = h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	if !h.waitForFunc(func(s string) bool {
 		return strings.Contains(s, "[pane-1]") && strings.Contains(s, "[pane-2]")

@@ -26,9 +26,7 @@ func TestChooseWindowShowsModalAndSelectsWindow(t *testing.T) {
 		t.Fatalf("wait-ui shown output = %q", out)
 	}
 
-	gen := h.generation()
-	h.sendClientKeys("l", "o", "g", "s", "Enter")
-	h.waitLayout(gen)
+	h.layoutClientKeys("l", "o", "g", "s", "Enter")
 
 	if got := h.captureJSON().Window.Name; got != "logs" {
 		t.Fatalf("selected window = %q, want logs", got)
@@ -43,9 +41,7 @@ func TestChooseTreeFocusesPaneAcrossWindows(t *testing.T) {
 	t.Parallel()
 
 	h := newAmuxHarness(t)
-	gen := h.generation()
-	h.sendKeys("C-a", "\\")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "\\")
 
 	h.runCmd("new-window", "--name", "logs")
 	h.runCmd("select-window", "1")
@@ -55,9 +51,7 @@ func TestChooseTreeFocusesPaneAcrossWindows(t *testing.T) {
 		t.Fatalf("expected choose-tree modal, got:\n%s", h.captureOuter())
 	}
 
-	gen = h.generation()
-	h.sendClientKeys("p", "a", "n", "e", "-", "3", "Enter")
-	h.waitLayout(gen)
+	h.layoutClientKeys("p", "a", "n", "e", "-", "3", "Enter")
 
 	if got := h.activePaneName(); got != "pane-3" {
 		t.Fatalf("active pane = %q, want pane-3", got)
@@ -101,9 +95,7 @@ func TestChooseTreeDismissesOnLayoutChange(t *testing.T) {
 		t.Fatalf("expected choose-tree modal, got:\n%s", h.captureOuter())
 	}
 
-	gen := h.generation()
 	h.runCmd("split", "pane-1")
-	h.waitLayout(gen)
 
 	out := h.runCmd("wait", "ui", proto.UIEventChooseTreeHidden, "--timeout", "3s")
 	if !strings.Contains(out, proto.UIEventChooseTreeHidden) {

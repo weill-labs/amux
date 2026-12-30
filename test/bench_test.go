@@ -399,7 +399,7 @@ func BenchmarkHotReload(b *testing.B) {
 
 	for range b.N {
 		b.StopTimer()
-		gen := h.generation()
+		attached := h.lastClientAttach()
 		buildStart := time.Now()
 
 		// Rebuild binary (triggers hot-reload)
@@ -411,10 +411,10 @@ func BenchmarkHotReload(b *testing.B) {
 		b.StartTimer()
 		reconnectStart := time.Now()
 
-		// Wait for re-render (layout generation bumps after reconnect).
+		// Wait for the re-execed client to attach and render.
 		// Use 30s timeout — go build on CI can take 10-20s, and the
 		// server re-exec + client reconnect adds more time.
-		h.waitLayoutTimeout(gen, "30s")
+		h.waitForReloadedClient(attached, 30*time.Second)
 		if !h.waitFor("[pane-", 30*time.Second) {
 			b.Fatal("client did not reconnect after hot-reload")
 		}

@@ -15,9 +15,7 @@ func TestRepeatResize(t *testing.T) {
 	h.splitV()
 
 	// Focus left pane
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
 	initialBorder := h.captureVerticalBorderCol()
 	if initialBorder < 0 {
@@ -25,18 +23,12 @@ func TestRepeatResize(t *testing.T) {
 	}
 
 	// Press Prefix+L once, then L twice more WITHOUT prefix (repeat mode).
-	// Use waitLayout between presses for deterministic synchronization.
-	gen = h.generation()
-	h.sendKeys("C-a", "L")
-	h.waitLayout(gen)
+	// Wait for each press to resize before the next one.
+	h.layoutKeys("C-a", "L")
 
-	gen = h.generation()
-	h.sendKeys("L")
-	h.waitLayout(gen)
+	h.layoutKeys("L")
 
-	gen = h.generation()
-	h.sendKeys("L")
-	h.waitLayout(gen)
+	h.layoutKeys("L")
 
 	newBorder := h.captureVerticalBorderCol()
 	if newBorder < 0 {
@@ -61,13 +53,9 @@ func TestRepeatFocus(t *testing.T) {
 
 	// Focus is on pane-3 (rightmost). Press Prefix+h then h again without prefix.
 	// Should end up on pane-1 (two moves left).
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
-	gen = h.generation()
-	h.sendKeys("h")
-	h.waitLayout(gen)
+	h.layoutKeys("h")
 
 	if !h.waitForActive("pane-1", 3*time.Second) {
 		t.Errorf("expected pane-1 active after repeated h.\nScreen:\n%s", h.capture())
@@ -85,13 +73,9 @@ func TestRepeatCrossKey(t *testing.T) {
 	// Focus is on pane-3. Press Prefix+h (focus left to pane-2),
 	// then l without prefix (focus right back to pane-3).
 	// Tests that repeat mode accepts any repeatable key, not just the original.
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
-	gen = h.generation()
-	h.sendKeys("l")
-	h.waitLayout(gen)
+	h.layoutKeys("l")
 
 	if !h.waitForActive("pane-3", 3*time.Second) {
 		t.Errorf("expected pane-3 active after h then l (cross-key repeat).\nScreen:\n%s", h.capture())
@@ -109,9 +93,7 @@ func TestRepeatExpiresAfterTimeout(t *testing.T) {
 	h.splitV()
 
 	// Focus left pane
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
 	initialBorder := h.captureVerticalBorderCol()
 	if initialBorder < 0 {
@@ -119,9 +101,7 @@ func TestRepeatExpiresAfterTimeout(t *testing.T) {
 	}
 
 	// Press Prefix+L, then wait longer than the repeat timeout, then press L
-	gen = h.generation()
-	h.sendKeys("C-a", "L")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "L")
 	uiGen := h.uiGen()
 	h.waitDuration(300 * time.Millisecond)
 	// This L should be typed into the shell (repeat expired), not trigger resize

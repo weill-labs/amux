@@ -14,9 +14,7 @@ func TestTypeKeysSplit(t *testing.T) {
 
 	// type-keys C-a - sends prefix + split-horizontal keybinding through
 	// the client input pipeline, triggering a layout change.
-	gen := h.generation()
-	h.sendClientKeys("C-a", "-")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "-")
 
 	out := h.runCmd("status")
 	if !strings.Contains(out, "2 total") {
@@ -56,17 +54,13 @@ func TestTypeKeysFocus(t *testing.T) {
 	h := newAmuxHarness(t)
 
 	// Split first to have two panes.
-	gen := h.generation()
-	h.sendClientKeys("C-a", "-")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "-")
 
 	// pane-2 should be active after split.
 	h.assertActive("pane-2")
 
 	// type-keys C-a o cycles focus to the next pane.
-	gen = h.generation()
-	h.sendClientKeys("C-a", "o")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "o")
 
 	h.assertActive("pane-1")
 }
@@ -79,9 +73,7 @@ func TestTypeKeysRootHorizontalSplitWhileLeadFocused(t *testing.T) {
 	h.runCmd("set-lead", "pane-1")
 	h.runCmd("focus", "pane-1")
 
-	gen := h.generation()
-	h.sendClientKeys("C-a", "_")
-	h.waitLayout(gen)
+	h.layoutClientKeys("C-a", "_")
 
 	out := h.runCmd("status")
 	if !strings.Contains(out, "panes: 3 total") {
@@ -189,9 +181,7 @@ func TestTypeKeysRenameWindowPrompt(t *testing.T) {
 		t.Fatalf("expected rename-window prompt, got:\n%s", h.captureOuter())
 	}
 
-	gen := h.generation()
-	h.sendClientKeys("l", "o", "g", "s", "Enter")
-	h.waitLayout(gen)
+	h.layoutClientKeys("l", "o", "g", "s", "Enter")
 
 	if got := h.captureJSON().Window.Name; got != "logs" {
 		t.Fatalf("window name = %q, want logs", got)

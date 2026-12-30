@@ -1393,6 +1393,25 @@ func (h *ServerHarness) doFocus(args ...string) string {
 	return out
 }
 
+// waitLayout blocks until the layout generation exceeds afterGen. It belongs to
+// ServerHarness alone, whose servers do not detect git branches in the
+// background unless metaRefresh is set: with that on, the next generation may
+// be such an update. AmuxHarness, which has it on, uses changeLayout.
+func (h *ServerHarness) waitLayout(afterGen uint64) {
+	h.tb.Helper()
+	h.waitLayoutTimeout(afterGen, "5s")
+}
+
+// waitLayoutTimeout is like waitLayout but with a custom timeout.
+func (h *ServerHarness) waitLayoutTimeout(afterGen uint64, timeout string) {
+	h.tb.Helper()
+	defer h.track(fmt.Sprintf("waiting for layout generation > %d (timeout %s)", afterGen, timeout))()
+	out := h.run("wait", "layout", "--after", strconv.FormatUint(afterGen, 10), "--timeout", timeout)
+	if strings.Contains(out, "timeout") {
+		h.tb.Fatalf("%swait-layout timed out after generation %d\n%s", h.label, afterGen, h.onFail("wait-layout failure"))
+	}
+}
+
 func (h *ServerHarness) unsetLead() {
 	h.tb.Helper()
 	out := h.runCmd("unset-lead")

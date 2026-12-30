@@ -127,25 +127,21 @@ func makeGridUnevenAgain(t *testing.T, h *AmuxHarness) {
 	})
 }
 
+// runLayoutCommand runs a command that changes the layout. The server replies
+// after it has applied and broadcast the change, so there is nothing to wait for.
 func runLayoutCommand(t *testing.T, h *AmuxHarness, args ...string) {
 	t.Helper()
-	gen := h.generation()
 	out := h.runCmd(args...)
 	if out != "" && (strings.Contains(out, "error") || strings.Contains(out, "cannot")) {
 		t.Fatalf("%v failed: %s", args, out)
 	}
-	h.waitLayout(gen)
 }
 
 func resizeRoundTrip(t *testing.T, h *AmuxHarness) {
 	t.Helper()
-	gen := h.generation()
-	h.outer.runCmd("resize-window", "120", "40")
-	h.waitLayout(gen)
+	h.changeLayout(func() { h.outer.runCmd("resize-window", "120", "40") })
 
-	gen = h.generation()
-	h.outer.runCmd("resize-window", "80", "24")
-	h.waitLayout(gen)
+	h.changeLayout(func() { h.outer.runCmd("resize-window", "80", "24") })
 }
 
 func assertRoundTripPreservesLayout(t *testing.T, h *AmuxHarness, name string) {

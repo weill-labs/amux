@@ -17,13 +17,9 @@ func TestResizeKeybindHorizontal(t *testing.T) {
 	initialW := h.jsonPane(c, "pane-1").Position.Width
 
 	// Focus pane-1 (left), then press Prefix+L to grow it rightward
-	gen := h.generation()
-	h.sendKeys("C-a", "h") // focus left pane
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h") // focus left pane
 
-	gen = h.generation()
-	h.sendKeys("C-a", "L") // resize: grow right
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "L") // resize: grow right
 
 	c = h.captureJSON()
 	newW := h.jsonPane(c, "pane-1").Position.Width
@@ -32,9 +28,7 @@ func TestResizeKeybindHorizontal(t *testing.T) {
 	}
 
 	// Now press Prefix+H to shrink it back
-	gen = h.generation()
-	h.sendKeys("C-a", "H")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "H")
 
 	c = h.captureJSON()
 	shrunkW := h.jsonPane(c, "pane-1").Position.Width
@@ -51,18 +45,14 @@ func TestResizeKeybindVertical(t *testing.T) {
 	h.splitH()
 
 	// Focus pane-1 (top)
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	// Measure initial pane-1 height
 	c := h.captureJSON()
 	initialH := h.jsonPane(c, "pane-1").Position.Height
 
 	// Press Prefix+J to grow top pane downward
-	gen = h.generation()
-	h.sendKeys("C-a", "J")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "J")
 
 	c = h.captureJSON()
 	newH := h.jsonPane(c, "pane-1").Position.Height
@@ -71,9 +61,7 @@ func TestResizeKeybindVertical(t *testing.T) {
 	}
 
 	// Press Prefix+K to shrink it back
-	gen = h.generation()
-	h.sendKeys("C-a", "K")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "K")
 
 	c = h.captureJSON()
 	shrunkH := h.jsonPane(c, "pane-1").Position.Height
@@ -93,9 +81,7 @@ func TestResizeKeybindFromRightPane(t *testing.T) {
 	initialW := h.jsonPane(c, "pane-2").Position.Width
 
 	// From right pane, Prefix+H should grow left (pane-2 grows, pane-1 shrinks)
-	gen := h.generation()
-	h.sendKeys("C-a", "H")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "H")
 
 	c = h.captureJSON()
 	newW := h.jsonPane(c, "pane-2").Position.Width

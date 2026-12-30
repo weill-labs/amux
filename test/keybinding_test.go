@@ -111,18 +111,14 @@ func TestDefaultBindingsWithoutConfig(t *testing.T) {
 	h := newAmuxHarnessWithConfig(t, "")
 
 	// Ctrl-a \ should split (default).
-	gen := h.generation()
-	h.sendKeys("C-a", "\\")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "\\")
 
 	h.assertScreen("default split should work", func(s string) bool {
 		return strings.Contains(s, "[pane-2]")
 	})
 
 	// Ctrl-a o should cycle focus (default).
-	gen = h.generation()
-	h.sendKeys("C-a", "o")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "o")
 
 	h.assertActive("pane-1")
 
@@ -139,9 +135,7 @@ func TestRootHorizontalBindingWhileLeadFocused(t *testing.T) {
 	h.runCmd("split", "pane-2", "--horizontal")
 	h.runCmd("focus", "pane-1")
 
-	gen := h.generation()
-	h.sendKeys("C-a", "_")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "_")
 
 	frame := extractFrame(h.capture(), h.session)
 	assertGolden(t, "root_horizontal_binding_lead_focused.golden", frame)

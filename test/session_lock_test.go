@@ -17,9 +17,9 @@ func TestSessionLockSurvivesHotReload(t *testing.T) {
 
 	h := newAmuxHarnessWithBin(t, privateAmuxBin(t), "AMUX_EXIT_UNATTACHED=0")
 
-	reloadGen := h.generation()
+	attached := h.lastClientAttach()
 	h.runCmd("reload-server")
-	h.waitForReloadedClient(reloadGen, 10*time.Second)
+	h.waitForReloadedClient(attached, 10*time.Second)
 
 	newServerOut := runDuplicateServerProbe(t, h)
 	if !strings.Contains(newServerOut, "server already running for session") || !strings.Contains(newServerOut, h.inner) {

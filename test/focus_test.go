@@ -98,9 +98,7 @@ func TestFocusCycle(t *testing.T) {
 
 	h.assertActive("pane-2")
 
-	gen := h.generation()
-	h.sendKeys("C-a", "o")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "o")
 
 	h.assertActive("pane-1")
 	h.assertInactive("pane-2")
@@ -115,9 +113,7 @@ func TestFocusNavigationThreePanes(t *testing.T) {
 
 	seen := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		gen := h.generation()
-		h.sendKeys("C-a", "o")
-		h.waitLayout(gen)
+		h.layoutKeys("C-a", "o")
 		seen[h.activePaneName()] = true
 	}
 
@@ -137,9 +133,7 @@ func TestDirectionalFocusAfterRootSplit(t *testing.T) {
 	h.splitRootV()
 
 	// pane-3 is active (rightmost). Navigate left with h.
-	gen := h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
 	active := h.activePaneName()
 	if active != "pane-1" && active != "pane-2" {
@@ -147,16 +141,12 @@ func TestDirectionalFocusAfterRootSplit(t *testing.T) {
 	}
 
 	// Navigate right with l — should go back to pane-3
-	gen = h.generation()
-	h.sendKeys("C-a", "l")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "l")
 
 	h.assertActive("pane-3")
 
 	// Navigate up/down between pane-1 and pane-2
-	gen = h.generation()
-	h.sendKeys("C-a", "h")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "h")
 
 	active = h.activePaneName()
 	if active != "pane-1" && active != "pane-2" {
@@ -164,14 +154,10 @@ func TestDirectionalFocusAfterRootSplit(t *testing.T) {
 	}
 
 	if active == "pane-1" {
-		gen = h.generation()
-		h.sendKeys("C-a", "j") // down to pane-2
-		h.waitLayout(gen)
+		h.layoutKeys("C-a", "j") // down to pane-2
 		h.assertActive("pane-2")
 	} else {
-		gen = h.generation()
-		h.sendKeys("C-a", "k") // up to pane-1
-		h.waitLayout(gen)
+		h.layoutKeys("C-a", "k") // up to pane-1
 		h.assertActive("pane-1")
 	}
 }
@@ -186,9 +172,7 @@ func TestNavigateBackToRightPaneAfterRootHSplit(t *testing.T) {
 	h.splitRootH()
 
 	// pane-3 is active (bottom). Navigate up with k.
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	upTarget := h.activePaneName()
 	if upTarget != "pane-1" && upTarget != "pane-2" {
@@ -198,9 +182,7 @@ func TestNavigateBackToRightPaneAfterRootHSplit(t *testing.T) {
 	// Navigate right with l. The target depends on which pane "up" landed on:
 	// - From pane-1: l reaches pane-2 (adjacent right)
 	// - From pane-2: l wraps to pane-1 (rightmost, so wraps to left edge)
-	gen = h.generation()
-	h.sendKeys("C-a", "l")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "l")
 
 	rightTarget := h.activePaneName()
 	if upTarget == "pane-1" && rightTarget != "pane-2" {
@@ -221,16 +203,12 @@ func TestPrefixArrowFocus(t *testing.T) {
 	h.assertActive("pane-2")
 
 	// Prefix + Left arrow should focus pane-1
-	gen := h.generation()
-	h.sendKeys("C-a", "Left")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "Left")
 
 	h.assertActive("pane-1")
 
 	// Prefix + Right arrow should focus pane-2
-	gen = h.generation()
-	h.sendKeys("C-a", "Right")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "Right")
 
 	h.assertActive("pane-2")
 }
@@ -245,16 +223,12 @@ func TestAltHJKLFocus(t *testing.T) {
 	h.assertActive("pane-2")
 
 	// Alt+h should focus left (pane-1)
-	gen := h.generation()
-	h.sendKeys("M-h")
-	h.waitLayout(gen)
+	h.layoutKeys("M-h")
 
 	h.assertActive("pane-1")
 
 	// Alt+l should focus right (pane-2)
-	gen = h.generation()
-	h.sendKeys("M-l")
-	h.waitLayout(gen)
+	h.layoutKeys("M-l")
 
 	h.assertActive("pane-2")
 }
@@ -272,9 +246,7 @@ func TestFocusUpFromFullWidthBottomPane(t *testing.T) {
 
 	h.assertActive("pane-10")
 
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	if got := h.activePaneName(); got == "pane-10" {
 		t.Fatalf("focus up from full-width bottom pane should move to a pane above, got %s", got)
@@ -293,9 +265,7 @@ func TestFocusUpFromFullWidthBottomPaneAfterResizeRoundTrip(t *testing.T) {
 
 	h.assertActive("pane-10")
 
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	if got := h.activePaneName(); got == "pane-10" {
 		t.Fatalf("focus up after resize round-trip should move to a pane above, got %s", got)
@@ -314,9 +284,7 @@ func TestFocusUpFromFullWidthBottomPaneInUnevenGrid(t *testing.T) {
 
 	h.assertActive("pane-10")
 
-	gen := h.generation()
-	h.sendKeys("C-a", "k")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "k")
 
 	if got := h.activePaneName(); got == "pane-10" {
 		t.Fatalf("focus up in uneven grid should move to a pane above, got %s", got)
@@ -349,9 +317,7 @@ func TestFocusUpFromFullWidthBottomPaneAfterVerticalPaneResize(t *testing.T) {
 
 			h.assertActive("pane-10")
 
-			gen := h.generation()
-			h.sendKeys("C-a", "k")
-			h.waitLayout(gen)
+			h.layoutKeys("C-a", "k")
 
 			if got := h.activePaneName(); got == "pane-10" {
 				t.Fatalf("focus up after vertical resize %s should move to a pane above, got %s", tt.dir, got)
@@ -368,16 +334,12 @@ func TestAltHJKLFocusVertical(t *testing.T) {
 	h.splitH()
 
 	// Alt+k should focus up (pane-1)
-	gen := h.generation()
-	h.sendKeys("M-k")
-	h.waitLayout(gen)
+	h.layoutKeys("M-k")
 
 	h.assertActive("pane-1")
 
 	// Alt+j should focus down (pane-2)
-	gen = h.generation()
-	h.sendKeys("M-j")
-	h.waitLayout(gen)
+	h.layoutKeys("M-j")
 
 	h.assertActive("pane-2")
 }
@@ -418,16 +380,12 @@ func TestPrefixArrowFocusVertical(t *testing.T) {
 	h.splitH()
 
 	// Prefix + Up arrow should focus pane-1
-	gen := h.generation()
-	h.sendKeys("C-a", "Up")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "Up")
 
 	h.assertActive("pane-1")
 
 	// Prefix + Down arrow should focus pane-2
-	gen = h.generation()
-	h.sendKeys("C-a", "Down")
-	h.waitLayout(gen)
+	h.layoutKeys("C-a", "Down")
 
 	h.assertActive("pane-2")
 }
