@@ -173,14 +173,15 @@ func (e paneMetaResultEvent) handle(_ context.Context, s *Session) {
 }
 
 // applyPaneMeta caches detected metadata on the pane. The layout clients get
-// carries the branch only, so a new cwd or agent just updates the crash
-// checkpoint, which records them.
+// carries only the branch and the kind of agent, so any other change, such as
+// a new cwd or agent session, just updates the crash checkpoint, which records
+// them.
 func (s *Session) applyPaneMeta(pane *mux.Pane, meta paneMeta) {
 	before := cachedPaneMeta(pane)
 	pane.ApplyCwdBranch(meta.cwd, meta.branch)
 	pane.ApplyAgentSession(meta.agent)
 	switch after := cachedPaneMeta(pane); {
-	case after.branch != before.branch:
+	case after.branch != before.branch || after.agent.Kind != before.agent.Kind:
 		s.broadcastLayoutNow()
 	case after != before:
 		s.triggerCrashCheckpoint()

@@ -68,6 +68,7 @@ func (p *Pane) ToSnapshot() proto.PaneSnapshot {
 		PR:            p.Meta.PR,
 		TrackedPRs:    proto.CloneTrackedPRs(p.Meta.TrackedPRs),
 		TrackedIssues: proto.CloneTrackedIssues(p.Meta.TrackedIssues),
+		AgentKind:     p.liveAgent.Kind,
 	}
 }
 

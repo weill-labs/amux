@@ -7,6 +7,7 @@ import (
 
 	"github.com/weill-labs/amux/internal/agentsession"
 	"github.com/weill-labs/amux/internal/mux"
+	"github.com/weill-labs/amux/internal/proto"
 )
 
 // paneMetaFixture is a session with one pane whose metadata sources the test
@@ -18,6 +19,7 @@ type paneMetaFixture struct {
 	clock   *FakeClock
 	cwd     atomic.Value // string
 	branch  atomic.Value // string
+	agent   atomic.Value // agentsession.Info
 	group   atomic.Int64
 	detects atomic.Int64
 }
@@ -28,6 +30,7 @@ func newPaneMetaFixture(t *testing.T) *paneMetaFixture {
 	f := &paneMetaFixture{t: t, sess: sess, pane: pane, clock: NewFakeClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))}
 	f.cwd.Store("/tmp/repo")
 	f.branch.Store("main")
+	f.agent.Store(testClaudeAgent)
 	f.group.Store(100)
 	mustSessionMutation(t, sess, func(sess *Session) {
 		sess.Clock = f.clock
@@ -37,7 +40,7 @@ func newPaneMetaFixture(t *testing.T) *paneMetaFixture {
 			f.detects.Add(1)
 			return f.cwd.Load().(string), f.branch.Load().(string)
 		}
-		sess.PaneAgentResolver = func(*mux.Pane) agentsession.Info { return testClaudeAgent }
+		sess.PaneAgentResolver = func(*mux.Pane) agentsession.Info { return f.agent.Load().(agentsession.Info) }
 		sess.PaneForegroundGroupResolver = func(*mux.Pane) int { return int(f.group.Load()) }
 	})
 	return f
@@ -152,18 +155,26 @@ func TestBusyPaneRefreshSchedule(t *testing.T) {
 	}
 }
 
-// The layout sent to clients carries a pane's branch, but not its cwd.
+// The layout sent to clients carries a pane's branch and the kind of its agent,
+// but not its cwd or the agent's session.
 func TestPaneMetaRefreshBroadcastsOnlyLayoutChanges(t *testing.T) {
 	t.Parallel()
 
+	claude, codex, none := testClaudeAgent, agentsession.Info{Kind: agentsession.KindCodex}, agentsession.Info{}
+	otherClaude := agentsession.Info{Kind: agentsession.KindClaude, SessionID: "another", State: "busy"}
 	tests := []struct {
 		name           string
 		cwd, branch    string
+		agent          agentsession.Info
 		wantBroadcasts uint64
 	}{
-		{name: "nothing changed", cwd: "/tmp/repo", branch: "main"},
-		{name: "new cwd", cwd: "/tmp/other", branch: "main"},
-		{name: "new branch", cwd: "/tmp/repo", branch: "topic", wantBroadcasts: 1},
+		{name: "nothing changed", cwd: "/tmp/repo", branch: "main", agent: claude},
+		{name: "new cwd", cwd: "/tmp/other", branch: "main", agent: claude},
+		{name: "new branch", cwd: "/tmp/repo", branch: "topic", agent: claude, wantBroadcasts: 1},
+		{name: "new session of the same agent", cwd: "/tmp/repo", branch: "main", agent: otherClaude},
+		{name: "another agent", cwd: "/tmp/repo", branch: "main", agent: codex, wantBroadcasts: 1},
+		{name: "agent exited", cwd: "/tmp/repo", branch: "main", agent: none, wantBroadcasts: 1},
+		{name: "new branch and agent", cwd: "/tmp/repo", branch: "topic", agent: codex, wantBroadcasts: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -174,14 +185,21 @@ func TestPaneMetaRefreshBroadcastsOnlyLayoutChanges(t *testing.T) {
 
 			f.cwd.Store(tt.cwd)
 			f.branch.Store(tt.branch)
+			f.agent.Store(tt.agent)
 			f.clock.Advance(paneMetaRefreshInterval)
 			f.output()
 
-			if got, want := f.meta(), (paneMeta{cwd: tt.cwd, branch: tt.branch, agent: testClaudeAgent}); got != want {
+			if got, want := f.meta(), (paneMeta{cwd: tt.cwd, branch: tt.branch, agent: tt.agent}); got != want {
 				t.Fatalf("metadata = %+v, want %+v", got, want)
 			}
 			if got := f.sess.generation.Load() - before; got != tt.wantBroadcasts {
 				t.Fatalf("layout broadcasts = %d, want %d", got, tt.wantBroadcasts)
+			}
+			snap := mustSessionQuery(t, f.sess, func(sess *Session) *proto.LayoutSnapshot {
+				return sess.snapshotLayout(sess.snapshotIdleState())
+			})
+			if got := []string{snap.Panes[0].AgentKind, snap.Windows[0].Panes[0].AgentKind}; got[0] != tt.agent.Kind || got[1] != tt.agent.Kind {
+				t.Fatalf("agent kinds in the layout = %q, want %q", got, tt.agent.Kind)
 			}
 		})
 	}
