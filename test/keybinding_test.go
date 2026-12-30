@@ -12,6 +12,10 @@ import (
 	"github.com/weill-labs/amux/internal/proto"
 )
 
+// staticBusyIconConfig turns the busy spinner off, for tests that match an
+// inner client's status icons on the outer screen.
+const staticBusyIconConfig = "[theme]\nbusy_icon = \"static\"\n"
+
 func writeTestConfigFile(t *testing.T, configContent string) string {
 	t.Helper()
 

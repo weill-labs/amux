@@ -11,6 +11,7 @@ type OverlayState struct {
 	Message             string
 	HelpBar             *HelpBarOverlay
 	PressedPaneID       uint32
+	Spinner             *SpinnerOverlay // nil shows static status icons
 }
 
 // IsPanePressed reports whether the pane with the given ID is currently

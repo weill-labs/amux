@@ -63,6 +63,8 @@ type clientFrameStats struct {
 	actorQueueLatencies  [clientFrameStatsWindowSize]time.Duration
 	actorQueueNext       int
 	actorQueueSampleSize int
+	spinnerTicks         int
+	spinnerBytes         int
 }
 
 type clientFrameStatsSnapshot struct {
@@ -70,6 +72,8 @@ type clientFrameStatsSnapshot struct {
 	samples               []clientFrameSample
 	actorQueueSampleCount int
 	actorQueueLatencies   []time.Duration
+	spinnerTicks          int
+	spinnerBytes          int
 }
 
 func (s *clientFrameStats) record(sample clientFrameSample) {
@@ -81,6 +85,17 @@ func (s *clientFrameStats) record(sample clientFrameSample) {
 	if s.count < len(s.samples) {
 		s.count++
 	}
+}
+
+// recordSpinnerTick counts a write that only redrew busy panes' icons. Ticks
+// are kept out of the frame samples: at 8 a second they would crowd out the
+// frames that drew pane output.
+func (s *clientFrameStats) recordSpinnerTick(ansiBytes int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.spinnerTicks++
+	s.spinnerBytes += ansiBytes
 }
 
 func (s *clientFrameStats) recordActorQueueLatency(latency time.Duration) {
@@ -132,6 +147,8 @@ func (s *clientFrameStats) snapshot() clientFrameStatsSnapshot {
 		samples:               out,
 		actorQueueSampleCount: s.actorQueueSampleSize,
 		actorQueueLatencies:   queueLatencies,
+		spinnerTicks:          s.spinnerTicks,
+		spinnerBytes:          s.spinnerBytes,
 	}
 }
 
@@ -190,6 +207,10 @@ func (s *clientFrameStats) format() string {
 			percentileDuration(snap.actorQueueLatencies, 95),
 			percentileDuration(snap.actorQueueLatencies, 99),
 		)
+	}
+
+	if snap.spinnerTicks > 0 {
+		fmt.Fprintf(&b, "spinner ticks since attach (not counted as frames): %d, %d bytes\n", snap.spinnerTicks, snap.spinnerBytes)
 	}
 
 	recentStart := len(snap.samples) - clientFrameStatsRecentSize

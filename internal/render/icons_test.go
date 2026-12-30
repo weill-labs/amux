@@ -133,6 +133,7 @@ func TestNerdFontIconSetUsesPublishedGlyphs(t *testing.T) {
 		PaneActive:    "\uebb4", // nf-cod-circle_large_filled
 		PaneBusy:      "\ueb31", // nf-cod-pulse
 		PaneLead:      "\ueb59", // nf-cod-star_full
+		PaneSpinner:   "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
 		PaneEscalated: "\uea6c", // nf-cod-warning
 		PaneStuck:     "\ueaaf", // nf-cod-bug
 		PaneNameOpen:  "[",

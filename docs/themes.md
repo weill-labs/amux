@@ -51,6 +51,27 @@ points. Without a compatible patched font, those glyphs may render as boxes,
 question marks, blank cells, or mismatched-width characters. That is a terminal
 font setup problem, not a pane, PTY, or capture bug.
 
+## Busy Icon
+
+`[theme] busy_icon` says what a busy pane's status icon does. A pane is busy
+until it has printed nothing for 2 seconds.
+
+```toml
+[theme]
+busy_icon = "spinner" # spinner | static
+```
+
+Valid values:
+
+| Value | Use when | Notes |
+| --- | --- | --- |
+| `spinner` | You want to see at a glance which panes are working. | Default. Animates the icon in its usual color, 8 frames a second: `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, or `\|/-\` with `icons = "ascii"`. |
+| `static` | You prefer no motion, or a slow link to the terminal. | Shows `○`, `●` or `▶` (or their icon-set equivalents) while busy. |
+
+The spinner pauses, showing the static icon, while a chooser, a rename prompt,
+pane labels or a pane-drag target is drawn over the panes. `amux capture`, in
+every form, always shows the static icons.
+
 ## Status Style
 
 `[theme] status_style` selects the status-line preset:

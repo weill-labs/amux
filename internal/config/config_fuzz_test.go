@@ -20,6 +20,7 @@ func FuzzParseConfig(f *testing.F) {
 		[]byte("[client]\nlocal_echo_style = \"flashy\"\n"),
 		[]byte("[theme]\nstatus_style = \"powerline\"\n"),
 		[]byte("[theme]\nstatus_style = \"fancy\"\n"),
+		[]byte("[theme]\nbusy_icon = \"static\"\n"),
 		[]byte("[theme]\nicons = \"unicode\"\n"),
 		[]byte("[theme]\nicons = \"powerline\"\n"),
 		[]byte("[theme]\nicons = \"\"\n"),
@@ -62,5 +63,8 @@ func assertParsedConfigValid(t *testing.T, cfg *Config) {
 	}
 	if _, err := ResolveThemeIcons(cfg.Theme.Icons); err != nil {
 		t.Fatalf("theme.icons did not validate after parse: %v", err)
+	}
+	if _, err := ResolveBusyIcon(cfg.Theme.BusyIcon); err != nil {
+		t.Fatalf("theme.busy_icon did not validate after parse: %v", err)
 	}
 }

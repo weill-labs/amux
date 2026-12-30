@@ -98,6 +98,9 @@ const (
 	ThemeIconsASCII   = "ascii"
 	ThemeIconsUnicode = "unicode"
 	ThemeIconsNerd    = "nerd"
+
+	BusyIconSpinner = "spinner"
+	BusyIconStatic  = "static"
 )
 
 // ThemeConfig controls client-side presentation.
@@ -106,9 +109,13 @@ const (
 //
 //	[theme]
 //	icons = "unicode" # ascii | unicode | nerd
+//	busy_icon = "spinner" # spinner | static
 type ThemeConfig struct {
 	StatusStyle string  `toml:"status_style"`
 	Icons       *string `toml:"icons"`
+	// BusyIcon says whether a busy pane's status icon is an animated spinner
+	// or the static icon.
+	BusyIcon string `toml:"busy_icon"`
 }
 
 // RenderConfig controls how the client draws to the terminal.
@@ -260,6 +267,9 @@ func parseConfigWithUnknownKeys(data []byte, rejectUnknown bool) (*Config, error
 		return nil, err
 	}
 	if _, err := ResolveThemeIcons(cfg.Theme.Icons); err != nil {
+		return nil, err
+	}
+	if _, err := ResolveBusyIcon(cfg.Theme.BusyIcon); err != nil {
 		return nil, err
 	}
 	if _, err := ResolveScrollRegions(cfg.Render.ScrollRegions); err != nil {
@@ -457,4 +467,26 @@ func (c *Config) EffectiveThemeIcons() string {
 		return ThemeIconsUnicode
 	}
 	return icons
+}
+
+// ResolveBusyIcon reports whether a busy_icon setting animates busy panes'
+// status icons. Unset means "spinner".
+func ResolveBusyIcon(value string) (bool, error) {
+	switch value {
+	case "", BusyIconSpinner:
+		return true, nil
+	case BusyIconStatic:
+		return false, nil
+	default:
+		return false, fmt.Errorf(`theme.busy_icon must be "spinner" or "static"`)
+	}
+}
+
+// BusySpinnerEnabled reports whether busy panes' status icons are animated.
+func (c *Config) BusySpinnerEnabled() bool {
+	if c == nil {
+		return true
+	}
+	enabled, err := ResolveBusyIcon(c.Theme.BusyIcon)
+	return err != nil || enabled
 }

@@ -2,6 +2,10 @@ package render
 
 import "github.com/weill-labs/amux/internal/config"
 
+// brailleSpinner also serves the Nerd Font set: Nerd Font spinner glyphs are
+// wider than a cell in the non-Mono font variants, and braille is not.
+const brailleSpinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
 // IconSet centralizes human-facing renderer glyphs. Structured capture and
 // event APIs remain semantic and should not consume this type.
 type IconSet struct {
@@ -9,6 +13,7 @@ type IconSet struct {
 	PaneActive    string
 	PaneBusy      string
 	PaneLead      string
+	PaneSpinner   string // busy animation: each rune is one single-cell frame
 	PaneEscalated string
 	PaneStuck     string
 	PaneNameOpen  string
@@ -58,6 +63,7 @@ func UnicodeIconSet() IconSet {
 		PaneActive:    "●",
 		PaneBusy:      "○",
 		PaneLead:      "▶",
+		PaneSpinner:   brailleSpinner,
 		PaneEscalated: "◆",
 		PaneStuck:     "◈",
 		PaneNameOpen:  "[",
@@ -78,6 +84,7 @@ func ASCIIIconSet() IconSet {
 		PaneActive:    "*",
 		PaneBusy:      "o",
 		PaneLead:      ">",
+		PaneSpinner:   `|/-\`,
 		PaneEscalated: "!",
 		PaneStuck:     "x",
 		PaneNameOpen:  "[",
@@ -98,6 +105,7 @@ func NerdFontIconSet() IconSet {
 		PaneActive:    "\uebb4",
 		PaneBusy:      "\ueb31",
 		PaneLead:      "\ueb59",
+		PaneSpinner:   brailleSpinner,
 		PaneEscalated: "\uea6c",
 		PaneStuck:     "\ueaaf",
 		PaneNameOpen:  "[",

@@ -70,6 +70,7 @@ func (d *renderLoopDriver) advanceTo(at time.Time) {
 	d.tb.Helper()
 	d.clock.AdvanceTo(at)
 	d.fireRenderTimer()
+	d.fireSpinnerTimer()
 }
 
 func (d *renderLoopDriver) fireRenderTimer() {
@@ -80,13 +81,29 @@ func (d *renderLoopDriver) fireRenderTimer() {
 	}
 }
 
-// nextTimerDeadline reports when the pending render timer fires.
-func (d *renderLoopDriver) nextTimerDeadline() (time.Time, bool) {
-	timer, ok := d.state.renderTimer.(*fakeRenderTimer)
-	if !ok || timer == nil || timer.stopped || timer.fired {
-		return time.Time{}, false
+func (d *renderLoopDriver) fireSpinnerTimer() {
+	select {
+	case <-d.state.spinnerC:
+		if _, exit := d.cr.handleSpinnerTimer(d.state, nil, d.write); exit {
+			d.tb.Fatal("render loop exited on a spinner tick")
+		}
+	default:
 	}
-	return timer.deadline, true
+}
+
+// nextTimerDeadline reports when the next pending loop timer fires.
+func (d *renderLoopDriver) nextTimerDeadline() (time.Time, bool) {
+	var next time.Time
+	for _, pending := range []renderTimer{d.state.renderTimer, d.state.spinnerTimer} {
+		timer, ok := pending.(*fakeRenderTimer)
+		if !ok || timer == nil || timer.stopped || timer.fired {
+			continue
+		}
+		if next.IsZero() || timer.deadline.Before(next) {
+			next = timer.deadline
+		}
+	}
+	return next, !next.IsZero()
 }
 
 // lanes returns the lane of every recorded frame, oldest first.

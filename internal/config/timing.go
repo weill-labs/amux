@@ -18,4 +18,7 @@ const (
 	// focused pane keeps RenderFrameInterval.
 	RenderBackgroundFrameInterval = 50 * time.Millisecond
 	RenderTypingWindow            = 500 * time.Millisecond
+	// SpinnerInterval is how long a busy pane shows each spinner frame (8 a
+	// second).
+	SpinnerInterval = 125 * time.Millisecond
 )

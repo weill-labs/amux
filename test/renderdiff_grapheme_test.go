@@ -76,7 +76,8 @@ func TestCaptureDisplayMatchesCaptureForCursorAssembledGraphemes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := newAmuxHarness(t)
+			// The outer pane shows the inner client live, so keep its icons still.
+			h := newAmuxHarness(t, "AMUX_CONFIG="+writeTestConfigFile(t, staticBusyIconConfig))
 			scriptCmd := writeCursorAssembledScript(t, tt.scriptBody)
 
 			h.sendKeys(scriptCmd, "Enter")

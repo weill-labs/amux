@@ -14,6 +14,7 @@ func iconSetForConfig(mode string) render.IconSet {
 }
 
 func (cr *ClientRenderer) ConfigureTheme(cfg *config.Config) {
+	cr.busySpinner = cfg.BusySpinnerEnabled()
 	if cfg == nil {
 		cr.SetIconSet(render.DefaultIconSet())
 		return

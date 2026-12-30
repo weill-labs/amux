@@ -28,6 +28,7 @@ type WindowInfo struct {
 type RenderStats struct {
 	CellsDiffed     int
 	PanesComposited int
+	SpinnerCells    int // status icons this frame animates
 }
 
 // Compositor composes pane content into terminal output.
@@ -61,6 +62,7 @@ type Compositor struct {
 	colorProfile termenv.Profile
 	iconSet      IconSet
 	statusStyle  string
+	spinner      spinnerState
 }
 
 type cursorRenderState struct {
@@ -273,11 +275,22 @@ func (c *Compositor) RenderFullWithOverlayStats(root *mux.LayoutCell, activePane
 	// keep it hidden rather than showing it at a stale position.
 	// If the application renders its own block cursor (reverse-video space),
 	// hide the terminal cursor to avoid showing two cursors.
+	c.spinner = c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, pd PaneData) ScreenCell {
+		pid := cell.CellPaneID()
+		return c.statusIconCell(cell, pid == activePaneID, overlay.IsPanePressed(pid), pd)
+	})
+	if len(c.spinner.cells) > 0 {
+		c.spinner.cursor = c.cursorRenderStateForLayoutHeight(root, activePaneID, lookup, layoutHeight)
+		buf.WriteString(Reset)
+		buf.WriteString(emitDiffWithProfile(c.spinner.cells, c.colorProfile))
+		buf.WriteString(Reset)
+	}
 	c.renderCursorWithLayoutHeight(&buf, root, activePaneID, lookup, layoutHeight)
 
 	return buf.String(), RenderStats{
 		CellsDiffed:     c.width * c.height,
 		PanesComposited: paneCount,
+		SpinnerCells:    len(c.spinner.cells),
 	}
 }
 
@@ -304,18 +317,25 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	}
 	c.recordScrollPushes(root, lookup, dirtyPanes, fullBuild)
 	changes := DiffGrid(applyScrollOps(c.prevGrid, scrollOps), newGrid)
+	spinner := c.planSpinner(root, lookup, overlay, layoutHeight, func(cell *mux.LayoutCell, _ PaneData) ScreenCell {
+		return newGrid.Get(cell.X, cell.Y)
+	})
+	changes = applySpinner(changes, c.spinner, spinner, newGrid)
 	c.prevGrid = newGrid
 	c.publishPrevGridSnapshot(newGrid)
 	c.prevGridLayoutKey = layoutKey
 	nextCursor := c.cursorRenderStateForLayoutHeight(root, activePaneID, lookup, layoutHeight)
 	cursorChanged := !c.prevCursor.equal(nextCursor)
 	c.prevCursor = nextCursor
+	spinner.cursor = nextCursor
+	c.spinner = spinner
 
 	drawing := len(changes) > 0 || len(scrollOps) > 0
 	if !drawing && !cursorChanged {
 		return "", RenderStats{
 			CellsDiffed:     0,
 			PanesComposited: panesComposited,
+			SpinnerCells:    len(spinner.cells),
 		}
 	}
 
@@ -344,6 +364,7 @@ func (c *Compositor) RenderDiffWithOverlayDirtyStats(
 	return buf.String(), RenderStats{
 		CellsDiffed:     len(changes),
 		PanesComposited: panesComposited,
+		SpinnerCells:    len(spinner.cells),
 	}
 }
 
@@ -368,6 +389,7 @@ func (c *Compositor) clearPrevGrid() {
 	c.prevGridSnap.Store(nil)
 	c.prevGridLayoutKey = ""
 	c.prevCursor = cursorRenderState{}
+	c.spinner = spinnerState{}
 }
 
 func (c *Compositor) publishPrevGridSnapshot(g *ScreenGrid) {

@@ -38,6 +38,9 @@ type ClientRenderer struct {
 	renderTypingWindow       time.Duration
 	// renderClock drives render scheduling; nil uses the real clock.
 	renderClock renderClock
+	// busySpinner animates busy panes' status icons (config [theme]
+	// busy_icon). Set before the render loop starts.
+	busySpinner bool
 }
 
 // NewClientRendererWithScrollback creates a client renderer whose local
@@ -334,6 +337,7 @@ func (cr *ClientRenderer) overlayStateFromSnapshot(state *clientSnapshot) render
 		TextInput:           cr.textInputOverlayFromSnapshot(state),
 		Message:             state.ui.message,
 		PressedPaneID:       paneDragSourcePaneID(state.ui.paneDrag),
+		Spinner:             cr.spinnerOverlay(),
 	}
 }
 
@@ -512,6 +516,10 @@ type clientRenderLoopState struct {
 	typingWindow        time.Duration
 	pendingOutputBytes  int
 	forceFullRedraw     bool
+	// spinnerTimer fires when the busy spinner's next frame is due. It is
+	// set only while the terminal shows a spinner.
+	spinnerTimer renderTimer
+	spinnerC     <-chan time.Time
 }
 
 // loopClock returns the loop's clock, or the real clock for a state built
@@ -974,6 +982,7 @@ func (cr *ClientRenderer) emitFrame(state *clientRenderLoopState, write func(str
 		ansiBytes = len(frame)
 		write(frame)
 	}
+	state.updateSpinnerTimer(stats.SpinnerCells)
 	writtenAt := state.now()
 	sample := clientFrameSample{
 		frameDuration:   duration,
@@ -1040,6 +1049,13 @@ func (cr *ClientRenderer) RenderCoalesced(msgCh <-chan *RenderMsg, write func(st
 			case <-state.renderC:
 				cr.renderScheduledFrame(state, write)
 				continue
+			case <-state.spinnerC:
+				next, exit := cr.handleSpinnerTimer(state, msgCh, write)
+				if exit {
+					return
+				}
+				pendingMsg = next
+				continue
 			}
 		}
 		next, exit := cr.processRenderMsg(state, msg, msgCh, write)
@@ -1067,13 +1083,16 @@ func (cr *ClientRenderer) newRenderLoopState() *clientRenderLoopState {
 	if typingWindow == 0 {
 		typingWindow = config.RenderTypingWindow
 	}
-	return &clientRenderLoopState{
+	state := &clientRenderLoopState{
 		clock:               cr.clock(),
 		useFull:             os.Getenv("AMUX_RENDER") == "full",
 		renderFrameInterval: frameInterval,
 		backgroundInterval:  backgroundInterval,
 		typingWindow:        typingWindow,
 	}
+	// The first frame is drawn before the loop starts and may show a spinner.
+	state.updateSpinnerTimer(cr.renderer.spinnerCells())
+	return state
 }
 
 // processRenderMsg runs one render-loop step for msg. Pane output first

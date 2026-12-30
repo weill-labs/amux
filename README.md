@@ -442,6 +442,16 @@ terminal to scroll those rows (DECSTBM + SU) and redraws only the new lines,
 instead of redrawing every row. Set `off` if a terminal draws scrolling panes
 wrongly; every row is then redrawn as before.
 
+```toml
+[theme]
+busy_icon = "spinner"      # optional: spinner | static (default: spinner)
+```
+
+With `spinner`, a pane's status icon is animated while the pane is producing
+output and returns to its normal icon after 2 seconds of quiet. Set `static`
+to keep the normal icons at all times. `amux capture` always shows the static
+icons.
+
 ### Crash Recovery
 
 ```toml

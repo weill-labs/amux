@@ -8,7 +8,7 @@ import (
 
 func TestOnlyActivePaneBordersColored(t *testing.T) {
 	t.Parallel()
-	h := newAmuxHarness(t)
+	h := newAmuxHarness(t, "AMUX_CONFIG="+writeTestConfigFile(t, staticBusyIconConfig))
 
 	// Create 3 panes side by side: pane-1 | pane-2 | pane-3
 	h.splitV()

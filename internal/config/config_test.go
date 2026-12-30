@@ -589,3 +589,46 @@ func TestLoadRejectsZeroScrollbackLines(t *testing.T) {
 		})
 	}
 }
+
+func TestThemeBusyIcon(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		want    bool
+		wantErr string
+	}{
+		{name: "unset", content: "", want: true},
+		{name: "spinner", content: "[theme]\nbusy_icon = \"spinner\"\n", want: true},
+		{name: "static", content: "[theme]\nbusy_icon = \"static\"\n", want: false},
+		{name: "invalid", content: "[theme]\nbusy_icon = \"dance\"\n", wantErr: `theme.busy_icon must be "spinner" or "static"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := parseConfig([]byte(tt.content))
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("parseConfig error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseConfig: %v", err)
+			}
+			if got := cfg.BusySpinnerEnabled(); got != tt.want {
+				t.Fatalf("BusySpinnerEnabled() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	var nilCfg *Config
+	if !nilCfg.BusySpinnerEnabled() {
+		t.Fatal("nil config: BusySpinnerEnabled() = false, want true")
+	}
+	if invalid := (&Config{Theme: ThemeConfig{BusyIcon: "dance"}}); !invalid.BusySpinnerEnabled() {
+		t.Fatal("unvalidated bad value: BusySpinnerEnabled() = false, want the default")
+	}
+}

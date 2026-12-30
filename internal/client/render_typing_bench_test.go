@@ -126,7 +126,8 @@ func (sc typingBesideStreamScenario) run(d *renderLoopDriver, events []typingEve
 // second. It reports echo-frame size and CPU time, background frames and
 // bytes per second and per frame, and echo latency on the loop's (virtual)
 // clock. Layouts with full-width panes run with scroll regions on (auto)
-// and off. In "zoomed" the streaming pane is zoomed and typed into.
+// and off. The "/spinner" runs animate every pane's status icon; compare them
+// with the run of the same name without it. In "zoomed" the streaming pane is zoomed and typed into.
 func BenchmarkTypingBesideStream(b *testing.B) {
 	const (
 		width        = 326
@@ -137,8 +138,12 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 		layout        func() *proto.LayoutSnapshot
 		typingPane    uint32
 		scrollRegions bool
+		spinner       bool
 	}{
 		{name: "vsplit", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(2, width, layoutHeight) }, typingPane: 1, scrollRegions: true},
+		{name: "vsplit/spinner", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(2, width, layoutHeight) }, typingPane: 1, scrollRegions: true, spinner: true},
+		{name: "six-columns", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(6, width, layoutHeight) }, typingPane: 1, scrollRegions: true},
+		{name: "six-columns/spinner", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(6, width, layoutHeight) }, typingPane: 1, scrollRegions: true, spinner: true},
 		{name: "three-columns", layout: func() *proto.LayoutSnapshot { return benchLayoutSnapshot(3, width, layoutHeight) }, typingPane: 1, scrollRegions: true},
 		{name: "stacked/scroll-regions-auto", layout: func() *proto.LayoutSnapshot { return stackedBenchLayout(width, layoutHeight) }, typingPane: 1, scrollRegions: true},
 		{name: "stacked/scroll-regions-off", layout: func() *proto.LayoutSnapshot { return stackedBenchLayout(width, layoutHeight) }, typingPane: 1},
@@ -151,6 +156,7 @@ func BenchmarkTypingBesideStream(b *testing.B) {
 			cr := NewClientRenderer(width, layoutHeight+1)
 			defer cr.renderer.Close()
 			cr.SetScrollRegions(layout.scrollRegions)
+			cr.busySpinner = layout.spinner
 			cr.HandleLayout(layout.layout())
 			d := newRenderLoopDriver(b, cr)
 			d.deliver(&RenderMsg{Typ: RenderMsgLayout, Layout: layout.layout()})
