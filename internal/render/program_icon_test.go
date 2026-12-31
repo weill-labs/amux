@@ -9,7 +9,12 @@ import (
 	"github.com/weill-labs/amux/internal/config"
 )
 
-const claude, codex, shell = agentsession.KindClaude, agentsession.KindCodex, ""
+const (
+	claude      = agentsession.KindClaude
+	codex       = agentsession.KindCodex
+	antigravity = agentsession.KindAntigravity
+	shell       = ""
+)
 
 func TestProgramIcons(t *testing.T) {
 	t.Parallel()
@@ -35,6 +40,7 @@ func TestProgramIcons(t *testing.T) {
 	}{
 		{name: "claude", agent: claude, icon: "\U000f06c4"},
 		{name: "codex", agent: codex, icon: "\U000f0768"},
+		{name: "antigravity", agent: antigravity, icon: "\U000f0463"},
 		{name: "shell", agent: shell, icon: "\U000f07b7"},
 		{name: "unknown agent", agent: "newagent", icon: "\U000f07b7"},
 	}
@@ -94,7 +100,7 @@ func TestStatusIconFollowsStateWithoutProgramIcons(t *testing.T) {
 		{name: "active lead", active: true, pane: statusPaneData{lead: true}, unicode: "▶", ascii: ">"},
 	}
 	for _, tt := range tests {
-		for _, agent := range []string{claude, codex, shell} {
+		for _, agent := range []string{claude, codex, antigravity, shell} {
 			t.Run(tt.name+"/"+agent, func(t *testing.T) {
 				t.Parallel()
 

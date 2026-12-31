@@ -582,6 +582,7 @@ func nerdIconGlyphs(icons render.IconSet) []string {
 		icons.PaneStuck,
 		icons.ProgramClaude,
 		icons.ProgramCodex,
+		icons.ProgramAntigravity,
 		icons.ProgramShell,
 		icons.PR,
 		icons.Issue,

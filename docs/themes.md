@@ -60,6 +60,7 @@ runs in the pane:
 | --- | --- | --- |
 | Claude Code | `nf-md-asterisk` | U+F06C4 |
 | Codex | `nf-md-atom` | U+F0768 |
+| Antigravity | `nf-md-rocket` | U+F0463 |
 | A shell or any other program | `nf-md-console_line` | U+F07B7 |
 
 The icon is the same whether the pane is active, idle or the lead. The active

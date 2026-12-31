@@ -28,11 +28,14 @@ func newAgentDetector() agentsession.Detector {
 }
 
 // checkpointPaneAgent records the coding agent leading the pane's
-// foreground job, or nil when there is none or it cannot be resumed. A
-// Codex agent's session ID is left for matchCodexAgents.
+// foreground job, or nil when there is none or it cannot be resumed, as
+// Antigravity never can. A Codex agent's session ID is left for
+// matchCodexAgents.
 func checkpointPaneAgent(state mux.ForegroundJobState, d agentsession.Detector) *checkpoint.PaneAgent {
 	info := detectForegroundAgent(state, d)
-	if info.Kind == "" {
+	switch info.Kind {
+	case agentsession.KindClaude, agentsession.KindCodex:
+	default:
 		return nil
 	}
 	agent := &checkpoint.PaneAgent{Kind: info.Kind, SessionID: info.SessionID}

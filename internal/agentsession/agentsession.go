@@ -1,6 +1,6 @@
 // Package agentsession identifies the coding-agent session (Claude Code,
-// Codex) running as a pane's foreground process, so `amux list` can link a
-// pane to the agent session inside it.
+// Codex, Antigravity) running as a pane's foreground process, so `amux list`
+// can link a pane to the agent session inside it.
 //
 // Detection is cheap: one process lookup (sysctl or /proc read) and at most
 // one small file read per call, no subprocesses.
@@ -10,7 +10,9 @@
 // is the PID of the claude process, which is the foreground process-group
 // leader of the pane. Codex writes no per-process file, so Detect reports a
 // Codex pane by process name only; MatchCodexSessions matches Codex panes to
-// sessions from Codex's session logs. To add another agent, extend Detect.
+// sessions from Codex's session logs. Antigravity is known by process
+// name only: its sessions are not looked up. To add another agent, extend
+// Detect.
 package agentsession
 
 import (
@@ -23,8 +25,9 @@ import (
 
 // Agent kinds reported in Info.Kind.
 const (
-	KindClaude = "claude"
-	KindCodex  = "codex"
+	KindClaude      = "claude"
+	KindCodex       = "codex"
+	KindAntigravity = "antigravity"
 )
 
 // staleSlack tolerates clock granularity between the process start time and
@@ -37,7 +40,9 @@ const shortIDLen = 8
 // Info describes the agent session in a pane. The zero value means no agent
 // was detected.
 type Info struct {
-	Kind        string
+	Kind string
+	// SessionID is empty when the agent's session is unknown, as it always
+	// is for Antigravity.
 	SessionID   string
 	SessionName string
 	// SessionPath is the session's log file; set for Codex only.
@@ -146,10 +151,14 @@ func (d Detector) Detect(proc Process) Info {
 	if info, ok := d.detectClaude(proc); ok {
 		return info
 	}
-	if proc.Name == KindCodex {
+	switch proc.Name {
+	case "codex":
 		// Codex keeps no per-process session file, so only the kind is
 		// known here; see MatchCodexSessions.
 		return Info{Kind: KindCodex}
+	case "antigravity", "agy":
+		// The agy command is usually a wrapper that execs antigravity.
+		return Info{Kind: KindAntigravity}
 	}
 	return Info{}
 }

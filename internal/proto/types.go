@@ -61,8 +61,8 @@ type PaneSnapshot struct {
 	TrackedPRs    []TrackedPR       `json:"tracked_prs,omitempty"`
 	TrackedIssues []TrackedIssue    `json:"tracked_issues,omitempty"`
 	Lead          bool              `json:"lead,omitempty"`
-	// AgentKind is the coding agent detected in the pane, such as "claude" or
-	// "codex"; empty if there is none, or the server is too old to say.
+	// AgentKind is the coding agent detected in the pane, such as "claude",
+	// "codex" or "antigravity"; empty if there is none, or the server is too old to say.
 	AgentKind string `json:"agent_kind,omitempty"`
 }
 

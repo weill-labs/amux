@@ -297,7 +297,7 @@ The public CLI keeps one command path per concept: target sessions with `-s`, cr
 
 | Command | Description |
 |---------|-------------|
-| `amux list [--no-cwd] [--json]` | List panes with metadata (including cwd by default, and the Claude Code or Codex session in each pane) |
+| `amux list [--no-cwd] [--json]` | List panes with metadata (including cwd by default, and the Claude Code, Codex or Antigravity agent in each pane) |
 | `amux spawn [--auto] [--at <pane>] [--window <name\|id>] [--vertical\|--horizontal] [--root] [--focus] [--name NAME] [--task TASK] [--color COLOR]` | Create a new pane using default spawn, column-fill auto spawn, or targeted split placement |
 | `amux focus <pane\|direction>` | Focus by name, ID, or direction (left/right/up/down/next) |
 | `amux zoom [pane]` | Toggle zoom on a pane |
@@ -485,6 +485,8 @@ process on the machine runs in the same directory, when two sessions there
 qualify, or when none does (for example a session that has been idle since
 `codex` started, unless it was started as `codex resume <id>`). Give each
 Codex worker its own directory, such as a git worktree, to have it resumed.
+
+Antigravity panes come back as plain shells; amux does not resume them.
 
 ### Debugging
 

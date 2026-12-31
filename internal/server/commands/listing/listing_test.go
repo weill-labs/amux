@@ -218,6 +218,11 @@ func TestListJSONAgentSessionFields(t *testing.T) {
 			want:  `{"agent":"codex"}`,
 		},
 		{
+			name:  "antigravity",
+			agent: agentsession.Info{Kind: agentsession.KindAntigravity},
+			want:  `{"agent":"antigravity"}`,
+		},
+		{
 			name: "no agent",
 			want: `{}`,
 		},

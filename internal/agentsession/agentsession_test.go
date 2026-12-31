@@ -95,6 +95,18 @@ func TestDetect(t *testing.T) {
 			want:        Info{Kind: KindCodex},
 		},
 		{
+			name:        "antigravity by process name",
+			sessionsDir: "/c/sessions",
+			proc:        Process{PID: 99, Name: "antigravity"},
+			want:        Info{Kind: KindAntigravity},
+		},
+		{
+			name:        "antigravity by its command name",
+			sessionsDir: "/c/sessions",
+			proc:        Process{PID: 99, Name: "agy"},
+			want:        Info{Kind: KindAntigravity},
+		},
+		{
 			name:        "other process",
 			sessionsDir: "/c/sessions",
 			proc:        Process{PID: 99, Name: "vim"},
@@ -221,6 +233,7 @@ func TestInfoShortAndIsZero(t *testing.T) {
 		{name: "claude", info: Info{Kind: KindClaude, SessionID: "e30397f9-656d-4f79"}, wantShort: "claude:e30397f9"},
 		{name: "short session id", info: Info{Kind: KindClaude, SessionID: "abc"}, wantShort: "claude:abc"},
 		{name: "codex without id", info: Info{Kind: KindCodex}, wantShort: "codex"},
+		{name: "antigravity", info: Info{Kind: KindAntigravity}, wantShort: "antigravity"},
 		{name: "none", info: Info{}, wantShort: "", wantZero: true},
 	}
 	for _, tt := range tests {

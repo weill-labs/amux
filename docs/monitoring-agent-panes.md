@@ -26,7 +26,7 @@ process:
 
 | Field | Meaning |
 |-------|---------|
-| `agent` | `claude` or `codex`; omitted when no agent is detected. |
+| `agent` | `claude`, `codex` or `antigravity`; omitted when no agent is detected. |
 | `agent_session_id` | Session ID (pass it to `claude --resume` or `codex resume`). |
 | `agent_session_name` | Claude Code session name. |
 | `agent_session_path` | Codex session log (`rollout-*.jsonl`). |
@@ -41,6 +41,8 @@ Codex TUI running in its directory, and the log the only one there written
 since it started. When that is ambiguous (two Codex panes in one directory, or
 a second session after `/new`), or Codex has not written its log yet, the pane
 reports `agent: codex` without `agent_session_id` and `agent_session_path`.
+An Antigravity pane is identified by its process name and reports only
+`agent: antigravity`.
 amux refreshes these fields with cwd and branch, each time the
 pane's output settles, so they can lag a `/clear` or `/resume` until the
 pane's next output.
@@ -49,7 +51,7 @@ Crash checkpoints record the same agent session for each pane, so that with
 `[restore] resume_agents = true` crash recovery can resume it (see
 [Crash Recovery](../README.md#crash-recovery)). For Codex panes the checkpoint
 also matches each pane to a session from Codex's session logs, when it can
-tell which one is the pane's.
+tell which one is the pane's. Antigravity panes are not recorded or resumed.
 
 Watch these as a stream rather than polling:
 

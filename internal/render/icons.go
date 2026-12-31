@@ -17,23 +17,24 @@ type IconSet struct {
 	PaneBusy    string
 	PaneLead    string
 	PaneSpinner string // busy animation: each rune is one single-cell frame
-	// The program icons say what runs in a pane: Claude Code, Codex, or a
-	// shell or any other program. One that is set replaces PaneIdle,
-	// PaneActive, PaneBusy and PaneLead in the status line; one that is empty
-	// leaves them in use.
-	ProgramClaude string
-	ProgramCodex  string
-	ProgramShell  string
-	PaneEscalated string
-	PaneStuck     string
-	PaneNameOpen  string
-	PaneNameClose string
-	PR            string
-	Issue         string
-	Task          string
-	CopyMode      string
-	ToggleOn      string // modal title-bar radio, selected
-	ToggleOff     string // modal title-bar radio, unselected
+	// The program icons say what runs in a pane: Claude Code, Codex,
+	// Antigravity, or a shell or any other program. One that is set replaces
+	// PaneIdle, PaneActive, PaneBusy and PaneLead in the status line; one that
+	// is empty leaves them in use.
+	ProgramClaude      string
+	ProgramCodex       string
+	ProgramAntigravity string
+	ProgramShell       string
+	PaneEscalated      string
+	PaneStuck          string
+	PaneNameOpen       string
+	PaneNameClose      string
+	PR                 string
+	Issue              string
+	Task               string
+	CopyMode           string
+	ToggleOn           string // modal title-bar radio, selected
+	ToggleOff          string // modal title-bar radio, unselected
 }
 
 // IconSetPreset pairs a validated config name with its renderer glyphs.
@@ -111,24 +112,25 @@ func ASCIIIconSet() IconSet {
 // NerdFontIconSet returns Private Use Area glyphs for opt-in Nerd Font rendering.
 func NerdFontIconSet() IconSet {
 	return IconSet{
-		PaneIdle:      "\uebb5",
-		PaneActive:    "\uebb4",
-		PaneBusy:      "\ueb31",
-		PaneLead:      "\ueb59",
-		PaneSpinner:   brailleSpinner,
-		ProgramClaude: "\U000f06c4", // nf-md-asterisk
-		ProgramCodex:  "\U000f0768", // nf-md-atom
-		ProgramShell:  "\U000f07b7", // nf-md-console_line
-		PaneEscalated: "\uea6c",
-		PaneStuck:     "\ueaaf",
-		PaneNameOpen:  "[",
-		PaneNameClose: "]",
-		PR:            "\uf407",
-		Issue:         "\uf41b",
-		Task:          "\ueb67",
-		CopyMode:      "\ueac0",
-		ToggleOn:      "\uf192", // nf-fa-dot_circle_o
-		ToggleOff:     "\uf10c", // nf-fa-circle_o
+		PaneIdle:           "\uebb5",
+		PaneActive:         "\uebb4",
+		PaneBusy:           "\ueb31",
+		PaneLead:           "\ueb59",
+		PaneSpinner:        brailleSpinner,
+		ProgramClaude:      "\U000f06c4", // nf-md-asterisk
+		ProgramCodex:       "\U000f0768", // nf-md-atom
+		ProgramAntigravity: "\U000f0463", // nf-md-rocket
+		ProgramShell:       "\U000f07b7", // nf-md-console_line
+		PaneEscalated:      "\uea6c",
+		PaneStuck:          "\ueaaf",
+		PaneNameOpen:       "[",
+		PaneNameClose:      "]",
+		PR:                 "\uf407",
+		Issue:              "\uf41b",
+		Task:               "\ueb67",
+		CopyMode:           "\ueac0",
+		ToggleOn:           "\uf192", // nf-fa-dot_circle_o
+		ToggleOff:          "\uf10c", // nf-fa-circle_o
 	}
 }
 
@@ -140,6 +142,8 @@ func (icons IconSet) programIcon(agentKind string) string {
 		return icons.ProgramClaude
 	case agentsession.KindCodex:
 		return icons.ProgramCodex
+	case agentsession.KindAntigravity:
+		return icons.ProgramAntigravity
 	default:
 		return icons.ProgramShell
 	}

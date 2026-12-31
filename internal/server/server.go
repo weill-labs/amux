@@ -76,8 +76,8 @@ type Session struct {
 	// PaneMetaResolver refreshes live cwd/git metadata for a pane. Nil uses
 	// the pane's DetectCwdBranch implementation.
 	PaneMetaResolver func(*mux.Pane) (cwd, branch string)
-	// PaneAgentResolver identifies the agent session (Claude Code, Codex)
-	// in a pane's foreground process. Nil uses
+	// PaneAgentResolver identifies the agent session (Claude Code, Codex,
+	// Antigravity) in a pane's foreground process. Nil uses
 	// detectForegroundAgentSession.
 	PaneAgentResolver func(*mux.Pane) agentsession.Info
 	// PaneForegroundGroupResolver reads a pane's foreground process group.

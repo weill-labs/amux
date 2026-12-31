@@ -129,24 +129,25 @@ func TestNerdFontIconSetUsesPublishedGlyphs(t *testing.T) {
 	t.Parallel()
 
 	want := IconSet{
-		PaneIdle:      "\uebb5", // nf-cod-circle_large
-		PaneActive:    "\uebb4", // nf-cod-circle_large_filled
-		PaneBusy:      "\ueb31", // nf-cod-pulse
-		PaneLead:      "\ueb59", // nf-cod-star_full
-		PaneSpinner:   "⣾⣽⣻⢿⡿⣟⣯⣷",
-		ProgramClaude: "\U000f06c4", // nf-md-asterisk
-		ProgramCodex:  "\U000f0768", // nf-md-atom
-		ProgramShell:  "\U000f07b7", // nf-md-console_line
-		PaneEscalated: "\uea6c",     // nf-cod-warning
-		PaneStuck:     "\ueaaf",     // nf-cod-bug
-		PaneNameOpen:  "[",
-		PaneNameClose: "]",
-		PR:            "\uf407", // nf-oct-git_pull_request
-		Issue:         "\uf41b", // nf-oct-issue_opened
-		Task:          "\ueb67", // nf-cod-tasklist
-		CopyMode:      "\ueac0", // nf-cod-clippy
-		ToggleOn:      "\uf192", // nf-fa-dot_circle_o
-		ToggleOff:     "\uf10c", // nf-fa-circle_o
+		PaneIdle:           "\uebb5", // nf-cod-circle_large
+		PaneActive:         "\uebb4", // nf-cod-circle_large_filled
+		PaneBusy:           "\ueb31", // nf-cod-pulse
+		PaneLead:           "\ueb59", // nf-cod-star_full
+		PaneSpinner:        "⣾⣽⣻⢿⡿⣟⣯⣷",
+		ProgramClaude:      "\U000f06c4", // nf-md-asterisk
+		ProgramCodex:       "\U000f0768", // nf-md-atom
+		ProgramAntigravity: "\U000f0463", // nf-md-rocket
+		ProgramShell:       "\U000f07b7", // nf-md-console_line
+		PaneEscalated:      "\uea6c",     // nf-cod-warning
+		PaneStuck:          "\ueaaf",     // nf-cod-bug
+		PaneNameOpen:       "[",
+		PaneNameClose:      "]",
+		PR:                 "\uf407", // nf-oct-git_pull_request
+		Issue:              "\uf41b", // nf-oct-issue_opened
+		Task:               "\ueb67", // nf-cod-tasklist
+		CopyMode:           "\ueac0", // nf-cod-clippy
+		ToggleOn:           "\uf192", // nf-fa-dot_circle_o
+		ToggleOff:          "\uf10c", // nf-fa-circle_o
 	}
 	if got := NerdFontIconSet(); got != want {
 		t.Fatalf("NerdFontIconSet() = %#v, want %#v", got, want)
@@ -303,19 +304,20 @@ func TestIconSetPresetsAndHelpers(t *testing.T) {
 
 func iconSetFieldMap(icons IconSet) map[string]string {
 	return map[string]string{
-		"PaneIdle":      icons.PaneIdle,
-		"PaneActive":    icons.PaneActive,
-		"PaneBusy":      icons.PaneBusy,
-		"PaneLead":      icons.PaneLead,
-		"PaneEscalated": icons.PaneEscalated,
-		"PaneStuck":     icons.PaneStuck,
-		"ProgramClaude": icons.ProgramClaude,
-		"ProgramCodex":  icons.ProgramCodex,
-		"ProgramShell":  icons.ProgramShell,
-		"PR":            icons.PR,
-		"Issue":         icons.Issue,
-		"Task":          icons.Task,
-		"CopyMode":      icons.CopyMode,
+		"PaneIdle":           icons.PaneIdle,
+		"PaneActive":         icons.PaneActive,
+		"PaneBusy":           icons.PaneBusy,
+		"PaneLead":           icons.PaneLead,
+		"PaneEscalated":      icons.PaneEscalated,
+		"PaneStuck":          icons.PaneStuck,
+		"ProgramClaude":      icons.ProgramClaude,
+		"ProgramCodex":       icons.ProgramCodex,
+		"ProgramAntigravity": icons.ProgramAntigravity,
+		"ProgramShell":       icons.ProgramShell,
+		"PR":                 icons.PR,
+		"Issue":              icons.Issue,
+		"Task":               icons.Task,
+		"CopyMode":           icons.CopyMode,
 	}
 }
 

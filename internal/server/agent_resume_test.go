@@ -44,7 +44,7 @@ func newTranscriptDetector(t *testing.T) *agentsession.Detector {
 }
 
 // fakeAgentDetector reports a claude session for pid 42 with the given
-// argv, and a codex process for pid 43.
+// argv, a codex process for pid 43 and an antigravity process for pid 45.
 func fakeAgentDetector(argv []string, argsOK bool) agentsession.Detector {
 	return agentsession.Detector{
 		ClaudeSessionsDir: "/c/sessions",
@@ -60,6 +60,8 @@ func fakeAgentDetector(argv []string, argsOK bool) agentsession.Detector {
 				return agentsession.Process{PID: 42, Name: "claude"}, true
 			case 43:
 				return agentsession.Process{PID: 43, Name: "codex"}, true
+			case 45:
+				return agentsession.Process{PID: 45, Name: "antigravity"}, true
 			}
 			return agentsession.Process{}, false
 		},
@@ -118,6 +120,24 @@ func TestCheckpointPaneAgent(t *testing.T) {
 			state:    busy(42),
 			detector: func() agentsession.Detector { d := fakeAgentDetector(nil, false); d.Args = nil; return d }(),
 			want:     &checkpoint.PaneAgent{Kind: "claude", SessionID: testAgentSessionID},
+		},
+		{
+			name:     "antigravity is not resumed",
+			state:    busy(45),
+			detector: fakeAgentDetector([]string{"antigravity", "--conversation", testAgentSessionID}, true),
+			want:     nil,
+		},
+		{
+			name:     "antigravity argv unknown",
+			state:    busy(45),
+			detector: fakeAgentDetector(nil, false),
+			want:     nil,
+		},
+		{
+			name:     "antigravity without argv lookup",
+			state:    busy(45),
+			detector: func() agentsession.Detector { d := fakeAgentDetector(nil, false); d.Args = nil; return d }(),
+			want:     nil,
 		},
 		{
 			name:     "idle shell",
@@ -188,6 +208,11 @@ func TestAgentResumeCommand(t *testing.T) {
 			name:       "codex log gone",
 			agent:      &checkpoint.PaneAgent{Kind: "codex", SessionID: "01a23f59-8f15-7651-be38-78a4d87d4b2b"},
 			wantReason: "transcript no longer exists",
+		},
+		{
+			name:       "antigravity",
+			agent:      &checkpoint.PaneAgent{Kind: "antigravity", SessionID: testAgentSessionID},
+			wantReason: "unknown agent kind antigravity",
 		},
 		{
 			name:       "unknown kind",

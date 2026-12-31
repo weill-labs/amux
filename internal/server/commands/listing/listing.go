@@ -88,8 +88,8 @@ type PaneEntry struct {
 	TrackedIssues []proto.TrackedIssue
 	Active        bool
 	Lead          bool
-	// Agent is the agent session (Claude Code, Codex) detected in the
-	// pane's foreground process; zero when none.
+	// Agent is the agent session (Claude Code, Codex, Antigravity)
+	// detected in the pane's foreground process; zero when none.
 	Agent agentsession.Info
 }
 
