@@ -563,6 +563,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 	cr := newAttachClientRenderer(cols, rows, scrollback, stdout, processEnviron{}, termenv.WithTTY(true))
 	sender.onPaneInput = cr.notePaneInput
 	cr.SetCapabilities(negotiatedAttachCaps)
+	cr.SetLocalLinkHosts(localLinkHosts(detectTerminalFlavor(os.LookupEnv), os.Hostname))
 	cr.SetStatusStyle(cfg.EffectiveStatusStyle())
 	cr.SetScrollRegions(cfg.ScrollRegionsEnabled())
 	cr.ConfigureTheme(cfg)

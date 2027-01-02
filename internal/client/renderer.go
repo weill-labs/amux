@@ -74,21 +74,22 @@ func (r *Renderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 		oldFP := prev.layoutFingerprint()
 
 		next := &rendererSnapshot{
-			paneInfo:     make(map[uint32]proto.PaneSnapshot),
-			sessionName:  snap.SessionName,
-			capabilities: prev.capabilities,
-			activePaneID: snap.ActivePaneID,
-			zoomedPaneID: snap.ZoomedPaneID,
-			leadPaneID:   snap.LeadPaneID,
-			width:        prev.width,
-			height:       prev.height,
-			activeWinID:  snap.ActiveWindowID,
-			scrollback:   prev.scrollback,
-			colorProfile: prev.colorProfile,
-			iconSet:      prev.iconSet,
-			statusStyle:  prev.statusStyle,
-			paneCaptures: clonePaneRenderSnapshots(prev.paneCaptures),
-			ptySizes:     ptyPaneSizes(snap),
+			paneInfo:       make(map[uint32]proto.PaneSnapshot),
+			sessionName:    snap.SessionName,
+			capabilities:   prev.capabilities,
+			localLinkHosts: prev.localLinkHosts,
+			activePaneID:   snap.ActivePaneID,
+			zoomedPaneID:   snap.ZoomedPaneID,
+			leadPaneID:     snap.LeadPaneID,
+			width:          prev.width,
+			height:         prev.height,
+			activeWinID:    snap.ActiveWindowID,
+			scrollback:     prev.scrollback,
+			colorProfile:   prev.colorProfile,
+			iconSet:        prev.iconSet,
+			statusStyle:    prev.statusStyle,
+			paneCaptures:   clonePaneRenderSnapshots(prev.paneCaptures),
+			ptySizes:       ptyPaneSizes(snap),
 		}
 
 		allPanes := snap.Panes
@@ -333,6 +334,16 @@ func (r *Renderer) Resize(width, height int) {
 		st.compositor.Resize(width, height)
 		r.resizeSnapshotEmulators(&next, st.emulators)
 		st.refreshPaneCaptures(&next, st.emulators)
+		st.snapshot = &next
+		r.publishSnapshot(&next)
+	})
+}
+
+// SetLocalLinkHosts stores the host names to drop from drawn file:// links.
+func (r *Renderer) SetLocalLinkHosts(hosts []string) {
+	r.withActor(func(st *rendererActorState) {
+		next := *st.snapshot
+		next.localLinkHosts = hosts
 		st.snapshot = &next
 		r.publishSnapshot(&next)
 	})

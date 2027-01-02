@@ -20,6 +20,7 @@ type rendererSnapshot struct {
 	leadPaneID     uint32
 	sessionName    string
 	capabilities   proto.ClientCapabilities
+	localLinkHosts []string
 	width          int
 	height         int
 	windows        []proto.WindowSnapshot

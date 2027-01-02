@@ -68,6 +68,12 @@ func (cr *ClientRenderer) SetCapabilities(caps proto.ClientCapabilities) {
 	cr.renderer.SetCapabilities(caps)
 }
 
+// SetLocalLinkHosts sets the host names to drop from the file:// links it
+// draws (see localLinkHosts).
+func (cr *ClientRenderer) SetLocalLinkHosts(hosts []string) {
+	cr.renderer.SetLocalLinkHosts(hosts)
+}
+
 // HandleLayout processes a layout snapshot from the server. Returns true if the
 // layout structure changed (panes moved/resized/added/removed).
 func (cr *ClientRenderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
@@ -324,6 +330,7 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 			cm:         cm,
 			hideCursor: paneDragHidesCursor(state, st.snapshot.activePaneID, paneID),
 			caps:       st.snapshot.capabilities,
+			linkHosts:  st.snapshot.localLinkHosts,
 		}
 		if cellH, ok := st.snapshot.paneCellContentHeight(paneID); ok && cm == nil {
 			_, emuH := emu.Size()
@@ -1366,6 +1373,7 @@ type clientPaneData struct {
 	cm         *copymode.CopyMode // nil when not in copy mode
 	hideCursor bool
 	caps       proto.ClientCapabilities
+	linkHosts  []string // see localLinkHosts
 	// rowOffset is the first emulator row shown in the pane's cell. The
 	// emulator keeps the pane's size on the server, which can be taller than
 	// its cell in a client smaller than the session.
@@ -1411,10 +1419,11 @@ func (c *clientPaneData) CellAt(col, row int, active bool) render.ScreenCell {
 }
 
 // CellFieldsAt feeds the cell-grid render path. Like filterRenderedANSI on the
-// ANSI path, it drops hyperlinks the attached client did not negotiate.
+// ANSI path, it drops hyperlinks the attached client did not negotiate. It also
+// drops this machine's name from file:// links where the terminal needs that.
 func (c *clientPaneData) CellFieldsAt(col, row int, active bool) (string, uv.Link, uv.Style, int) {
 	char, link, style, width := c.cellFieldsAt(col, row, active)
-	return char, linkForCapabilities(link, c.caps), style, width
+	return char, dropLocalLinkHost(linkForCapabilities(link, c.caps), c.linkHosts), style, width
 }
 
 func (c *clientPaneData) cellFieldsAt(col, row int, active bool) (string, uv.Link, uv.Style, int) {
