@@ -65,7 +65,7 @@ runs in the pane:
 
 The icon is the same whether the pane is active, idle or the lead. The active
 pane still stands out by its color, and a lead pane by its `[lead]` label. The
-busy spinner takes the icon's place while the pane is busy.
+[busy spinner](#busy-icon) takes the icon's place while the pane is working.
 
 The icon usually changes a few seconds after an agent starts or exits.
 `amux list` shows the same agent.
@@ -77,6 +77,13 @@ pane's state: active, busy, idle or lead.
 
 `[theme] busy_icon` says what a busy pane's status icon does. A pane is busy
 until it has printed nothing for 2 seconds.
+
+A pane that only answers your own clicks, pointer moves, scrolling or typing
+keeps its normal icon and colors. If it still prints something a second or more
+after your last input, the spinner starts. Input never stops a spinner that is
+already running. This is up to each attached client, so another client on the
+same session may still show the spinner. `amux list`, `amux wait` and events
+count such a pane as busy.
 
 ```toml
 [theme]

@@ -561,6 +561,7 @@ func runSessionWithDeps(sessionName string, getTermSize func(int) (int, int, err
 
 	// Client-side renderer with per-pane emulators
 	cr := newAttachClientRenderer(cols, rows, scrollback, stdout, processEnviron{}, termenv.WithTTY(true))
+	sender.onPaneInput = cr.notePaneInput
 	cr.SetCapabilities(negotiatedAttachCaps)
 	cr.SetStatusStyle(cfg.EffectiveStatusStyle())
 	cr.SetScrollRegions(cfg.ScrollRegionsEnabled())

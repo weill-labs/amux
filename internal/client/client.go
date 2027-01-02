@@ -41,6 +41,9 @@ type ClientRenderer struct {
 	// busySpinner animates busy panes' status icons (config [theme]
 	// busy_icon). Set before the render loop starts.
 	busySpinner bool
+	// inputAnswers keeps panes that only answer the user's input from
+	// spinning.
+	inputAnswers inputAnswers
 }
 
 // NewClientRendererWithScrollback creates a client renderer whose local
@@ -74,6 +77,7 @@ func (cr *ClientRenderer) HandleLayout(snap *proto.LayoutSnapshot) bool {
 }
 func (cr *ClientRenderer) handleLayoutResult(snap *proto.LayoutSnapshot) (bool, clientUIResult) {
 	structureChanged := cr.renderer.HandleLayout(snap)
+	cr.inputAnswers.layout(snap)
 	cr.syncCopyModeSizes()
 	validPanes := make(map[uint32]bool)
 	for _, ps := range snap.Panes {
@@ -309,6 +313,9 @@ func (cr *ClientRenderer) paneLookup(state *clientSnapshot) func(*rendererActorS
 		info, ok := st.snapshot.paneInfo[paneID]
 		if !ok {
 			return nil
+		}
+		if cr.busySpinner && cr.inputAnswers.answering(paneID) {
+			info.Idle = true
 		}
 		cm := state.ui.copyModes[paneID]
 		pd := &clientPaneData{
@@ -775,7 +782,11 @@ func (cr *ClientRenderer) splitPriorityPaneOutputBatch(msgs []*RenderMsg) (prior
 // schedules its frame. Pane output never asks the loop to exit, so there is
 // nothing to report back.
 func (cr *ClientRenderer) executePaneOutputBatch(state *clientRenderLoopState, batch []*RenderMsg, write func(string)) {
+	spinnerStarts := cr.notePaneOutputs(batch)
 	effects, bytes := cr.handlePaneOutputBatch(batch)
+	if spinnerStarts && len(effects) == 0 {
+		effects = []clientEffect{{kind: clientEffectScheduleRender}}
+	}
 	if len(effects) != 0 && state.recordPaneOutput(bytes, cr.renderOverflowThreshold()) {
 		cr.RequestFullRedraw()
 	}

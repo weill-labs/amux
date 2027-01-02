@@ -18,6 +18,9 @@ type messageSender struct {
 	done      chan struct{}
 	closeOnce sync.Once
 	err       atomic.Pointer[error]
+	// onPaneInput, if set, is called with the target of each input message
+	// before it is sent; 0 is the active pane.
+	onPaneInput func(paneID uint32)
 }
 
 type senderCommand interface {
@@ -54,6 +57,9 @@ func newMessageSender(conn net.Conn) *messageSender {
 }
 
 func (s *messageSender) Send(msg *proto.Message) error {
+	if s.onPaneInput != nil && msg != nil && (msg.Type == proto.MsgTypeInput || msg.Type == proto.MsgTypeInputPane) {
+		s.onPaneInput(msg.PaneID)
+	}
 	if !s.enqueue(sendRequest{msg: cloneProtoMessage(msg)}) {
 		return s.loadError()
 	}

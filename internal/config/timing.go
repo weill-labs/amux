@@ -21,4 +21,8 @@ const (
 	// SpinnerInterval is how long a busy pane shows each spinner frame (8 a
 	// second).
 	SpinnerInterval = 125 * time.Millisecond
+	// InputAnswerWindow is how long after the user's input to a pane its
+	// output still counts as an answer to that input, which does not start
+	// the busy spinner.
+	InputAnswerWindow = time.Second
 )
