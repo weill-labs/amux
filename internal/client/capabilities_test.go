@@ -63,6 +63,37 @@ func TestDetectAttachCapabilitiesFromEnv(t *testing.T) {
 			},
 		},
 		{
+			name: "vscode",
+			env: map[string]string{
+				"TERM":         "xterm-256color",
+				"TERM_PROGRAM": "vscode",
+			},
+			want: proto.ClientCapabilities{Hyperlinks: true},
+		},
+		{
+			name: "vscode started from a shell in iterm2",
+			env: map[string]string{
+				"TERM":             "xterm-256color",
+				"TERM_PROGRAM":     "vscode",
+				"ITERM_SESSION_ID": "w0t0p0:ABC123",
+			},
+			want: proto.ClientCapabilities{Hyperlinks: true},
+		},
+		{
+			name: "kitty started from a shell in vscode",
+			env: map[string]string{
+				"TERM":         "xterm-kitty",
+				"TERM_PROGRAM": "vscode",
+			},
+			want: proto.ClientCapabilities{
+				KittyKeyboard:       true,
+				Hyperlinks:          true,
+				RichUnderline:       true,
+				PromptMarkers:       true,
+				GraphicsPlaceholder: true,
+			},
+		},
+		{
 			name: "iterm2",
 			env: map[string]string{
 				"ITERM_SESSION_ID": "w0t0p0:ABC123",

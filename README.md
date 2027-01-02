@@ -424,6 +424,8 @@ with `AMUX_CLIENT_CAPABILITIES`. Use a comma-separated list of capability names:
 `kitty_keyboard`, `hyperlinks`, `rich_underline`, `cursor_metadata`,
 `prompt_markers`, `graphics_placeholder`. Special values: `all`,
 `legacy`/`none`, and `-name` or `!name` to disable a specific capability.
+amux recognizes kitty, Ghostty, WezTerm, iTerm2 and VS Code (including forks
+such as Cursor). In VS Code it turns on `hyperlinks` only.
 
 ### Session
 

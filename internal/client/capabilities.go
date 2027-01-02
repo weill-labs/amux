@@ -15,6 +15,7 @@ const (
 	terminalGhostty
 	terminalWezTerm
 	terminalITerm2
+	terminalVSCode
 )
 
 // advertisedAttachCapabilities detects terminal support for the attach-time
@@ -65,6 +66,12 @@ func detectedAttachCapabilities(flavor int) proto.ClientCapabilities {
 			Hyperlinks:     true,
 			CursorMetadata: true,
 			PromptMarkers:  true,
+		}
+	case terminalVSCode:
+		// Also Cursor and other VS Code forks. Only links are confirmed from
+		// VS Code's source, so nothing else is advertised.
+		return proto.ClientCapabilities{
+			Hyperlinks: true,
 		}
 	default:
 		return proto.ClientCapabilities{}
@@ -127,6 +134,12 @@ func detectTerminalFlavor(lookup envLookup) int {
 	term := envValue(lookup, "TERM")
 
 	switch {
+	// VS Code and its forks always set TERM_PROGRAM, but pass on the other
+	// variables below when they were started from a shell in one of those
+	// terminals, so this comes first. kitty does not set TERM_PROGRAM, so one
+	// started from a VS Code terminal is told apart by its TERM.
+	case termProgram == "vscode" && !strings.Contains(term, "kitty"):
+		return terminalVSCode
 	case envSet(lookup, "KITTY_WINDOW_ID") || strings.Contains(term, "kitty") || strings.EqualFold(termProgram, "kitty"):
 		return terminalKitty
 	case envSet(lookup, "GHOSTTY_RESOURCES_DIR") || strings.EqualFold(termProgram, "ghostty") || strings.Contains(term, "ghostty"):
